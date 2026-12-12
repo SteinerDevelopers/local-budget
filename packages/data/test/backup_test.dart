@@ -127,7 +127,7 @@ void main() {
       await seed(2);
       final saved = store.saveOriginal(
         png,
-        extension: 'jpg',
+        extension: 'png',
         source: TransactionSource.cameraScan,
       );
       final bytes = await makeBackup();
@@ -268,7 +268,7 @@ void main() {
         );
         store.saveOriginal(
           png,
-          extension: 'jpg',
+          extension: 'png',
           source: TransactionSource.cameraScan,
         );
         final bytes = await createBackup(
@@ -290,9 +290,12 @@ void main() {
           source: TransactionSource.manual,
           merchant: 'After',
         );
+        // `.bin` on purpose: the store now refuses a payload that
+        // contradicts its extension (finding H), and this fixture is a
+        // placeholder blob, not a real image.
         store.saveOriginal(
           Uint8List.fromList([1, 2, 3]),
-          extension: 'png',
+          extension: 'bin',
           source: TransactionSource.screenshotImport,
         );
         await later.close();

@@ -26,7 +26,11 @@ void main() {
   late Directory root;
   late AttachmentStore store;
   final t = DateTime(2026, 11, 2, 14, 22, 1);
-  final bytes = Uint8List.fromList([0xFF, 0xD8, 1, 2, 3]);
+  // Magic-correct on purpose since finding H: the store refuses a payload
+  // that contradicts its extension, and these tests are about names and
+  // paths, not signatures.
+  final bytes = Uint8List.fromList([0xFF, 0xD8, 0xFF, 1, 2, 3]);
+  final pdfBytes = Uint8List.fromList([0x25, 0x50, 0x44, 0x46, 0x2d, 4]);
 
   setUp(() {
     root = Directory.systemTemp.createTempSync('attachments');
@@ -48,7 +52,7 @@ void main() {
 
     test('directory is created lazily; pdf/screenshot sources name-clean', () {
       final rel = store.saveOriginal(
-        bytes,
+        pdfBytes,
         extension: 'PDF',
         source: TransactionSource.pdfImport,
         now: t,
