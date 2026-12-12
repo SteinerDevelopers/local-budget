@@ -100,16 +100,30 @@ final class DayRange {
   int get lengthDays => endDay - startDay;
 
   /// The same calendar span one year earlier — the YoY compare range
-  /// (E7 §2.1). Dart normalizes a Feb-29 anchor to Mar-1 when the target
-  /// year has no leap day; the day-count difference is exactly what
-  /// [ReportEngine.compareRanges] normalizes for, so no special case here.
+  /// (E7 §2.1). A Feb-29 anchor is clamped to Feb-28 when the target year has
+  /// no leap day.
+  ///
+  /// This used to let Dart's normalisation carry 29 Feb onto 1 Mar and claimed
+  /// no special case was needed because `compareRanges` scales for a different
+  /// day count. That reasoning only holds when the span merely *changes* size;
+  /// here it could *delete* it. The one-day range [2024-02-29, 2024-03-01)
+  /// mapped both boundaries onto 2023-03-01, so `compare.lengthDays` came back
+  /// 0 and the scaling division threw `IntegerDivisionByZeroException` in a
+  /// release build (in debug the `DayRange` assert fired first; a plain
+  /// `dart run` has asserts off, which is how this stayed hidden). Reachable
+  /// from the E7 compare card by picking Feb 29 as a one-day custom range in a
+  /// leap year — review 2026-12-12, finding M.
   DayRange shiftedBackYear() {
     DateTime civil(int days) => DateTime.utc(1970).add(Duration(days: days));
-    final s = civil(startDay);
-    final e = civil(endDay);
+    DateTime back(DateTime d) {
+      final year = d.year - 1;
+      final lastDay = DateTime.utc(year, d.month + 1, 0).day;
+      return DateTime.utc(year, d.month, d.day > lastDay ? lastDay : d.day);
+    }
+
     return DayRange(
-      startDay: dayOf(DateTime.utc(s.year - 1, s.month, s.day)),
-      endDay: dayOf(DateTime.utc(e.year - 1, e.month, e.day)),
+      startDay: dayOf(back(civil(startDay))),
+      endDay: dayOf(back(civil(endDay))),
     );
   }
 }
@@ -138,9 +152,15 @@ final class RangeDelta {
   final int baseDays;
   final int compareDays;
 
-  /// `(spent - normalized) x 10 000 / normalized`; null when the
-  /// normalized baseline is zero — the UI renders "no comparison data"
-  /// instead of a divide-by-zero anecdote.
+  /// `(spent - normalized) x 10 000 / normalized`.
+  ///
+  /// Null when the normalized baseline is zero *and something was spent*: with
+  /// nothing to divide by there is no percentage to print, and the card shows
+  /// "no comparison data". The one exception is deliberate — a zero baseline
+  /// with zero spend reports `0` ("nothing then, nothing now") rather than a
+  /// missing comparison, because that is a real answer about the period and not
+  /// an absent one. (Review 2026-12-12 §M recorded this field's doc promising
+  /// the plain rule; the behaviour is kept and the doc now says what ships.)
   final int? deltaBp;
 }
 
@@ -326,7 +346,13 @@ final class ReportEngine {
   ) {
     final spent = rangeTotals(base, transactions).spentMinor;
     final raw = rangeTotals(compare, transactions).spentMinor;
-    final normalized = raw * base.lengthDays ~/ compare.lengthDays;
+    // A zero-length compare range is the shape finding M produced. Debug builds
+    // assert it away; release builds do not, and this division is the thing
+    // that actually crashed. A degenerate compare is "no comparison data",
+    // which is what a null `deltaBp` already renders as.
+    final normalized = compare.lengthDays > 0
+        ? raw * base.lengthDays ~/ compare.lengthDays
+        : 0;
     final deltaBp = normalized > 0
         ? (spent - normalized) * 10000 ~/ normalized
         : (spent == 0 ? 0 : null);
