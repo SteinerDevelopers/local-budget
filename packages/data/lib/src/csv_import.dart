@@ -23,6 +23,7 @@ import 'package:drift/drift.dart';
 import 'csv_codec.dart';
 import 'database.dart';
 import 'ledger_repository.dart';
+import 'sql_errors.dart';
 import 'statement_lines.dart';
 
 /// Column roles the import wizard can map a CSV column to (E5 spec §4).
@@ -387,10 +388,32 @@ class CsvProfile {
 class CsvFileData {
   CsvFileData(String text)
     : delimiter = sniffDelimiter(_firstLine(text)),
-      rows = decodeCsv(text, delimiter: sniffDelimiter(_firstLine(text)));
+      _decoded = _decode(text);
 
   final String delimiter;
-  final List<List<String>> rows;
+  final ({List<List<String>> rows, List<String> problems}) _decoded;
+
+  static ({List<List<String>> rows, List<String> problems}) _decode(
+    String text,
+  ) {
+    // The codec reports defects it survived instead of throwing them away
+    // (review 2026-12-12, finding D's sibling: an unclosed quote truncates a
+    // row and the user must be told, not shown a silently short table).
+    final problems = <String>[];
+    final rows = decodeCsv(
+      text,
+      delimiter: sniffDelimiter(_firstLine(text)),
+      problems: problems,
+    );
+    return (rows: rows, problems: problems);
+  }
+
+  List<List<String>> get rows => _decoded.rows;
+
+  /// Why part of the file could not be read at all ("unclosed quote on line
+  /// 7"). Empty for a well-formed file; [CsvImport.preview] folds these into
+  /// the error list the wizard already shows.
+  List<String> get problems => _decoded.problems;
 
   List<String> get headerRow => rows.isEmpty ? const [] : rows.first;
   List<List<String>> get dataRows =>
@@ -542,6 +565,10 @@ class CsvImport {
     final existing = await _dedupKeys(accountId);
     final rows = <CsvPreviewRow>[];
     final errors = <CsvImportError>[];
+    // File-level defects the parser survived (an unclosed quote truncates the
+    // rest of a line). Reported through the channel the wizard already prints
+    // rather than a new one, so the user sees them without any UI change.
+    errors.addAll(file.problems.map((p) => CsvImportError(0, p)));
     final data = file.dataRows;
     for (var i = 0; i < data.length; i++) {
       final row = data[i];
@@ -622,53 +649,102 @@ class CsvImport {
 
   /// Inserts the user-checked rows in one transaction; duplicates the user
   /// force-included are inserted too (spec: they default off, never silent).
-  /// Returns the number of ledger rows written.
+  /// Returns the number of ledger rows written — see [commitRows] when the
+  /// caller needs to know what was *not* written.
   Future<int> commit({
     required int accountId,
     required Currency currency,
     required List<CsvPreviewRow> rows,
     TransactionSource source = TransactionSource.statementImport,
+  }) async => (await commitRows(
+    accountId: accountId,
+    currency: currency,
+    rows: rows,
+    source: source,
+  )).written;
+
+  /// [commit], reporting the rows it refused.
+  ///
+  /// A row that violates a constraint used to abort the whole batch: one line
+  /// whose bank id collided (the user force-included a duplicate, or a
+  /// statement repeats a FITID) threw from inside the transaction and the
+  /// import died with an opaque SQLite message, taking the other 400 reviewed
+  /// rows with it. The reviewed work is the user's, so a collision now costs
+  /// only the colliding row: it is skipped, named, and the rest lands.
+  /// Failures that are *not* a uniqueness conflict still rethrow — silently
+  /// writing less than requested under a disk-full condition would be worse
+  /// than the abort.
+  Future<ImportCommit> commitRows({
+    required int accountId,
+    required Currency currency,
+    required List<CsvPreviewRow> rows,
+    TransactionSource source = TransactionSource.statementImport,
   }) async {
-    if (rows.isEmpty) return 0;
+    if (rows.isEmpty) return const ImportCommit();
     return db.transaction(() async {
-      var n = 0;
+      var written = 0;
+      final skipped = <String>[];
       for (final r in rows) {
-        final txId = await _repo.addTransaction(
-          accountId: accountId,
-          date: r.date,
-          amount: Money(r.minor, currency),
-          source: source,
-          categoryId: r.categoryId,
-          merchant: r.description,
-          note: r.note,
-          isIncome: r.isIncome,
-          externalId: r.externalId,
-        );
-        // e12 §5: item lines exist only because they reconciled to this
-        // row's amount at parse time; keep the document order in position.
-        final items = r.items;
-        if (items != null && items.isNotEmpty) {
-          for (var p = 0; p < items.length; p++) {
-            final it = items[p];
-            await db
-                .into(db.lineItems)
-                .insert(
-                  LineItemsCompanion.insert(
-                    transactionId: txId,
-                    position: Value(p),
-                    name: it.name,
-                    quantity: Value(it.quantity?.toDouble()),
-                    unitPriceMinor: Value(it.unitPriceMinor),
-                    currencyCode: currency.code,
-                  ),
-                );
-          }
+        try {
+          await _insertOne(
+            r,
+            accountId: accountId,
+            currency: currency,
+            source: source,
+          );
+          written++;
+        } on Object catch (e) {
+          if (!isUniqueConflict(e)) rethrow;
+          skipped.add(
+            'line ${r.rowIndex + 1}: '
+            '${r.externalId != null ? 'bank id ${r.externalId} already imported' : 'already in the ledger'}',
+          );
         }
-        n++;
       }
-      return n;
+      return ImportCommit(written: written, skipped: skipped);
     });
   }
+
+  /// One reviewed row plus its item lines. Its own savepoint (drift nests
+  /// `transaction` as SAVEPOINT), so a refused row cannot poison the batch.
+  Future<void> _insertOne(
+    CsvPreviewRow r, {
+    required int accountId,
+    required Currency currency,
+    required TransactionSource source,
+  }) => db.transaction(() async {
+    final txId = await _repo.addTransaction(
+      accountId: accountId,
+      date: r.date,
+      amount: Money(r.minor, currency),
+      source: source,
+      categoryId: r.categoryId,
+      merchant: r.description,
+      note: r.note,
+      isIncome: r.isIncome,
+      externalId: r.externalId,
+    );
+    // e12 §5: item lines exist only because they reconciled to this
+    // row's amount at parse time; keep the document order in position.
+    final items = r.items;
+    if (items != null && items.isNotEmpty) {
+      for (var p = 0; p < items.length; p++) {
+        final it = items[p];
+        await db
+            .into(db.lineItems)
+            .insert(
+              LineItemsCompanion.insert(
+                transactionId: txId,
+                position: Value(p),
+                name: it.name,
+                quantity: Value(it.quantity?.toDouble()),
+                unitPriceMinor: Value(it.unitPriceMinor),
+                currencyCode: currency.code,
+              ),
+            );
+      }
+    }
+  });
 
   // ---- document statements (E11) ---------------------------------------------
 
@@ -738,4 +814,14 @@ class CsvImport {
         _dedupKey(dateFromEpochDay(t.dateDays), t.amountMinor, t.isIncome),
     };
   }
+}
+
+/// What an import actually wrote. [skipped] lines are user-facing sentences
+/// naming each row it refused and why; today's UI shows only the written
+/// count, which is why the count alone is never the whole answer.
+final class ImportCommit {
+  const ImportCommit({this.written = 0, this.skipped = const []});
+
+  final int written;
+  final List<String> skipped;
 }
