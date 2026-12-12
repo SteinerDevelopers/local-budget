@@ -757,6 +757,35 @@ package-apk-free:
       # app/android now makes builds emit the correct linkage; this gate is
       # the tripwire that keeps it that way.
       bash "$CI_PROJECT_DIR/tools/ci/widget-dex-gate.sh" "$CI_PROJECT_DIR/out/app-free-release.apk"
+      # BADGING INSTRUMENT (review 2026-12-12, group C): the version this job
+      # ships is read out of the artifact, not out of pubspec.yaml. Gradle sets
+      # versionName/versionCode from flutter.versionName/Code
+      # (app/android/app/build.gradle:37), so a disagreement means the APK on
+      # the wire is not the build the source describes — a stale build
+      # directory, a flavor override, or a job that packaged the wrong file.
+      # A store listing, a kit manifest, and a user's upgrade decision all key
+      # off this line, and until now nothing in CI ever read it.
+      #
+      # A demonstrated mismatch fails. A missing aapt does NOT: this job has no
+      # aapt in its image today, and a gate that cannot run must not be allowed
+      # to break packaging — it says so in the log instead, loudly, and the
+      # absence is the finding. Escalating that to a hard requirement is an
+      # owner call (report-only law).
+      AAPT="$(command -v aapt 2>/dev/null || ls "$ANDROID_HOME"/build-tools/*/aapt 2>/dev/null | tail -1)"
+      if [ -n "$AAPT" ]; then
+        "$AAPT" dump badging "$CI_PROJECT_DIR/out/app-free-release.apk" \
+          > "$CI_PROJECT_DIR/out/badge-free.txt"
+        got=$(sed -n "s/^package: name='\\([^']*\\)' versionCode='\\([0-9]*\\)' versionName='\\([^']*\\)'.*/\\2 \\3/p" \
+          "$CI_PROJECT_DIR/out/badge-free.txt")
+        want=$(sed -n 's/^version: \([0-9][0-9.]*\)+\([0-9]*\).*/\2 \1/p' pubspec.yaml)
+        echo "artifact badges versionCode/versionName: $got   (pubspec: $want)"
+        [ "$got" = "$want" ] || {
+          echo "the artifact does not carry the version the source declares"
+          exit 1
+        }
+      else
+        echo "REPORT-ONLY: aapt unavailable in this image — version NOT verified"
+      fi
       # Hash the bytes this job produced, by name, before they leave the
       # job (flavor-named digest file: two jobs sharing one filename let a
       # later download silently replace the earlier attestation — the
