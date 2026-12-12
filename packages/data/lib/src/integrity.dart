@@ -15,8 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-import 'package:core/core.dart' show TransactionSource;
-import 'package:drift/drift.dart' show QueryRow, Variable;
+import 'package:drift/drift.dart' show QueryRow;
 
 import 'database.dart';
 
@@ -44,7 +43,6 @@ final class _OrphanProbe {
   const _OrphanProbe(this.label, this.sql);
   final String label;
   final String sql;
-  List<Variable<Object>> get variables => const [];
 }
 
 const _orphanProbes = [
@@ -164,9 +162,7 @@ class DbIntegrity {
     // directly, bounded with LIMIT (review 2026-12-12).
     for (final probe in _orphanProbes) {
       try {
-        final rows = await db
-            .customSelect(probe.sql, variables: probe.variables)
-            .get();
+        final rows = await db.customSelect(probe.sql).get();
         if (rows.isEmpty) continue;
         // Both ends of the broken link: the row the user can act on, and the
         // id that has nowhere to point.
@@ -187,31 +183,15 @@ class DbIntegrity {
       }
     }
 
-    // Provenance, not corruption: a statement-imported row without a
-    // bank-side id has lost the thing that makes a re-import idempotent
-    // (older restores dropped `external_id` on undo). Nothing is dangling,
-    // so no other line would ever appear — and the user deserves to know
-    // the next import of that statement may add duplicates.
-    try {
-      final rows = await db
-          .customSelect(
-            'SELECT COUNT(*) AS n FROM transactions '
-            'WHERE source = ? AND external_id IS NULL',
-            variables: [
-              Variable<String>(TransactionSource.statementImport.wireName),
-            ],
-          )
-          .get();
-      final n = rows.isEmpty ? 0 : rows.first.data['n'] as int;
-      if (n > 0) {
-        problems.add(
-          '$n imported row${n == 1 ? '' : 's'} carry no bank-side id; '
-          're-importing that statement may add duplicates',
-        );
-      }
-    } on Object catch (e) {
-      problems.add('provenance check failed ($e)');
-    }
+    // A provenance line used to live here, counting imported rows that carry
+    // no bank-side id. Measured against a normal CSV import it fired on the
+    // first row: CSV statement rows have no FITID by design
+    // (`csv_import.dart` leaves the column null), so the banner would have
+    // gone amber on every boot of an ordinary install and warned about a
+    // duplicate risk CSV's own date|amount|direction dedupe does not have
+    // (review lane, MAJOR). Row provenance is an import-time question for the
+    // import screen, not a corruption signal for this report; until that copy
+    // exists, silence beats a false alarm.
 
     return problems.isEmpty
         ? IntegrityReport.okReport
