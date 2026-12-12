@@ -66,4 +66,38 @@ void main() {
       expect(res.single.verdict, DedupeVerdict.fresh);
     });
   });
+
+  group('the suspect window is calendar arithmetic (finding I)', () {
+    // `Duration(days:)` walks 24-hour steps from a local midnight, so over the
+    // Europe/Berlin fall-back day the probes drifted an hour and two of them
+    // landed on the same date: with window 2, 2026-10-27 was never probed from
+    // 2026-10-25 and a genuine near-duplicate answered `fresh`.
+    test('the far edge of the window is really probed', () {
+      final d = Dedupeer(
+        existing: {k(7, '2026-10-27', 2500)},
+        suspectDayWindow: 2,
+      );
+      final res = d.classify(['x'], (r) => k(7, '2026-10-25', 2500));
+      expect(res.single.verdict, DedupeVerdict.duplicateSuspect);
+    });
+
+    test('and so is the near edge, both directions', () {
+      final back = Dedupeer(
+        existing: {k(7, '2026-10-23', 2500)},
+        suspectDayWindow: 2,
+      );
+      expect(
+        back.classify(['x'], (r) => k(7, '2026-10-25', 2500)).single.verdict,
+        DedupeVerdict.duplicateSuspect,
+      );
+      final out = Dedupeer(
+        existing: {k(7, '2026-10-22', 2500)},
+        suspectDayWindow: 2,
+      );
+      expect(
+        out.classify(['x'], (r) => k(7, '2026-10-25', 2500)).single.verdict,
+        DedupeVerdict.fresh,
+      );
+    });
+  });
 }

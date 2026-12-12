@@ -17,6 +17,11 @@
 
 /// Pure-Dart domain core for the budgeting app.
 ///
+/// `src/civil.dart` is deliberately *not* exported: `ledger_repository.dart`
+/// already owns `dateFromEpochDay` for the persistence layer, and two public
+/// helpers with that name make every file importing both fail to compile. Core
+/// uses its copy directly; a caller outside core gets the persistence one.
+///
 /// Everything here is platform-independent and 100 % unit-testable (testing
 /// tier 1, feasibility §6.1). No Flutter, no I/O.
 library;

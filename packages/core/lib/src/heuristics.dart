@@ -16,6 +16,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import 'currency.dart';
+import 'civil.dart';
 import 'money.dart';
 import 'payee_sanity.dart';
 import 'receipt.dart';
@@ -81,9 +82,35 @@ class ReceiptHeuristics {
     ),
   ];
 
+  /// One money token, matched **maximally**. Two alternatives, in order:
+  ///
+  /// * a *grouped* number — 1-3 leading digits then one or more separator
+  ///   triples (`1,234.56`, `1.234,56`, `1 234,56`);
+  /// * a *plain* number — any digit run with an optional decimal tail
+  ///   (`1234.56`, `1500`, `42,50`).
+  ///
+  /// The plain alternative exists because the previous single pattern could
+  /// only begin a number with 1-3 digits, so an ungrouped four-digit total
+  /// `1234.56` matched as `123` and then, from the next scan position, as
+  /// `4.56` — and because a money-looking tail outranks a bare head, the
+  /// engine reported $4.56 for a $1,234.56 total (review 2026-12-12, finding
+  /// A). `Money.tryParse` decides what the separators *mean*; this pattern's
+  /// only job is to capture the whole token rather than a slice of it.
   static final RegExp _amountRe = RegExp(
-    r'(?<amount>[-−(]?\s*(?:[$€£¥₹]|US\$|CA\$|AU\$|NZ\$|EUR|USD|GBP)?\s*\d{1,3}(?:[.,\s\u00A0]\d{3})*(?:[.,]\d{1,2})?\s*[-−)]?)',
+    r'(?<amount>[-−(]?\s*(?:[$€£¥₹]|US\$|CA\$|AU\$|NZ\$|EUR|USD|GBP)?\s*'
+    r'(?:\d{1,3}(?:[.,\s\u00A0]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)'
+    r'\s*[-−)]?)',
   );
+
+  /// Longest bare integer still read as a price. An unformatted digit run
+  /// past this is an identifier — EAN/UPC barcodes are 12-13, phone and
+  /// account numbers cluster here too — and printing one is never an amount.
+  /// Seven keeps the largest plausible 0-decimal price (¥1,500,000) readable.
+  /// Grouped and symbol-bearing numbers are exempt: they carry their own proof
+  /// of being money.
+  static const int _maxBareDigits = 7;
+
+  static final RegExp _digitsRe = RegExp(r'\d+');
 
   /// Document kind the totals vocabulary should follow (e2-capture.md §3 v1.1).
   /// Classification never *requires* a type: everything defaults to the
@@ -414,6 +441,13 @@ class ReceiptHeuristics {
       final token = m.namedGroup('amount')!;
       final exact = _looksLikeMoney(token);
       if (requireExact && !exact) continue;
+      // An unformatted run longer than _maxBareDigits is a barcode or an
+      // account number, not a price, and must not survive even as the
+      // fallback candidate.
+      if (!exact &&
+          (_digitsRe.stringMatch(token)?.length ?? 0) > _maxBareDigits) {
+        continue;
+      }
       var parsed = Money.tryParse(token, currency);
       if (parsed == null || parsed.isZero) continue;
       final negative = parsed.isNegative;
@@ -540,11 +574,12 @@ class ReceiptHeuristics {
       return null;
     }
     // Receipts are never more than a day in the future; more than 3 years
-    // back is noise on modern receipts.
-    if (candidate.isAfter(now.add(const Duration(days: 1)))) return null;
-    if (candidate.isBefore(now.subtract(const Duration(days: 365 * 3 + 2)))) {
-      return null;
-    }
+    // back is noise on modern receipts. Both bounds are civil-day arithmetic:
+    // a 24-hour Duration from a local midnight lands on the wrong day for the
+    // two transitions a year, which made this guard answer two different ways
+    // for the same printed date (review 2026-12-12, finding I).
+    final days = epochDay(candidate) - epochDay(now);
+    if (days > 1 || days < -(365 * 3 + 2)) return null;
     return candidate;
   }
 

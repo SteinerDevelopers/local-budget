@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+import 'civil.dart';
+
 /// Statement-import dedupe (decision 3: CSV + OFX import in v1, free).
 ///
 /// Policy is deliberately *conservative*: an exact key match is required to
@@ -103,12 +105,17 @@ class Dedupeer {
 
   bool _suspectNear(DedupeKey k) {
     if (suspectDayWindow == 0) return false;
-    final day = DateTime.parse(k.dateIso);
+    // Probe neighbour *calendar* days. `DateTime.add(Duration(days:))` walks
+    // 24-hour steps, so across a fall-back day the probes drift an hour and
+    // two of them land on the same date: the far edge of the window was never
+    // looked at, and a genuine near-duplicate came back fresh roughly once per
+    // transition (review 2026-12-12, finding I).
+    final day = epochDay(DateTime.parse(k.dateIso));
     for (var d = -suspectDayWindow; d <= suspectDayWindow; d++) {
       if (d == 0) continue;
       final probe = DedupeKey(
         accountId: k.accountId,
-        dateIso: day.add(Duration(days: d)).toIso8601String().substring(0, 10),
+        dateIso: isoFromEpochDay(day + d),
         amountMinor: k.amountMinor,
         currencyCode: k.currencyCode,
       );
