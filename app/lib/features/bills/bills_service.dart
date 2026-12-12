@@ -167,16 +167,28 @@ Future<DateTime> markBillPaid(
 }) async {
   final r = line.rule;
   final acc = await repo.defaultAccount();
-  await repo.addTransaction(
+  final nextEpoch = bud.nextDueAfter(engineRule(r), line.dueEpoch);
+  // One transaction in the store, with an occurrence marker deciding whether
+  // anything is written at all (finding AA). These were three separate calls:
+  // a phone that reclaimed memory between the insert and the cursor advance
+  // left the rule due again, and the next tap booked the same rent twice.
+  // The marker outlives the cursor, so a restore that rewinds the cursor
+  // cannot re-open an occurrence that was genuinely paid.
+  //
+  // A repeat call therefore books nothing and still returns the day the
+  // payment landed on. What it cannot do yet is *say* "already paid" — that
+  // sentence is user-facing copy and an owner gate (Law 4), so the UI keeps
+  // its current wording until the owner rules on it.
+  await repo.recordBillPayment(
+    ruleId: r.id,
+    dueEpochDay: line.dueEpoch,
     accountId: acc.id,
     date: line.due,
     amount: line.amount,
-    source: TransactionSource.manual,
     categoryId: r.categoryId,
     note: 'Bill: ${r.name}',
+    nextDue: dayFromEpoch(nextEpoch),
   );
-  final nextEpoch = bud.nextDueAfter(engineRule(r), line.dueEpoch);
-  await repo.updateRuleDue(id: r.id, nextDue: dayFromEpoch(nextEpoch));
   if (reschedule && r.notify) {
     // Inert until the app shell bootstraps BillNotifier — tests never
     // reach a method channel. 'Paid' is a tap: it may ask for reminders.
