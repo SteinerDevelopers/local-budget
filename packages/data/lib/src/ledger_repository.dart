@@ -557,6 +557,70 @@ class LedgerRepository {
     ),
   );
 
+  /// Records that one occurrence of one rule has been booked. The pair *is*
+  /// the identity: an occurrence is (rule, due day), and nothing the user can
+  /// edit about the rule changes which occurrences exist.
+  static String billPaidKey({required int ruleId, required int dueEpochDay}) =>
+      'bill.paid.$ruleId.$dueEpochDay';
+
+  /// Book a recurring payment: transaction, advanced cursor, and the
+  /// occurrence marker in **one** transaction, with the marker deciding
+  /// whether anything happens at all (review 2026-12-12, finding AA).
+  ///
+  /// These used to be three separate calls made from the service layer. A
+  /// process killed after the insert — the ordinary case on a phone that
+  /// reclaims memory while the bill sheet is open — left the rule due again,
+  /// and the next tap booked the same rent a second time. Nothing detected it,
+  /// because nothing remembered that the occurrence had been paid.
+  ///
+  /// The marker, not the cursor, is the key. The cursor is written by the
+  /// materialize pass as well and can rewind when a user restores an older
+  /// backup, which would re-open occurrences that were genuinely paid; the
+  /// marker says what actually happened to the ledger.
+  ///
+  /// Returns false when this occurrence was already booked, having written
+  /// nothing. Reminder re-scheduling deliberately stays with the caller: a
+  /// notification channel cannot take part in a database transaction, and
+  /// pretending otherwise is how a failed alarm starts looking like a failed
+  /// payment.
+  Future<bool> recordBillPayment({
+    required int ruleId,
+    required int dueEpochDay,
+    required int accountId,
+    required DateTime date,
+    required Money amount,
+    required DateTime nextDue,
+    int? categoryId,
+    String? note,
+  }) async {
+    final key = billPaidKey(ruleId: ruleId, dueEpochDay: dueEpochDay);
+    return db.transaction(() async {
+      if (await setting(key) != null) return false;
+      await addTransaction(
+        accountId: accountId,
+        date: date,
+        amount: amount,
+        source: TransactionSource.manual,
+        categoryId: categoryId,
+        note: note,
+      );
+      await updateRuleDue(id: ruleId, nextDue: nextDue);
+      // Recorded after the ledger writes so the value describes the booking it
+      // belongs to; a rollback takes all three with it.
+      await setSetting(key, date.toIso8601String());
+      return true;
+    });
+  }
+
+  /// Whether this occurrence is already in the ledger. Read-only, for a screen
+  /// that wants to show a paid state without writing anything.
+  Future<bool> isBillOccurrencePaid({
+    required int ruleId,
+    required int dueEpochDay,
+  }) async =>
+      (await setting(billPaidKey(ruleId: ruleId, dueEpochDay: dueEpochDay))) !=
+      null;
+
   Future<void> archiveRule(int id, {bool archived = true}) =>
       (db.update(db.recurringRules)..where((t) => t.id.equals(id))).write(
         RecurringRulesCompanion(archived: Value(archived)),
