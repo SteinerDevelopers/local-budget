@@ -96,6 +96,66 @@ void main() {
       expect(p!.rows.single.minor, 1500);
       expect(p.rows.single.ambiguous, isFalse); // year skipped, one amount
     });
+
+    test('the keyword printed later in the line decides direction', () {
+      // Both keyword families can appear on one line; the one closer to the
+      // end qualifies the amount, which is how banks write `… PURCHASE
+      // REFUND`. The comparison used to select the earlier match instead, so
+      // this row was silently booked the wrong way round (review S).
+      final p = parse([
+        '10/05/2026 CARD REFUND PURCHASE 5.00',
+        '10/06/2026 STORE PURCHASE REFUND 5.00',
+      ])!;
+      expect(p.rows[0].isIncome, isFalse);
+      expect(p.rows[1].isIncome, isTrue);
+    });
+  });
+
+  group('currencies without minor units (review U)', () {
+    final jpy = Currency.known['JPY']!;
+
+    StatementParse? parseJpy(List<String> lines) =>
+        StatementLines.tryParse(lines, currency: jpy, now: now);
+
+    test('a yen price that looks like a year is still money', () {
+      // The bare-year veto ran in every currency, so ¥1950 and ¥2000 were
+      // vetoed as "2026-ish": the review's own lines came back rows=1
+      // skippedLines=2, and a skipped line never reaches the Preview — the
+      // transaction was simply gone.
+      final p = parseJpy([
+        '10/07/2026 KONBINI 1950',
+        '10/08/2026 RAMEN 2000',
+        '10/09/2026 TICKET 1999',
+      ])!;
+      expect(p.rows.map((r) => r.minor), [1950, 2000, 1999]);
+      expect(p.skippedLines, 0);
+    });
+
+    test('a large yen purchase is money, not a reference run', () {
+      // The magnitude guard counted nine *major* digits; a currency with no
+      // minor units writes its prices in more digits, not more money, so
+      // ¥12,000,000 — an ordinary used-car price — was read as an identifier.
+      final p = parseJpy(['10/07/2026 USED CAR SALE 12,000,000'])!;
+      expect(p.rows.single.minor, 12000000);
+      expect(p.skippedLines, 0);
+    });
+
+    test('a twelve-digit run is still reference noise in yen', () {
+      // The other half of the same bound: an account number is longer than
+      // nine minor digits in any currency.
+      final p = parseJpy(['10/07/2026 ACCOUNT 123456789012 4500'])!;
+      expect(p.rows.single.minor, 4500);
+    });
+
+    test('a line whose only numeral was vetoed yields an amber row', () {
+      // Producing the row beats `continue`: the reviewer can correct a
+      // visible guess, and cannot correct a row that was never made.
+      final p = parse(['10/07/2026 SUBSCRIPTION RENEWAL 2026'])!;
+      expect(p.rows, hasLength(1));
+      expect(p.rows.single.minor, 202600); // the year read as 2,026.00 dollars
+      expect(p.rows.single.ambiguous, isTrue);
+      expect(p.skippedLines, 0);
+    });
   });
 
   group('amber discipline', () {

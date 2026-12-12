@@ -44,6 +44,12 @@ class CsvExport {
     'account',
   ];
 
+  /// Index of [header]'s money column. It carries numbers, not text, so
+  /// `encodeCsv`'s formula guard must stay off it: a `'` glued to `-12.34`
+  /// is inert in a spreadsheet but no longer parses as an amount on
+  /// re-import (§4 reads this column back).
+  static const int amountColumn = 4;
+
   static const _dateFormat = _IsoDate();
 
   /// Share-sheet friendly file name (spec §2).
@@ -96,7 +102,7 @@ class CsvExport {
         row.readTableOrNull(db.accounts)?.name ?? '',
       ]);
     }
-    return encodeCsv(out);
+    return encodeCsv(out, numericColumns: const {amountColumn});
   }
 
   /// Unsigned storage + isIncome flag → signed dot-decimal, no grouping,

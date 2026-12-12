@@ -72,6 +72,19 @@ class OfxStatement {
 /// inline timezone offset. Only the calendar date enters the ledger.
 final RegExp _ofxDate = RegExp(r'^(\d{4})(\d{2})(\d{2})');
 
+/// The calendar date a matched DTPOSTED names, or null when its own fields
+/// are out of range. `DateTime.utc` *normalises* month 13 / day 45 into a
+/// different day (`20261345` → 2027-02-14) instead of refusing it, and an
+/// invented date up to 13 months from the one the bank printed also defeats
+/// the date-window dedupe. The CSV path refuses the same input through
+/// [parseDateWithFormat]'s round-trip check and the statement path through
+/// `_resolveDate`; this is that check (review T).
+DateTime? _calendarDate(RegExpMatch m) {
+  final mo = int.parse(m.group(2)!), d = int.parse(m.group(3)!);
+  final cand = DateTime.utc(int.parse(m.group(1)!), mo, d);
+  return cand.month == mo && cand.day == d ? cand : null;
+}
+
 /// Parses OFX 1.x **XML** documents (E5 §5). SGML-style OFX — the classic
 /// 1.x shape without closing tags — is detected and refused, never
 /// half-parsed: it is not well-formed XML, so `XmlDocument.parse` throws
@@ -148,21 +161,17 @@ OfxStatement parseOfx(String text) {
     final rawDate = field('DTPOSTED');
     final rawAmount = field('TRNAMT');
     final match = rawDate == null ? null : _ofxDate.firstMatch(rawDate);
+    final day = match == null ? null : _calendarDate(match);
     final amount = rawAmount == null
         ? null
         : parseAmountCell(rawAmount, currency);
-    if (match == null || amount == null) {
+    if (day == null || amount == null) {
       problems.add(
         'row $index (${rawDate ?? 'no DTPOSTED'} / '
         '${rawAmount ?? 'no TRNAMT'})',
       );
       continue;
     }
-    final day = DateTime.utc(
-      int.parse(match.group(1)!),
-      int.parse(match.group(2)!),
-      int.parse(match.group(3)!),
-    );
     transactions.add(
       OfxTransaction(
         date: day,

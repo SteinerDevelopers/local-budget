@@ -378,42 +378,53 @@ class StatementLines {
       break;
     }
     final amounts = <_Amount>[];
+    // Numerals the year veto below rejects. A line whose *only* numeral was
+    // vetoed still yields a row — amber — instead of vanishing: `skippedLines`
+    // never reaches the Preview, so a dropped transaction is invisible
+    // (review U) and a visible guess is the lesser wrong.
+    final vetoed = <_Amount>[];
     for (final m in _numTokenRe.allMatches(masked)) {
       final t = m.group(0)!;
       if (t.length < 2) continue; // single digit: memo/reference noise
-      final digits = int.tryParse(t.replaceAll(RegExp(r'\D'), ''));
-      if (digits != null &&
-          digits >= 1900 &&
-          digits <= 2100 &&
-          RegExp(r'^[-+]?\d{4}$').hasMatch(t)) {
-        continue; // bare year
-      }
+      // The year reading needs cents to be the stranger: `2026` is 20.26 in a
+      // decimal currency, but ¥1950 / ₩2000 is an ordinary price in a
+      // 0-minor-unit one, and vetoing it deleted real rows (review U).
+      final yearLike = currency.minorUnits > 0 && _isBareYear(t);
       final parsed = parseAmountCell(t, currency);
       if (parsed == null) continue;
       // Reference/account numbers are digit runs the amount parser
-      // faithfully reads as absurd money; statement rows stay sane.
-      if (parsed.minor ~/ currency.pow10 > 9999999) continue;
-      amounts.add(
-        _Amount(
-          start: m.start,
-          end: m.end,
-          minor: parsed.minor,
-          // A bare integer under 1 000 000 on a decimal currency is the
-          // classic shape of a reference number wearing an amount's
-          // clothes; keep it, but amber if it stands alone.
-          bareInt: currency.minorUnits > 0 && RegExp(r'^\d{1,6}$').hasMatch(t),
-          explicitSign:
-              t.startsWith('-') ||
-                  t.startsWith('(') ||
-                  t.endsWith('-') ||
-                  t.endsWith(')')
-              ? false
-              : t.startsWith('+')
-              ? true
-              : null,
-        ),
+      // faithfully reads as absurd money; statement rows stay sane. The bound
+      // is nine digits of *minor* units — currency-aware, so ¥12,000,000 (a
+      // ¥12M car) is money while a 12-digit account run still reads as noise.
+      // For a 2-minor currency it is exactly the old $9,999,999 major bound.
+      if (parsed.minor > _kReferenceCapMinor) continue;
+      final amount = _Amount(
+        start: m.start,
+        end: m.end,
+        minor: parsed.minor,
+        // A bare integer under 1 000 000 on a decimal currency is the
+        // classic shape of a reference number wearing an amount's
+        // clothes; keep it, but amber if it stands alone.
+        bareInt: currency.minorUnits > 0 && RegExp(r'^\d{1,6}$').hasMatch(t),
+        year: yearLike,
+        explicitSign:
+            t.startsWith('-') ||
+                t.startsWith('(') ||
+                t.endsWith('-') ||
+                t.endsWith(')')
+            ? false
+            : t.startsWith('+')
+            ? true
+            : null,
       );
+      if (yearLike) {
+        vetoed.add(amount);
+        continue; // bare year
+      }
+      amounts.add(amount);
     }
+    // Nothing but years on paper, and a dated line still wants its row.
+    if (amounts.isEmpty) amounts.addAll(vetoed);
     // Right-to-left order: `amounts.first` is the right-most numeral.
     amounts.sort((a, b) => b.start.compareTo(a.start));
     return _LineShape(
@@ -421,6 +432,16 @@ class StatementLines {
       amounts: amounts,
       hasLetters: RegExp(r'[A-Za-zÀ-ÿ]{3,}').hasMatch(line),
     );
+  }
+
+  /// A four-digit token in the plausible-year band (`2026`, `1999`), the
+  /// statement's own vocabulary for a period rather than a price.
+  static bool _isBareYear(String t) {
+    final digits = int.tryParse(t.replaceAll(RegExp(r'\D'), ''));
+    return digits != null &&
+        digits >= 1900 &&
+        digits <= 2100 &&
+        RegExp(r'^[-+]?\d{4}$').hasMatch(t);
   }
 
   /// ISO, `d1 x d2 x yyyy` or a year-less `d1 x d2`. Values above 12
@@ -551,12 +572,14 @@ class StatementLines {
     }
     // Extra numerals without a balance column are reference numbers — the
     // reading might be wrong, so amber. A lone bare whole number is just
-    // as likely a reference as money (see _Amount.bareInt): also amber.
+    // as likely a reference as money (see _Amount.bareInt): also amber,
+    // and so is a numeral the line only yielded because its year reading
+    // was the last thing left (review U).
     final only = a.first;
     return (
       minor: only.minor,
       explicitSign: only.explicitSign,
-      ambiguous: a.length > 1 || only.bareInt,
+      ambiguous: a.length > 1 || only.bareInt || only.year,
     );
   }
 
@@ -583,7 +606,7 @@ class StatementLines {
     final exp = _lastMatch(_expenseRe, line);
     if (inc != null && exp == null) return true;
     if (exp != null && inc == null) return false;
-    if (inc != null && exp != null) return inc < exp;
+    if (inc != null && exp != null) return inc > exp;
     return false;
   }
 
@@ -627,6 +650,14 @@ class StatementLines {
     r'[-+(]?\d[\d.,]*\d[-)+]?|\b\d{1,2}\b',
   );
 
+  /// Money stays within nine digits of **minor** units; beyond that a digit
+  /// run is a reference/account number. Counting minor digits is what makes
+  /// the bound currency-aware: the old 9,999,999 *major* cut deleted a
+  /// ¥12,000,000 car purchase, because a 0-minor-unit currency carries its
+  /// prices in more digits, not in more money (review U). For a 2-minor
+  /// currency the two bounds are the same amount of money.
+  static const int _kReferenceCapMinor = 999999999;
+
   static DateTime _day(DateTime d) => DateTime.utc(d.year, d.month, d.day);
 }
 
@@ -636,6 +667,7 @@ final class _Amount {
     required this.end,
     required this.minor,
     this.bareInt = false,
+    this.year = false,
     this.explicitSign,
   });
   final int start;
@@ -646,6 +678,11 @@ final class _Amount {
   /// currency that has cents: indistinguishable from a reference number,
   /// so a row built on it alone goes amber.
   final bool bareInt;
+
+  /// Read as a printed year, so excluded from the amount candidates. Only
+  /// ever the row's money when the line carried nothing else — an inference,
+  /// hence amber (review U: the alternative was dropping the row unseen).
+  final bool year;
 
   /// false = minus/parens (expense), true = leading `+` (income),
   /// null = unsigned (keywords decide).
