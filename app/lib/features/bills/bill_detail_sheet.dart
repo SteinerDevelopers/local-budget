@@ -48,7 +48,7 @@ Future<String?> showBillDetail(
   ),
 );
 
-class _BillDetailSheet extends StatelessWidget {
+class _BillDetailSheet extends StatefulWidget {
   const _BillDetailSheet({
     required this.repository,
     required this.line,
@@ -58,6 +58,44 @@ class _BillDetailSheet extends StatelessWidget {
   final LedgerRepository repository;
   final BillLine line;
   final List<Category> categories;
+
+  @override
+  State<_BillDetailSheet> createState() => _BillDetailSheetState();
+}
+
+class _BillDetailSheetState extends State<_BillDetailSheet> {
+  LedgerRepository get repository => widget.repository;
+  BillLine get line => widget.line;
+
+  /// AA (review 2026-12-12): the sheet stays mounted — and hit-testable —
+  /// across the await of every action it offers, so `Mark paid` tapped twice
+  /// booked the payment twice. Same two latches as the rest of the family:
+  /// `_busy` set synchronously before the first await
+  /// (`import_wizard_screen.dart:503-515`), `_popped` for the pop itself
+  /// (`review_sheet.dart:142-144`).
+  bool _busy = false;
+  bool _popped = false;
+
+  /// One tap starts at most one [action]; a failure is shown instead of
+  /// being a silent no-op, and only a completed action pops with [result].
+  Future<void> _act(Future<void> Function() action, String result) async {
+    if (_busy || _popped) return;
+    setState(() => _busy = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await action();
+    } on Object catch (e) {
+      debugPrint('bill detail “$result” failed: $e');
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('That did not work.')));
+      if (mounted) setState(() => _busy = false);
+      return;
+    }
+    if (_popped || !mounted) return;
+    _popped = true;
+    Navigator.of(context).pop(result);
+  }
 
   String get _frequencyText {
     final r = line.rule;
@@ -173,30 +211,27 @@ class _BillDetailSheet extends StatelessWidget {
               key: const Key('bill-resume'),
               icon: const Icon(Icons.play_arrow, size: 20),
               label: const Text('Resume from today'),
-              onPressed: () async {
-                await resumeBill(repository, line);
-                if (context.mounted) Navigator.of(context).pop('resumed');
-              },
+              onPressed: _busy
+                  ? null
+                  : () => _act(() => resumeBill(repository, line), 'resumed'),
             ),
             const SizedBox(height: Tokens.space2),
             TextButton.icon(
               key: const Key('bill-pause'),
               icon: const Icon(Icons.pause, size: 20),
               label: const Text('Pause this bill'),
-              onPressed: () async {
-                await pauseBill(repository, line);
-                if (context.mounted) Navigator.of(context).pop('paused');
-              },
+              onPressed: _busy
+                  ? null
+                  : () => _act(() => pauseBill(repository, line), 'paused'),
             ),
           ] else
             FilledButton.icon(
               key: const Key('bill-mark-paid'),
               icon: const Icon(Icons.check, size: 20),
               label: const Text('Mark paid'),
-              onPressed: () async {
-                await markBillPaid(repository, line);
-                if (context.mounted) Navigator.of(context).pop('paid');
-              },
+              onPressed: _busy
+                  ? null
+                  : () => _act(() => markBillPaid(repository, line), 'paid'),
             ),
           const SizedBox(height: Tokens.space2),
           TextButton.icon(

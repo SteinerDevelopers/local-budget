@@ -42,7 +42,12 @@ class BudgetsTab extends StatelessWidget {
   final ValueChanged<BudgetLine> onEditLine;
   final VoidCallback onAdd;
   final ValueChanged<bool> onToggleRollover;
-  final VoidCallback onCopyLastMonth;
+
+  /// AE (review 2026-12-12): pass null while a copy is running. The copy is
+  /// one insert per category with no transaction around it, so a second tap
+  /// mid-flight wrote over a half-copied month; the disabled button is the
+  /// one-tap-one-action rule (`import_wizard_screen.dart:515`).
+  final VoidCallback? onCopyLastMonth;
 
   static const tabular = [FontFeature.tabularFigures()];
 
@@ -401,7 +406,12 @@ class _Footer extends StatelessWidget {
   final BudgetsSnapshot snapshot;
   final VoidCallback onAdd;
   final ValueChanged<bool> onToggleRollover;
-  final VoidCallback onCopyLastMonth;
+
+  /// AE (review 2026-12-12): null while a copy is in flight — a disabled
+  /// TextButton is how this family says "one at a time"
+  /// (`import_wizard_screen.dart:515`), and the copy loop is not atomic, so
+  /// a second run over half-copied rows was a real second write.
+  final VoidCallback? onCopyLastMonth;
 
   @override
   Widget build(BuildContext context) {

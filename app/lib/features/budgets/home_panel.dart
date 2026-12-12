@@ -110,6 +110,24 @@ class _HomePanelState extends State<HomePanel> {
       });
       _load();
     }
+    // AD (review 2026-12-12): the base currency arrives as a prop and
+    // Manage can change it while this panel stays mounted (the ledger
+    // re-reads it after Manage pops and rebuilds). All three bodies render
+    // in that domain — the snapshot through `BudgetsService.load`, the bills
+    // through `_billCurrency` — so a changed currency makes everything on
+    // screen stale, exactly like a month change: drop the snapshot and
+    // reload all three. Comparing `code`, because Currency has identity
+    // equality only.
+    if (widget.currency?.code != oldWidget.currency?.code) {
+      setState(() {
+        _snapshot = null;
+        _billsLoaded = false;
+        _goalsLoaded = false;
+      });
+      _load();
+      unawaited(_loadBills());
+      unawaited(_loadGoals());
+    }
   }
 
   Future<void> _loadBills() async {
@@ -144,6 +162,28 @@ class _HomePanelState extends State<HomePanel> {
       _snapshot = snapshot;
       _snapshotIndex = forIndex;
     });
+  }
+
+  /// AE (review 2026-12-12): the embedded panel's copy button is the same
+  /// un-latched one as the sheet's — one insert per category, no transaction
+  /// and no catch. One run at a time (the button is disabled while
+  /// `_copying`), and a failure says so instead of vanishing.
+  bool _copying = false;
+
+  Future<void> _copyLastMonth() async {
+    if (_copying) return;
+    setState(() => _copying = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await _service.copyLastMonth(_index);
+      await _load();
+    } on Object catch (e) {
+      debugPrint('copy last month’s budgets failed: $e');
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('That did not work.')));
+    }
+    if (mounted) setState(() => _copying = false);
   }
 
   void _shiftMonth(int delta) {
@@ -273,10 +313,7 @@ class _HomePanelState extends State<HomePanel> {
                         await widget.repository.setBudgetRollover(v);
                         await _load();
                       },
-                      onCopyLastMonth: () async {
-                        await _service.copyLastMonth(_index);
-                        await _load();
-                      },
+                      onCopyLastMonth: _copying ? null : _copyLastMonth,
                     ),
           },
         ),

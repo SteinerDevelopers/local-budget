@@ -81,7 +81,11 @@ class ReportExportService {
     Currency base,
     Map<int, String> names,
   ) async {
-    final rows = await _reports.engineRows(range.startDay, range.endDay - 1, base);
+    final rows = await _reports.engineRows(
+      range.startDay,
+      range.endDay - 1,
+      base,
+    );
     final byId = <int, int>{};
     for (final t in rows) {
       if (!range.contains(t.dateDays) || !t.countsTowardBudgets) continue;
@@ -91,20 +95,20 @@ class ReportExportService {
         ifAbsent: () => t.baseAmountMinor,
       );
     }
-    final ranked =
-        byId.entries.where((e) => e.value > 0).toList()
-          ..sort(
-            (a, b) => a.value != b.value
-                ? b.value.compareTo(a.value)
-                : a.key.compareTo(b.key),
-          );
+    final ranked = byId.entries.where((e) => e.value > 0).toList()
+      ..sort(
+        (a, b) => a.value != b.value
+            ? b.value.compareTo(a.value)
+            : a.key.compareTo(b.key),
+      );
     final total = ranked.fold(0, (int s, e) => s + e.value);
     if (total <= 0) return const [];
     final result = <ReportCategoryRow>[];
     var assigned = 0;
     for (var i = 0; i < ranked.length; i++) {
-      final share =
-          i == ranked.length - 1 ? 10000 - assigned : ranked[i].value * 10000 ~/ total;
+      final share = i == ranked.length - 1
+          ? 10000 - assigned
+          : ranked[i].value * 10000 ~/ total;
       assigned += share;
       result.add(
         ReportCategoryRow(
@@ -127,8 +131,7 @@ class ReportExportService {
   ) async {
     final merchants = await _repo.merchantNames();
     final accounts = {
-      for (final a in await _repo.accounts(includeArchived: true))
-        a.id: a.name,
+      for (final a in await _repo.accounts(includeArchived: true)) a.id: a.name,
     };
     return [
       for (final t in await _repo.transactionsInRange(from, to))

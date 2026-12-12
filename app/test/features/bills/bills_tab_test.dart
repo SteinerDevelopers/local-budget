@@ -22,10 +22,11 @@
 // every schedule/cancel is a no-op — no method channel in tests (§5).
 //
 // Same drift rules as manage_test.dart: close the db INSIDE the test body.
+import 'dart:async';
 import 'dart:ffi' show DynamicLibrary;
 
 import 'package:capture/capture.dart' show TextExtractor;
-import 'package:core/core.dart' show Currency;
+import 'package:core/core.dart' show Currency, Money, TransactionSource;
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -439,6 +440,304 @@ void main() {
       await db.close();
     });
   });
+
+  // Review 2026-12-12, findings Z and AA. Both sheets awaited their write
+  // with an enabled button: a second tap inside the in-flight window inserted
+  // a second rule (Z) or booked a second payment (AA), and an edit also
+  // rewrote the cursor from the snapshot it opened with, rewinding a payment
+  // booked in the meantime. These tests stand inside that window on purpose —
+  // [_LatchRepo] holds the write open so the double tap is deterministic
+  // instead of a race — and every one of them taps twice for real.
+  group('One tap, one write (review 2026-12-12 Z/AA)', () {
+    /// Name + category + amount: the three gates `bill-save` waits for.
+    Future<void> fillAddBill(
+      WidgetTester tester, {
+      String name = 'Netflix',
+    }) async {
+      await tester.enterText(find.byKey(const Key('bill-name')), name);
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('bill-categories')),
+          matching: find.text('Streaming'),
+        ),
+      );
+      await tester.pump();
+      for (final d in ['1', '2', '0', '0']) {
+        await tester.tap(find.byKey(Key('keypad-$d')));
+        await tester.pump();
+      }
+    }
+
+    testWidgets('double-tapping Save adds exactly one rule (Z)', (
+      tester,
+    ) async {
+      phoneScreen(tester);
+      final db = AppDatabase.inMemory();
+      final repo = _LatchRepo(db);
+      await repo.addCategory('Streaming');
+      await openBillsTab(tester, repo);
+      await tapKey(tester, const Key('bill-add-empty'));
+      await fillAddBill(tester);
+
+      final gate = Completer<void>();
+      repo.gate = gate;
+      await tester.tap(find.byKey(const Key('bill-save')));
+      await tester.pump(); // the insert is in flight, held by the gate
+      // The latch is the fix: nothing left to press while the write runs.
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('bill-save')))
+            .onPressed,
+        isNull,
+      );
+      // The second tap of the double tap, inside the same window.
+      await tester.tap(find.byKey(const Key('bill-save')));
+      gate.complete();
+      await settle(tester);
+
+      expect((await repo.rules()).length, 1);
+      expect(find.text('Netflix'), findsOneWidget);
+      await db.close();
+    });
+
+    testWidgets(
+      'an edit keeps a cursor that moved while the editor was open (Z)',
+      (tester) async {
+        phoneScreen(tester);
+        final (:db, :repo) = freshRepo();
+        // A rule with a category: the editor's Save stays inert without one.
+        final home = await repo.addCategory('Home');
+        final id = await seedWeekly(
+          repo,
+          name: 'Wifi',
+          due: yesterday,
+          categoryId: home,
+        );
+        await openBillsTab(tester, repo);
+        await tapKey(tester, Key('bill-row-$id'));
+        await tapKey(tester, const Key('bill-edit'));
+        expect(find.text('Save changes'), findsOneWidget);
+
+        // While the editor is on screen the occurrence gets paid somewhere
+        // else — the detail sheet's Mark paid, or the app-open materialise
+        // pass — so the stored cursor is a week ahead of what this sheet
+        // loaded. An edit that writes the cursor recomputed from its own
+        // snapshot rewinds that payment (finding Z).
+        await repo.updateRuleDue(id: id, nextDue: _addDays(yesterday, 7));
+        await settle(tester);
+
+        await tester.enterText(
+          find.byKey(const Key('bill-name')),
+          'Wifi Fiber',
+        );
+        await tapKey(tester, const Key('bill-save'));
+        final r = (await repo.rules()).single;
+        expect(r.name, 'Wifi Fiber');
+        expect(dayFromEpoch(r.nextDueMs ~/ 86400000), _addDays(yesterday, 7));
+        await db.close();
+      },
+    );
+
+    testWidgets('a failed save says so and keeps the sheet open (Z)', (
+      tester,
+    ) async {
+      phoneScreen(tester);
+      final db = AppDatabase.inMemory();
+      final repo = _LatchRepo(db)..failRules = true;
+      await repo.addCategory('Streaming');
+      await openBillsTab(tester, repo);
+      await tapKey(tester, const Key('bill-add-empty'));
+      await fillAddBill(tester);
+      await tapKey(tester, const Key('bill-save'));
+
+      expect(find.text('That did not work.'), findsOneWidget);
+      // Still open, with what was typed, and re-armed for another try.
+      expect(find.byKey(const Key('bill-name')), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('bill-name')))
+            .controller!
+            .text,
+        'Netflix',
+      );
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('bill-save')))
+            .onPressed,
+        isNotNull,
+      );
+      expect(await repo.rules(), isEmpty);
+      await db.close();
+    });
+
+    testWidgets('double-tapping Mark paid books one payment (AA)', (
+      tester,
+    ) async {
+      final db = AppDatabase.inMemory();
+      final repo = _LatchRepo(db);
+      final id = await seedWeekly(repo, name: 'Wifi', due: yesterday);
+      await openSheet(tester, repo, focusBillId: id);
+      await settle(tester);
+
+      final gate = Completer<void>();
+      repo.gate = gate;
+      await tester.tap(find.byKey(const Key('bill-mark-paid')));
+      await tester.pump();
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('bill-mark-paid')))
+            .onPressed,
+        isNull,
+      );
+      await tester.tap(find.byKey(const Key('bill-mark-paid')));
+      gate.complete();
+      await settle(tester);
+
+      final txs = await repo.transactionsInRange(
+        epochDayOf(yesterday) - 1,
+        epochDayOf(now) + 1,
+      );
+      expect(txs.where((t) => t.note == 'Bill: Wifi'), hasLength(1));
+      // One payment advanced the cursor exactly one occurrence, not two.
+      final r = (await repo.rules()).single;
+      expect(dayFromEpoch(r.nextDueMs ~/ 86400000), _addDays(yesterday, 7));
+      await db.close();
+    });
+
+    testWidgets('a failed Mark paid says so and leaves the sheet open (AA)', (
+      tester,
+    ) async {
+      final db = AppDatabase.inMemory();
+      final repo = _LatchRepo(db)..failPaid = true;
+      final id = await seedWeekly(repo, name: 'Wifi', due: yesterday);
+      await openSheet(tester, repo, focusBillId: id);
+      await settle(tester);
+      await tapKey(tester, const Key('bill-mark-paid'));
+
+      expect(find.text('That did not work.'), findsOneWidget);
+      expect(find.byKey(const Key('bill-mark-paid')), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('bill-mark-paid')))
+            .onPressed,
+        isNotNull,
+      );
+      final txs = await repo.transactionsInRange(
+        epochDayOf(yesterday) - 1,
+        epochDayOf(now) + 1,
+      );
+      expect(txs.where((t) => t.note == 'Bill: Wifi'), isEmpty);
+      await db.close();
+    });
+  });
+}
+
+/// The real repository with two knobs for the latch tests: [gate] holds a
+/// write open so a test can stand inside the window a second tap lands in
+/// (an in-memory insert is otherwise faster than a pump), and [failRules] /
+/// [failPaid] make it throw the way a locked database does. Nothing else is
+/// faked — same drift file, same SQL.
+class _LatchRepo extends LedgerRepository {
+  _LatchRepo(super.db);
+
+  Completer<void>? gate;
+  bool failRules = false;
+  bool failPaid = false;
+
+  Future<void> _throughGate() => gate == null ? Future.value() : gate!.future;
+
+  @override
+  Future<int> addRule({
+    required String name,
+    required int amountMinor,
+    required String currencyCode,
+    required String frequency,
+    required DateTime start,
+    required DateTime nextDue,
+    int? categoryId,
+    int? dayOfMonth,
+    int? dayOfWeek,
+    bool notify = true,
+  }) async {
+    await _throughGate();
+    if (failRules) throw StateError('database is locked');
+    return super.addRule(
+      name: name,
+      amountMinor: amountMinor,
+      currencyCode: currencyCode,
+      frequency: frequency,
+      start: start,
+      nextDue: nextDue,
+      categoryId: categoryId,
+      dayOfMonth: dayOfMonth,
+      dayOfWeek: dayOfWeek,
+      notify: notify,
+    );
+  }
+
+  @override
+  Future<void> updateRule({
+    required int id,
+    required String name,
+    required int amountMinor,
+    required String frequency,
+    required DateTime start,
+    required DateTime nextDue,
+    int? categoryId,
+    int? dayOfMonth,
+    int? dayOfWeek,
+    bool? notify,
+  }) async {
+    await _throughGate();
+    if (failRules) throw StateError('database is locked');
+    return super.updateRule(
+      id: id,
+      name: name,
+      amountMinor: amountMinor,
+      frequency: frequency,
+      start: start,
+      nextDue: nextDue,
+      categoryId: categoryId,
+      dayOfMonth: dayOfMonth,
+      dayOfWeek: dayOfWeek,
+      notify: notify,
+    );
+  }
+
+  @override
+  Future<int> addTransaction({
+    required int accountId,
+    required DateTime date,
+    required Money amount,
+    required TransactionSource source,
+    int? categoryId,
+    String? merchant,
+    String? note,
+    String? imageRef,
+    String? baseCurrencyCode,
+    double? fxRate,
+    bool isIncome = false,
+    int? goalId,
+    String? externalId,
+  }) async {
+    await _throughGate();
+    if (failPaid) throw StateError('database is locked');
+    return super.addTransaction(
+      accountId: accountId,
+      date: date,
+      amount: amount,
+      source: source,
+      categoryId: categoryId,
+      merchant: merchant,
+      note: note,
+      imageRef: imageRef,
+      baseCurrencyCode: baseCurrencyCode,
+      fxRate: fxRate,
+      isIncome: isIncome,
+      goalId: goalId,
+      externalId: externalId,
+    );
+  }
 }
 
 DateTime _addDays(DateTime d, int n) => DateTime(d.year, d.month, d.day + n);

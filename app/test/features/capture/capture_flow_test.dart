@@ -136,9 +136,10 @@ void main() {
     // each test tests its own subject. `consent: null` leaves the gate
     // unasked — only the consent test itself does that.
     String? consent = 'fast',
+    LedgerRepository Function(AppDatabase db)? makeRepo,
   }) async {
     final db = AppDatabase.inMemory();
-    final repo = LedgerRepository(db);
+    final repo = makeRepo?.call(db) ?? LedgerRepository(db);
     await repo.ensureDefaults();
     if (consent != null) await repo.setSetting('scannerConsent', consent);
     await tester.pumpWidget(LocalBudgetApp(repository: repo, capture: capture));
@@ -593,4 +594,157 @@ void main() {
       await pump.db.close();
     }
   });
+
+  // Review 2026-12-12: AC (a failed save was silence), AF (an OCR date in
+  // the future crashed the calendar and wrote a receipt from tomorrow),
+  // AG (an extractor that threw left the sheet spinning forever).
+  //
+  // AF and AG run the flow without an AttachmentStore — a configuration
+  // CaptureServices documents on purpose ("no store means the row saves
+  // without an attachment") — so these three say something about the ledger
+  // and not about the fake image bytes, which the store now checks against
+  // their extension (see the note on _FakeIntake).
+  testWidgets('a capture save that fails says so and leaves no orphan (AC)', (
+    tester,
+  ) async {
+    final ctx = await pumpCapture(
+      tester,
+      services(),
+      makeRepo: _Unwritable.new,
+    );
+    try {
+      await openReview(tester);
+      await tester.tap(find.widgetWithText(FilterChip, 'Food'));
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+
+      // Review is already gone by the time the write fails, so a swallowed
+      // error is an entry the user believes they saved.
+      expect(
+        find.text('Could not save — nothing was recorded.'),
+        findsOneWidget,
+      );
+      expect(find.byType(TransactionRow), findsNothing);
+      expect(attachmentFiles(), isEmpty); // the orphaned original was unlinked
+      expect(tester.takeException(), isNull); // nothing escaped to the zone
+    } finally {
+      await ctx.db.close();
+    }
+  });
+
+  testWidgets(
+    'a receipt dated tomorrow is saved today, calendar and all (AF)',
+    (tester) async {
+      final now = DateTime.now();
+      final tomorrow = DateTime(now.year, now.month, now.day + 1);
+      final stamp =
+          '${tomorrow.year}-'
+          '${tomorrow.month.toString().padLeft(2, '0')}-'
+          '${tomorrow.day.toString().padLeft(2, '0')}';
+      final ctx = await pumpCapture(
+        tester,
+        CaptureServices(
+          intake: _FakeIntake(),
+          extractor: _FakeExtractor(['CORNER CAFE', stamp, 'TOTAL 4.50']),
+        ),
+      );
+      try {
+        await openReview(tester);
+        // The scan says tomorrow; a receipt cannot be from tomorrow.
+        expect(find.text('Tomorrow'), findsNothing);
+
+        // The sheet's calendar stops at today: an unclamped prefill trips
+        // showDatePicker's own assertion the moment it is tapped.
+        await tester.tap(find.byKey(const Key('date-calendar')));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.byType(CalendarDatePicker), findsOneWidget);
+        await tester.tapAt(const Offset(10, 10)); // dismiss on the barrier
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.widgetWithText(FilterChip, 'Food'));
+        await tester.pump();
+        await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+        await tester.pumpAndSettle();
+
+        final row = await ctx.db
+            .customSelect('SELECT date_days FROM transactions')
+            .getSingle();
+        expect(
+          row.data['date_days'],
+          DateTime.utc(now.year, now.month, now.day).millisecondsSinceEpoch ~/
+              Duration.millisecondsPerDay,
+        );
+      } finally {
+        await ctx.db.close();
+      }
+    },
+  );
+
+  testWidgets(
+    'a document that will not rasterise is a blank review, not a frozen spinner (AG)',
+    (tester) async {
+      // `CapturePipeline.fromImage` already swallows a throwing extractor
+      // ("a plugin that throws must not escape mid-capture"); the PDF door
+      // was the open one. A page 1 that cannot be rasterised escaped `_run`,
+      // left `_busy` true, and the sheet spun forever — no strip, no Save,
+      // no Discard.
+      final ctx = await pumpCapture(
+        tester,
+        CaptureServices(
+          intake: _FakeIntake(),
+          extractor: _FakeExtractor(const []),
+          renderer: _ThrowingRenderer(),
+        ),
+      );
+      try {
+        await openSourceSheet(tester);
+        await tester.tap(find.byKey(const Key('capture-pdf')));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('No total found — type it in.'), findsOneWidget);
+
+        // Usable, not merely alive: type it in, save it, it lands.
+        await pressKeys(tester, '7.25');
+        await tester.tap(find.widgetWithText(FilterChip, 'Food'));
+        await tester.pump();
+        await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+        await tester.pumpAndSettle();
+        expect(find.byType(TransactionRow), findsOneWidget);
+      } finally {
+        await ctx.db.close();
+      }
+    },
+  );
+}
+
+/// A renderer that fails the way a damaged or encrypted page does (AG).
+class _ThrowingRenderer implements TextRenderer {
+  @override
+  Future<Uint8List> renderPage1(Uint8List pdf) async =>
+      throw StateError('page 1 would not rasterise');
+}
+
+/// A repository whose transaction insert fails — the failure AC caught at
+/// the call site, because by then the review sheet is gone.
+class _Unwritable extends LedgerRepository {
+  _Unwritable(super.db);
+
+  @override
+  Future<int> addTransaction({
+    required int accountId,
+    required DateTime date,
+    required Money amount,
+    required TransactionSource source,
+    int? categoryId,
+    String? merchant,
+    String? note,
+    String? imageRef,
+    String? baseCurrencyCode,
+    double? fxRate,
+    bool isIncome = false,
+    int? goalId,
+    String? externalId,
+  }) async => throw StateError('database is locked');
 }

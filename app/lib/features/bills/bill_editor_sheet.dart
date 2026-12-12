@@ -145,6 +145,17 @@ class _BillEditorSheetState extends State<_BillEditorSheet> {
 
   bool get _isAdd => widget.line == null;
 
+  /// Z (review 2026-12-12): the sheet stays mounted — and hit-testable —
+  /// across every await in `_save` and through the 250 ms pop animation, so
+  /// the write carries the codebase's own two latches rather than a third
+  /// invention: `_busy` set synchronously before the first await
+  /// (`import_wizard_screen.dart:515`) and `_popped` for the pop itself
+  /// (`review_sheet.dart:142-144`). Without them a double tap on "Add bill"
+  /// inserted two rules, and the recurring engine then materialised the
+  /// same bill twice per period.
+  bool _busy = false;
+  bool _popped = false;
+
   bool get _canSave =>
       _name.text.trim().isNotEmpty &&
       _pad.money.isPositive &&
@@ -181,6 +192,11 @@ class _BillEditorSheetState extends State<_BillEditorSheet> {
   }
 
   Future<void> _save() async {
+    // One tap, one write: the latch is set synchronously, before the first
+    // await, so a second tap inside the in-flight window returns here
+    // instead of inserting a second rule (Z, review 2026-12-12).
+    if (_busy || _popped) return;
+    setState(() => _busy = true);
     final startMonth = DateTime(2000 + _startIdx ~/ 12, _startIdx % 12 + 1);
     // e12 §1: the biweekly ladder anchors on a date, so the start pins to
     // the picked day of the start month; the engine ignores dayOfMonth for
@@ -196,49 +212,107 @@ class _BillEditorSheetState extends State<_BillEditorSheet> {
             ),
           )
         : startMonth;
-    final dueEpoch = firstDueOnOrAfter(
-      frequency: _freq,
-      dayOfMonth: _freq == BillFrequency.weekly || biweekly ? null : _dom,
-      dayOfWeek: _freq == BillFrequency.weekly ? _dow : null,
-      startEpochDay: epochDayOf(start),
-    );
-    final due = dayFromEpoch(dueEpoch);
     final name = _name.text.trim();
-    final int ruleId;
-    if (_isAdd) {
-      ruleId = await widget.repository.addRule(
-        name: name,
-        amountMinor: _pad.money.minorUnits,
-        currencyCode: widget.currency.code,
-        frequency: _freq.storageKey,
-        start: start,
-        nextDue: due,
-        categoryId: _categoryId,
-        dayOfMonth: _freq == BillFrequency.weekly || biweekly ? null : _dom,
-        dayOfWeek: _freq == BillFrequency.weekly ? _dow : null,
-        notify: _notify,
+    // The messenger is resolved before the awaits; the sheet's own context
+    // may be gone by the time a failure lands.
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      // The cursor the rule goes out with. Add mode starts from the picked
+      // start month; an edit anchors on the stored cursor re-read below, so
+      // the recompute never rewinds a payment booked while this sheet was
+      // open (Z: this was a read-modify-write against the `widget.line`
+      // snapshot taken when the sheet opened).
+      var cursorEpochDay = epochDayOf(start);
+      if (!_isAdd) {
+        final live = await _liveCursorEpochDay(widget.line!.rule.id);
+        if (live != null && live > cursorEpochDay) cursorEpochDay = live;
+      }
+      final due = dayFromEpoch(
+        firstDueOnOrAfter(
+          frequency: _freq,
+          dayOfMonth: _freq == BillFrequency.weekly || biweekly ? null : _dom,
+          dayOfWeek: _freq == BillFrequency.weekly ? _dow : null,
+          startEpochDay: cursorEpochDay,
+        ),
       );
-    } else {
-      final RecurringRule r = widget.line!.rule;
-      ruleId = r.id;
-      await widget.repository.updateRule(
-        id: ruleId,
-        name: name,
-        amountMinor: _pad.money.minorUnits,
-        frequency: _freq.storageKey,
-        start: start,
-        nextDue: due,
-        categoryId: _categoryId,
-        dayOfMonth: _freq == BillFrequency.weekly || biweekly ? null : _dom,
-        dayOfWeek: _freq == BillFrequency.weekly ? _dow : null,
-        notify: _notify,
+      final int ruleId;
+      if (_isAdd) {
+        ruleId = await widget.repository.addRule(
+          name: name,
+          amountMinor: _pad.money.minorUnits,
+          currencyCode: widget.currency.code,
+          frequency: _freq.storageKey,
+          start: start,
+          nextDue: due,
+          categoryId: _categoryId,
+          dayOfMonth: _freq == BillFrequency.weekly || biweekly ? null : _dom,
+          dayOfWeek: _freq == BillFrequency.weekly ? _dow : null,
+          notify: _notify,
+        );
+      } else {
+        ruleId = widget.line!.rule.id;
+        await widget.repository.updateRule(
+          id: ruleId,
+          name: name,
+          amountMinor: _pad.money.minorUnits,
+          frequency: _freq.storageKey,
+          start: start,
+          nextDue: due,
+          categoryId: _categoryId,
+          dayOfMonth: _freq == BillFrequency.weekly || biweekly ? null : _dom,
+          dayOfWeek: _freq == BillFrequency.weekly ? _dow : null,
+          notify: _notify,
+        );
+        await BillNotifier.cancel(ruleId);
+      }
+      if (_notify) {
+        await BillNotifier.schedule(
+          ruleId: ruleId,
+          name: name,
+          due: due,
+          askPermission: true,
+        );
+      }
+    } on Object catch (e) {
+      // A failed write says so and re-arms the button — the sheet stays
+      // open with what the user typed (same honesty rule as the capture
+      // save, AC).
+      debugPrint('bill editor save failed: $e');
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('That did not work.')));
+      if (mounted) setState(() => _busy = false);
+      return;
+    }
+    if (_popped || !mounted) return;
+    _popped = true;
+    Navigator.of(context).pop(true);
+  }
+
+  /// The rule's cursor as stored right now, in epoch days — or null when it
+  /// cannot be read. [widget.line] is a snapshot; `markBillPaid` and the
+  /// app-open materialise pass both write `nextDueMs` while this sheet is
+  /// on screen, so the edit path asks the repository instead of trusting
+  /// it. `rules()` is the only rule read the repository exposes; a `ruleById
+  /// (id)` would be the cheaper, single-row API
+  /// (TODO(review-2026-12-12): add `Future<RecurringRule?> ruleById(int id)`
+  /// to `LedgerRepository` so this re-read is one indexed row instead of
+  /// the whole table).
+  Future<int?> _liveCursorEpochDay(int ruleId) async {
+    try {
+      final live = (await widget.repository.rules(
+        includeArchived: true,
+      )).where((r) => r.id == ruleId).toList();
+      if (live.isEmpty) return null;
+      return epochDayOf(
+        DateTime.fromMillisecondsSinceEpoch(live.single.nextDueMs),
       );
-      await BillNotifier.cancel(ruleId);
+    } on Object catch (e) {
+      // The re-read is a guard, not a second source of truth: when it
+      // fails, the edit falls back to the sheet's own start anchor.
+      debugPrint('bill editor cursor re-read failed: $e');
+      return null;
     }
-    if (_notify) {
-      await BillNotifier.schedule(ruleId: ruleId, name: name, due: due, askPermission: true);
-    }
-    if (mounted) Navigator.of(context).pop(true);
   }
 
   @override
@@ -440,7 +514,9 @@ class _BillEditorSheetState extends State<_BillEditorSheet> {
       height: Tokens.touchMin,
       child: FilledButton(
         key: const Key('bill-save'),
-        onPressed: _canSave ? _save : null,
+        // `_busy` joins the gate so the in-flight tap has nothing to press
+        // (import_wizard_screen.dart:515 pattern; Z, review 2026-12-12).
+        onPressed: _canSave && !_busy ? _save : null,
         child: Text(_isAdd ? 'Add bill' : 'Save changes'),
       ),
     ),

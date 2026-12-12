@@ -20,6 +20,7 @@
 // shared keypad, rollover badge, overspend honesty, copy-last-month.
 //
 // Same drift rules as manage_test.dart: close the db INSIDE the test body.
+import 'dart:async';
 import 'dart:ffi';
 
 import 'package:core/core.dart';
@@ -337,6 +338,89 @@ void main() {
       await db.close();
     });
 
+    // Review 2026-12-12, finding AE: "Copy last month's budgets" awaited its
+    // repository round-trips with a live button, so a second tap started a
+    // second pass, and a failed pass said nothing at all. The same guard is
+    // wired in home_panel.dart, which embeds the very same BudgetsTab footer.
+    testWidgets('copy last month runs once, not once per tap (AE)', (
+      tester,
+    ) async {
+      final db = AppDatabase.inMemory();
+      final repo = _CopyRepo(db);
+      final food = await repo.addCategory('Food');
+      final rent = await repo.addCategory('Rent');
+      final prevYm = yearMonthOf(DateTime(prevDay.year, prevDay.month));
+      await repo.setBudget(
+        categoryId: food,
+        yearMonth: prevYm,
+        limitMinor: 500,
+        currencyCode: 'USD',
+      );
+      await repo.setBudget(
+        categoryId: rent,
+        yearMonth: prevYm,
+        limitMinor: 4000,
+        currencyCode: 'USD',
+      );
+      await openSheet(tester, repo);
+
+      // Park the copy's first write so the second tap provably lands while
+      // the first pass is still running, then count the writes.
+      final gate = Completer<void>();
+      repo
+        ..parkOnce = gate
+        ..writes = 0;
+      await tester.tap(find.byKey(const Key('budget-copy')));
+      await tester.pump();
+      expect(
+        tester
+            .widget<TextButton>(find.byKey(const Key('budget-copy')))
+            .onPressed,
+        isNull,
+      ); // inert while it runs
+      await tester.tap(find.byKey(const Key('budget-copy')));
+      gate.complete();
+      await settle(tester);
+
+      expect(repo.writes, 2); // this month's two rows, once each
+      expect(find.textContaining('\$0.00 / \$40.00'), findsOneWidget);
+      expect(find.textContaining('\$0.00 / \$5.00'), findsOneWidget);
+      await db.close();
+    });
+
+    testWidgets('a copy that fails says so and lets you try again (AE)', (
+      tester,
+    ) async {
+      final db = AppDatabase.inMemory();
+      final repo = _CopyRepo(db);
+      final food = await repo.addCategory('Food');
+      final prevYm = yearMonthOf(DateTime(prevDay.year, prevDay.month));
+      await repo.setBudget(
+        categoryId: food,
+        yearMonth: prevYm,
+        limitMinor: 500,
+        currencyCode: 'USD',
+      );
+      await openSheet(tester, repo);
+
+      repo.failOnce = true;
+      await tester.tap(find.byKey(const Key('budget-copy')));
+      await settle(tester);
+
+      expect(find.text('That did not work.'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextButton>(find.byKey(const Key('budget-copy')))
+            .onPressed,
+        isNotNull,
+      ); // re-armed, not inert forever
+      expect(
+        await repo.budgetsIn(yearMonthOf(DateTime(now.year, now.month))),
+        isEmpty,
+      );
+      await db.close();
+    });
+
     testWidgets('chevrons shift the month in place', (tester) async {
       final (:db, :repo) = freshRepo();
       await openSheet(tester, repo);
@@ -480,4 +564,45 @@ void main() {
       await db.close();
     });
   });
+}
+
+/// The real repository with one-shot knobs and a write counter, for AE's two
+/// tests: [parkOnce] holds the copy's first `setBudget` open (that is the
+/// window a second tap used to fall into) and [failOnce] makes it throw the
+/// way a locked database does.
+class _CopyRepo extends LedgerRepository {
+  _CopyRepo(super.db);
+
+  Completer<void>? parkOnce;
+  bool failOnce = false;
+  int writes = 0;
+
+  @override
+  Future<void> setBudget({
+    int? categoryId,
+    required String yearMonth,
+    required int limitMinor,
+    required String currencyCode,
+    String periodType = 'monthly',
+    int? rolloverCapMinor,
+  }) async {
+    writes++;
+    final park = parkOnce;
+    if (park != null) {
+      parkOnce = null;
+      await park.future;
+    }
+    if (failOnce) {
+      failOnce = false;
+      throw StateError('database is locked');
+    }
+    return super.setBudget(
+      categoryId: categoryId,
+      yearMonth: yearMonth,
+      limitMinor: limitMinor,
+      currencyCode: currencyCode,
+      periodType: periodType,
+      rolloverCapMinor: rolloverCapMinor,
+    );
+  }
 }

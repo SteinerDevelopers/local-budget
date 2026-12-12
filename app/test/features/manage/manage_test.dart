@@ -23,10 +23,13 @@
 // the test body — closing in tearDown deadlocks the fake-async zone and
 // leaves drift's zero-duration markAsClosed timers pending at teardown.
 import 'dart:ffi';
+import 'dart:io';
+import 'dart:typed_data' show Uint8List;
 
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:local_budget/features/manage/io.dart' show Io, PickedFile;
 import 'package:local_budget/main.dart';
 import 'package:sqlite3/open.dart' as sqlite3_open;
 
@@ -41,8 +44,16 @@ void main() {
     return (db: db, repo: LedgerRepository(db));
   }
 
-  Future<void> pumpApp(WidgetTester tester, LedgerRepository repo) async {
-    await tester.pumpWidget(LocalBudgetApp(repository: repo));
+  Future<void> pumpApp(
+    WidgetTester tester,
+    LedgerRepository repo, {
+    AppDatabase? db,
+    Directory? docsDir,
+    Io? io,
+  }) async {
+    await tester.pumpWidget(
+      LocalBudgetApp(repository: repo, db: db, docsDir: docsDir, io: io),
+    );
     await tester.pumpAndSettle();
   }
 
@@ -126,6 +137,87 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('expense-add')), findsOneWidget);
     } finally {
+      await r.db.close();
+    }
+  });
+
+  // Review 2026-12-12, finding AI: every catch on this screen interpolated
+  // `'$what failed: $e'` straight onto a snackbar, so a platform exception
+  // object — its URI, its path, its driver text — became the sentence a user
+  // read. The fixed sentence goes to the screen now and the detail to the
+  // console; a thrown String stays, because in this repo those are
+  // user-written sentences raised on purpose (the restore path).
+  testWidgets(
+    'a failed export shows the fixed sentence, not the exception (AI)',
+    (tester) async {
+      final r = freshRepo();
+      final docs = Directory.systemTemp.createTempSync('manage-ai');
+      try {
+        await r.repo.ensureDefaults();
+        await pumpApp(
+          tester,
+          r.repo,
+          db: r.db,
+          docsDir: docs,
+          io: _ShareFails(
+            StateError('share target /storage/emulated/0 is gone'),
+          ),
+        );
+        await openManage(tester);
+        await tester.dragUntilVisible(
+          find.text('Export CSV'),
+          find.byType(ListView).last,
+          const Offset(0, -240),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Export CSV'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('All accounts'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('That did not work.'), findsOneWidget);
+        // Neither the exception's words nor its path reaches the screen…
+        expect(find.textContaining('share target'), findsNothing);
+        expect(find.textContaining('Bad state'), findsNothing);
+        // …and the export never claims it worked.
+        expect(find.textContaining('Export ready to share'), findsNothing);
+      } finally {
+        docs.deleteSync(recursive: true);
+        await r.db.close();
+      }
+    },
+  );
+
+  testWidgets('a thrown sentence still reaches the user verbatim (AI)', (
+    tester,
+  ) async {
+    final r = freshRepo();
+    final docs = Directory.systemTemp.createTempSync('manage-ai');
+    try {
+      await r.repo.ensureDefaults();
+      await pumpApp(
+        tester,
+        r.repo,
+        db: r.db,
+        docsDir: docs,
+        io: _ShareFails('the share sheet was closed too soon'),
+      );
+      await openManage(tester);
+      await tester.dragUntilVisible(
+        find.text('Export CSV'),
+        find.byType(ListView).last,
+        const Offset(0, -240),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Export CSV'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('All accounts'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('the share sheet was closed too soon'), findsOneWidget);
+      expect(find.text('That did not work.'), findsNothing);
+    } finally {
+      docs.deleteSync(recursive: true);
       await r.db.close();
     }
   });
@@ -362,4 +454,28 @@ void main() {
       await r.db.close();
     }
   });
+}
+
+/// An [Io] whose `shareFile` fails with [thrown]: an exception object in one
+/// test, a user-written String in the other — the branch finding AI keeps.
+class _ShareFails implements Io {
+  _ShareFails(this.thrown);
+
+  final Object thrown;
+
+  @override
+  Future<PickedFile?> pickFile({List<String>? extensions}) async => null;
+
+  @override
+  Future<void> shareFile({
+    required Uint8List bytes,
+    required String fileName,
+  }) async => throw thrown;
+
+  @override
+  Future<Uri?> saveFile({
+    required Uint8List bytes,
+    required String fileName,
+    String? dialogTitle,
+  }) async => null;
 }

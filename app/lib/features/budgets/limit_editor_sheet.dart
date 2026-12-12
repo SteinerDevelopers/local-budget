@@ -81,6 +81,7 @@ class _LimitEditorSheetState extends State<_LimitEditorSheet> {
     _pad.dispose();
     super.dispose();
   }
+
   late BudgetPeriodType _type = widget.line == null
       ? BudgetPeriodType.monthly
       : BudgetPeriodType.fromStorage(widget.line!.row.periodType);
@@ -170,7 +171,8 @@ class _LimitEditorSheetState extends State<_LimitEditorSheet> {
     final need = 560.0 + navBar;
     final height = math.min(
       size.height * 0.92,
-      math.max(math.max(480.0, size.height * 0.52), need) * math.max(1.0, textScale),
+      math.max(math.max(480.0, size.height * 0.52), need) *
+          math.max(1.0, textScale),
     );
     return AnimatedPadding(
       // No text fields here, but keep the same keyboard-proofing grammar as

@@ -277,7 +277,12 @@ class _LedgerScreenState extends State<LedgerScreen> {
     final ingest = widget.capture?.shares;
     if (ingest == null) return;
     _shareSub = ingest.stream.listen(_onShares);
-    ingest.initial().then(_onShares);
+    // The cold-start share resolves on the platform's clock, which can be
+    // after this State is gone; `_onShares` reaches for
+    // ScaffoldMessenger.of(context), so it only runs while mounted.
+    ingest.initial().then((shares) {
+      if (mounted) _onShares(shares);
+    });
   }
 
   /// Decision 5 verbatim: multiple shared files import **the first**, the
@@ -353,7 +358,8 @@ class _LedgerScreenState extends State<LedgerScreen> {
     if (!mounted) return;
     // Categories can be deleted between process death and reopen; a draft
     // pointing at a gone category restores unselected, never a ghost chip.
-    final draft = stored != null &&
+    final draft =
+        stored != null &&
             stored.hasContent &&
             (stored.categoryId == null ||
                 cats.any((c) => c.id == stored.categoryId))
@@ -363,8 +369,12 @@ class _LedgerScreenState extends State<LedgerScreen> {
       context,
       categories: [
         for (final c in cats)
-          CategoryOption(c.id, c.name, ManageIcons.of(c.icon, c.name),
-              isIncome: c.isIncome),
+          CategoryOption(
+            c.id,
+            c.name,
+            ManageIcons.of(c.icon, c.name),
+            isIncome: c.isIncome,
+          ),
       ],
       currency: _currency,
       initialKind: kindHint ?? _warmKind,
@@ -385,7 +395,10 @@ class _LedgerScreenState extends State<LedgerScreen> {
         await widget.repository.deleteSetting(_quickAddDraftKey);
       } else if (pending != null) {
         if (pending.hasContent) {
-          await widget.repository.setSetting(_quickAddDraftKey, pending.encode());
+          await widget.repository.setSetting(
+            _quickAddDraftKey,
+            pending.encode(),
+          );
         } else {
           await widget.repository.deleteSetting(_quickAddDraftKey);
         }
@@ -541,8 +554,12 @@ class _LedgerScreenState extends State<LedgerScreen> {
       ),
       categories: [
         for (final c in cats)
-          CategoryOption(c.id, c.name, ManageIcons.of(c.icon, c.name),
-              isIncome: c.isIncome),
+          CategoryOption(
+            c.id,
+            c.name,
+            ManageIcons.of(c.icon, c.name),
+            isIncome: c.isIncome,
+          ),
       ],
       warmCategoryId: _warmCategoryId,
       onManageCategories: _openManage,
@@ -550,7 +567,19 @@ class _LedgerScreenState extends State<LedgerScreen> {
       merchantLookup: widget.repository.merchantsLike,
     );
     if (captured == null || !mounted) return;
-    await _saveCaptured(captured, fileExtension: pick.choice.fileExtension);
+    // AC (review 2026-12-12): `_saveCaptured` cleans up after itself and
+    // rethrows; the review sheet is already gone at this point, so an
+    // uncaught throw here is an entry silently lost. Catch it at the call
+    // site and say so — silence is data loss.
+    try {
+      await _saveCaptured(captured, fileExtension: pick.choice.fileExtension);
+    } on Object catch (e) {
+      debugPrint('capture save failed: $e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not save — nothing was recorded.')),
+      );
+    }
   }
 
   /// Cheap statement sniff for the share hand-off (E11 §5): trust the text
@@ -590,7 +619,14 @@ class _LedgerScreenState extends State<LedgerScreen> {
     if (store != null && bytes != null) {
       imageRef = store.saveOriginal(
         bytes,
-        extension: fileExtension,
+        // The picker's extension says where the bytes came from, not what they
+        // are: a screenshot or a shared image is a PNG on a path that answers
+        // `jpg`. Naming by payload keeps the magic-byte guard meaningful
+        // instead of rejecting a legitimate capture.
+        extension: AttachmentStore.detectExtension(
+          bytes,
+          fallback: fileExtension,
+        ),
         source: captured.source,
       );
     }
@@ -779,8 +815,7 @@ class _LedgerScreenState extends State<LedgerScreen> {
                         : IconButton(
                             key: const ValueKey('receipt-add-document'),
                             tooltip: 'Scan a receipt',
-                            icon:
-                                const Icon(Icons.document_scanner_outlined),
+                            icon: const Icon(Icons.document_scanner_outlined),
                             onPressed: _openCapture,
                           ),
                   ),
