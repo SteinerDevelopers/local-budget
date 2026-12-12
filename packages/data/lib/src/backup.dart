@@ -25,6 +25,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:archive/archive_io.dart';
+import 'package:sqlite3/sqlite3.dart';
 
 import 'attachment_store.dart';
 import 'backup_crypto.dart';
@@ -313,32 +314,187 @@ Backup _openBackupSync(
   );
 }
 
+/// Where the replaced state went, so the caller can say so truthfully instead
+/// of implying the previous ledger simply vanished.
+final class RestoreSafety {
+  const RestoreSafety({
+    required this.databaseCopy,
+    this.attachmentsReplaced = false,
+  });
+
+  /// Path of the copy of the ledger that was live before this restore.
+  final String databaseCopy;
+
+  /// True when the previous attachment tree was replaced (its leftovers are
+  /// removed on success; the incoming set is the whole truth by spec §3).
+  final bool attachmentsReplaced;
+}
+
 /// Replaces the live device state wholesale (spec §3: a coherent rollback —
 /// files created after the backup go too, by design). The caller **must**
 /// close its `AppDatabase` first and cold-restart the UI stack afterwards;
 /// this is the only destructive path in the app and the UI asks once,
 /// explicitly, naming both casualties before calling it.
-Future<void> applyRestore(
+///
+/// The replacement is staged, and nothing is destroyed before the incoming
+/// bytes have proved themselves (review 2026-12-12, finding F). The old
+/// sequence was `delete WAL/SHM` → `overwrite ledger` → `rm -rf attachments` →
+/// `write attachments`: a container that opens (every member passed GCM) but
+/// whose ledger snapshot is garbage cost the user their database *and* every
+/// receipt photo, with no way back. Now the incoming database is written to a
+/// staging file and checked (`integrity_check`, plus that it is recognisably a
+/// ledger), the live ledger is copied into `restore-safety/` first, and the
+/// attachments are written into a sibling directory that is swapped in by
+/// rename. Anything failing before the swap leaves the device exactly as it
+/// was; a failure afterwards rolls the ledger copy back.
+Future<RestoreSafety> applyRestore(
   Backup backup, {
   required String dbPath,
   required Directory root,
+  DateTime? now,
 }) async {
+  final stamp = _safetyStamp(now ?? DateTime.now());
+
+  // 1. Stage and validate the incoming ledger while nothing is at risk.
+  final stage = File('$dbPath.lzb-stage');
+  try {
+    await stage.writeAsBytes(backup.databaseBytes, flush: true);
+    _assertUsableLedger(stage.path);
+  } catch (_) {
+    if (stage.existsSync()) stage.deleteSync();
+    rethrow;
+  }
+
+  // 2. Safety copy of what is live right now (the three newest are kept).
+  final safetyDir = Directory('${root.path}/restore-safety')
+    ..createSync(recursive: true);
+  final dbCopy = '${safetyDir.path}/ledger-$stamp.db';
+  final live = File(dbPath);
+  if (live.existsSync()) live.copySync(dbCopy);
+
+  // 3. Write the incoming attachments beside the live tree, then swap.
+  final dirName = AttachmentStore.dirName;
+  final dir = Directory('${root.path}/$dirName');
+  final incoming = Directory('${root.path}/$dirName.new');
+  if (incoming.existsSync()) incoming.deleteSync(recursive: true);
+  incoming.createSync(recursive: true);
+  try {
+    for (final entry in backup.attachments.entries) {
+      // Names were vetted at open; re-assert before touching the filesystem.
+      if (!AttachmentStore.isSafeRel(entry.key)) {
+        throw ArgumentError.value(entry.key, 'attachments', 'not a path');
+      }
+      final rel = entry.key.startsWith('$dirName/')
+          ? entry.key.substring(dirName.length + 1)
+          : entry.key;
+      final out = File('${incoming.path}/$rel');
+      out.parent.createSync(recursive: true);
+      await out.writeAsBytes(entry.value, flush: true);
+    }
+  } catch (_) {
+    if (incoming.existsSync()) incoming.deleteSync(recursive: true);
+    _writeBackSafety(dbPath, dbCopy);
+    rethrow;
+  }
+
+  Directory? displaced;
+  try {
+    if (dir.existsSync()) {
+      final old = Directory('${root.path}/$dirName.old-$stamp');
+      dir.renameSync(old.path);
+      displaced = old;
+    }
+    incoming.renameSync(dir.path);
+  } catch (_) {
+    if (incoming.existsSync()) incoming.deleteSync(recursive: true);
+    if (displaced != null && !dir.existsSync()) {
+      displaced.renameSync(dir.path);
+    }
+    _writeBackSafety(dbPath, dbCopy);
+    rethrow;
+  }
+
+  // 4. Success: retire the staging file, replace the ledger, prune.
+  if (stage.existsSync()) stage.deleteSync();
   for (final side in ['$dbPath-wal', '$dbPath-shm']) {
     final f = File(side);
     if (f.existsSync()) f.deleteSync();
   }
   await File(dbPath).writeAsBytes(backup.databaseBytes, flush: true);
-
-  final dir = Directory('${root.path}/${AttachmentStore.dirName}');
-  if (dir.existsSync()) dir.deleteSync(recursive: true);
-  dir.createSync(recursive: true);
-  for (final entry in backup.attachments.entries) {
-    // Names were vetted at open; re-assert before touching the filesystem.
-    if (!AttachmentStore.isSafeRel(entry.key)) {
-      throw ArgumentError.value(entry.key, 'attachments', 'not a path');
+  var replaced = false;
+  if (displaced != null) {
+    replaced = true;
+    try {
+      displaced.deleteSync(recursive: true);
+    } catch (_) {
+      // A leftover `attachments.old-*` costs disk and nothing else; the next
+      // restore's prune sweeps it.
     }
-    await File(
-      '${root.path}/${entry.key}',
-    ).writeAsBytes(entry.value, flush: true);
+  }
+  _pruneSafety(safetyDir);
+  return RestoreSafety(databaseCopy: dbCopy, attachmentsReplaced: replaced);
+}
+
+/// The ledger this app can open: a SQLite file that passes `integrity_check`
+/// and carries the table the engine reads. Cheap to run on every restore, and
+/// the difference between "restore failed, your data is unchanged" and
+/// "restore failed, there is nothing left".
+void _assertUsableLedger(String path) {
+  final db = sqlite3.open(path);
+  try {
+    final check = db.select('PRAGMA integrity_check');
+    final verdict = check.isEmpty ? 'no answer' : check.first[0] as String;
+    if (verdict != 'ok') {
+      throw BackupFormatException(
+        'restore ledger failed integrity_check: $verdict',
+      );
+    }
+    final tables = db.select(
+      "SELECT name FROM sqlite_master WHERE type = 'table' "
+      "AND name = 'transactions'",
+    );
+    if (tables.isEmpty) {
+      throw const BackupFormatException(
+        'restore ledger has no transactions table — not a ledger snapshot',
+      );
+    }
+  } on BackupFormatException {
+    rethrow;
+  } catch (e) {
+    throw BackupFormatException('restore ledger is not a SQLite database: $e');
+  } finally {
+    db.dispose();
+  }
+}
+
+void _writeBackSafety(String dbPath, String dbCopy) {
+  for (final side in ['$dbPath-wal', '$dbPath-shm']) {
+    final f = File(side);
+    if (f.existsSync()) f.deleteSync();
+  }
+  if (File(dbCopy).existsSync()) File(dbCopy).copySync(dbPath);
+}
+
+String _safetyStamp(DateTime at) {
+  final t = at.toUtc();
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${t.year}${two(t.month)}${two(t.day)}'
+      '-${two(t.hour)}${two(t.minute)}${two(t.second)}';
+}
+
+/// Keeps the three newest safety copies; older states are the user's own
+/// `.lzbak` files, not this directory's job.
+void _pruneSafety(Directory dir) {
+  final copies =
+      dir
+          .listSync()
+          .whereType<File>()
+          .where((f) => f.path.contains('/ledger-'))
+          .toList()
+        ..sort((a, b) => b.path.compareTo(a.path));
+  for (final f in copies.skip(3)) {
+    try {
+      f.deleteSync();
+    } catch (_) {}
   }
 }
