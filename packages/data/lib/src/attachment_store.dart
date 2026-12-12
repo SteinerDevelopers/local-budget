@@ -106,6 +106,32 @@ class AttachmentStore {
     throw AttachmentSignatureException(extension);
   }
 
+  /// The extension this payload actually *is*, or [fallback] when it matches
+  /// none of the shapes above.
+  ///
+  /// Naming follows bytes. `CaptureChoice.fileExtension` answers `jpg` for
+  /// every image picker row because that is what the camera plugin returns,
+  /// but an Android screenshot — and any image shared into the app — is a PNG,
+  /// and labelling one `.jpg` is exactly the label-versus-payload lie
+  /// [checkAccepted] exists to refuse. The first cut of that guard refused the
+  /// user's capture instead of correcting the name, which was the wrong half of
+  /// the fix: a screenshot receipt is the feature, and a misnamed file is the
+  /// bug. The guard stays; the name is what moves.
+  static String detectExtension(Uint8List bytes, {required String fallback}) {
+    for (final entry in _magic.entries) {
+      final off = _magicOffset[entry.key] ?? 0;
+      for (final sig in entry.value) {
+        if (bytes.length < off + sig.length) continue;
+        var ok = true;
+        for (var i = 0; ok && i < sig.length; i++) {
+          if (bytes[off + i] != sig[i]) ok = false;
+        }
+        if (ok) return entry.key;
+      }
+    }
+    return fallback;
+  }
+
   /// Stores [bytes] and returns the relative path to persist in `imageRef`
   /// (always `attachments/<file>`, forward slashes — a wire format).
   String saveOriginal(

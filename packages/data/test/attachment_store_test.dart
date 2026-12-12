@@ -149,4 +149,51 @@ void main() {
       });
     }
   });
+
+  group('naming follows the payload, not the picker (review 2026-12-12)', () {
+    test('a PNG arriving on the jpg path is stored as .png', () {
+      // Regression the app suite caught: CaptureChoice.fileExtension answers
+      // 'jpg' for every image picker row, while an Android screenshot or a
+      // shared image is a PNG. The signature guard then refused the capture.
+      final dir = Directory.systemTemp.createTempSync('att-naming');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final store = AttachmentStore(dir);
+      final png = Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 1, 2, 3]);
+      final ext = AttachmentStore.detectExtension(png, fallback: 'jpg');
+      expect(ext, 'png');
+      final rel = store.saveOriginal(
+        png,
+        extension: ext,
+        source: TransactionSource.screenshotImport,
+      );
+      expect(rel, endsWith('.png'));
+    });
+
+    test('an unknown shape keeps the requested name', () {
+      final bytes = Uint8List.fromList([9, 9, 9, 9, 9]);
+      expect(AttachmentStore.detectExtension(bytes, fallback: 'jpg'), 'jpg');
+    });
+
+    test('detection and the guard never disagree', () {
+      // Whatever detectExtension returns must be acceptable to checkAccepted —
+      // otherwise a name chosen by payload could still be refused as a lie.
+      final samples = {
+        'jpg': [0xFF, 0xD8, 0xFF, 1],
+        'png': [0x89, 0x50, 0x4E, 0x47, 1],
+        'pdf': [0x25, 0x50, 0x44, 0x46, 1],
+      };
+      for (final s in samples.entries) {
+        final bytes = Uint8List.fromList(s.value);
+        final detected = AttachmentStore.detectExtension(
+          bytes,
+          fallback: 'bin',
+        );
+        expect(detected, s.key);
+        expect(
+          () => AttachmentStore.checkAccepted(bytes, detected),
+          returnsNormally,
+        );
+      }
+    });
+  });
 }
