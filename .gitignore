@@ -34,3 +34,11 @@ fastlane/report.xml
 fastlane/report.html
 fastlane/Preview.html
 fastlane/screenshots/
+
+# CI helper artifacts (review 2026-12-12): Python bytecode from tools/ci and
+# the store-upload helper's scratch state. The session file is a live
+# credential handle and the out/ tree is build output — neither belongs in
+# history, and `secret-scan` catching them after the fact is the wrong order.
+tools/ci/__pycache__/
+tools/store/.session
+tools/store/out/

@@ -369,6 +369,39 @@ glance-color-guard:
         || true
       echo "glance color law holds (no resId-overload or raw-packed-ULong call sites)"
 
+# Licence headers (owner-escalated to blocking, review 2026-12-12 group C):
+# every hand-written Dart file under a package's lib/ carries the AGPL-3.0-or-later
+# SPDX line. The license text is not decoration — this project is AGPL *because*
+# a hosted fork must give the source back, and a file with no header is a file
+# someone can strip without noticing. Generated files are excluded because a
+# generator's header is not ours to edit, and the check counts what it scanned
+# so an emptied tree cannot pass by scanning nothing (the same "would pass
+# blind" rule the widget guard above follows).
+license-header:
+  stage: test
+  image: alpine
+  tags: [SteinerRunner]
+  script:
+    - |
+      set -e
+      apk add --no-cache findutils >/dev/null 2>&1 || true
+      files=$(find app/lib packages -type f -name '*.dart' \
+        -not -name '*.g.dart' -not -path '*/generated/*' -not -path '*/.dart_tool/*' \
+        | grep -E '^(app/lib|packages/[a-z0-9_-]+/lib/)' || true)
+      test -n "$files" || { echo "no lib sources found — guard would pass blind"; exit 1; }
+      missing=0
+      for f in $files; do
+        head -20 "$f" | grep -q 'SPDX-License-Identifier: AGPL-3.0-or-later' || {
+          echo "no AGPL SPDX header: $f"; missing=$((missing + 1));
+        }
+      done
+      total=$(printf '%s\n' $files | wc -l)
+      if [ "$missing" -gt 0 ]; then
+        echo "$missing of $total lib files carry no licence header"
+        exit 1
+      fi
+      echo "licence headers hold ($total lib files)"
+
 # Adoption rung 3 (playbook docs/adoption.md): secret-scan, REPORT-ONLY —
 # findings are printed, nothing fails. Escalation to blocking is an
 # owner-gate decision (Law 4 in AGENTS.md); flip REPORT_ONLY=false there
