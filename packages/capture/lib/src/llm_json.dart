@@ -31,6 +31,19 @@ import 'package:core/core.dart';
 const _kMaxLinesChars = 1600;
 const _kMaxMerchantChars = 120;
 
+/// `YYYY-MM-DD` and nothing else — the shape the prompt asks for.
+final RegExp _isoDay = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$');
+
+/// Mirror of `Money.tryParse`'s capacity rule (core `money.dart`: the integer
+/// part may not exceed 18 − minorUnits digits, i.e. the minor value stays
+/// under 10¹⁸). `double.toInt()` *saturates* rather than failing: an invented
+/// `1e21` arrives as 9223372036854775807 — a $92 quadrillion prefill that
+/// passes every check downstream (review W2).
+const int _kMaxMinorCents = 1000000000000000000; // 10^18, exactly in int64
+
+bool _withinCapacity(num minorCents) =>
+    minorCents > -_kMaxMinorCents && minorCents < _kMaxMinorCents;
+
 /// Builds the instruction for [parseStructurerJson]. Small models reward a
 /// short, absolute spec: one JSON object, three keys, null for unknowns.
 String structurerPrompt(List<String> ocrLines) {
@@ -84,17 +97,33 @@ ReceiptDraft? parseStructurerJson(String raw, {required Currency currency}) {
 
   DateTime? date;
   if (decoded['date'] case final String s when s.trim().isNotEmpty) {
-    date = DateTime.tryParse(s.trim());
+    final t = s.trim();
+    // `DateTime.tryParse` normalises a wrong day into the next month
+    // (`2026-02-30` → 2026-03-02, `2026-13-01` → 2027-01-01), so the parse
+    // must round-trip the Y/M/D the model wrote or the draft carries a date
+    // no receipt said (review W1).
+    final m = _isoDay.firstMatch(t);
+    final d = m == null ? null : DateTime.tryParse(t);
+    if (d != null &&
+        m != null &&
+        d.year == int.parse(m.group(1)!) &&
+        d.month == int.parse(m.group(2)!) &&
+        d.day == int.parse(m.group(3)!)) {
+      date = d;
+    }
   }
 
   Money? total;
   switch (decoded['amountCents']) {
-    case final int i:
+    case final int i when _withinCapacity(i):
       total = Money(i, currency);
-    case final double d when d == d.roundToDouble() && !d.isInfinite:
+    case final double d
+        when d.isFinite && d == d.roundToDouble() && _withinCapacity(d):
       total = Money(d.toInt(), currency);
     case final String s:
-      if (int.tryParse(s.trim()) case final int i) total = Money(i, currency);
+      if (int.tryParse(s.trim()) case final int i when _withinCapacity(i)) {
+        total = Money(i, currency);
+      }
     default:
       break;
   }
@@ -111,6 +140,15 @@ ReceiptDraft? parseStructurerJson(String raw, {required Currency currency}) {
 String? _clean(String value, int maxLength) {
   var s = value.trim();
   if (s.isEmpty) return null;
-  if (s.length > maxLength) s = s.substring(0, maxLength);
+  if (s.length > maxLength) {
+    s = s.substring(0, maxLength);
+    // The cut lands on UTF-16 code units, so it can split a surrogate pair;
+    // a lone high surrogate is not text — the next UTF-8 encode emits U+FFFD
+    // (measured, Dart 3.13) and the backup would seal a merchant name the
+    // reviewer never saw. One unit less is the honest cut: `characters` is
+    // not a dependency of this package (review W3).
+    final tail = s.codeUnitAt(s.length - 1);
+    if (tail >= 0xD800 && tail <= 0xDBFF) s = s.substring(0, s.length - 1);
+  }
   return s;
 }

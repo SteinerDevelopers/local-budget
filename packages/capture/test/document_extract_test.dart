@@ -183,6 +183,27 @@ void main() {
       expect(read.truncated, isFalse);
     });
 
+    test('an extractor with no rasterizer keeps the partial text layer',
+        () async {
+      // The hole (review X3): a thin layer sent the read down the OCR branch,
+      // which with nothing to render threw that layer away and answered null
+      // — while the same file with no OCR configured at all returned these
+      // very lines. Half a statement beats none of it, and the sheet the user
+      // gets is the one a missing extractor already produces.
+      final ex = _FakeExtractor((_) => ['SHOULD NOT RUN']);
+      final read = await DocumentExtractor(
+        extractor: ex,
+        pdfText: _FakePdfText([
+          ['10/01/2026 CORNER 4.00'],
+          ['10/02/2026 FUEL 9.00'],
+        ]),
+      ).fromPdf(_bytes);
+      expect(read!.lines, ['10/01/2026 CORNER 4.00', '10/02/2026 FUEL 9.00']);
+      expect(read.pagesRead, 2);
+      expect(read.truncated, isFalse);
+      expect(ex.calls, isEmpty);
+    });
+
     test('a broken pdf (render throws) is null, never a partial yes', () async {
       expect(
         await DocumentExtractor(

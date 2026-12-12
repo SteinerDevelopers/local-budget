@@ -40,6 +40,14 @@ class FakeExtractor implements TextExtractor {
   Future<List<String>> extractText(Object bytes) async => lines;
 }
 
+/// An OCR plugin that fails outright — the shape the in-tree extractors
+/// deliberately never take, and the one the pipeline must still absorb.
+class _ThrowingExtractor implements TextExtractor {
+  @override
+  Future<List<String>> extractText(Object bytes) async =>
+      throw StateError('the model process died');
+}
+
 class CountingStructurer implements LlmStructurer {
   CountingStructurer({this.available = true, this.reply});
   final bool available;
@@ -94,6 +102,17 @@ void main() {
         () async {
       final draft = await pipe().fromImage(img);
       expect(draft.isComplete, false);
+      expect(draft.usedLlm, false);
+    });
+
+    test('a throwing OCR plugin degrades to the empty sheet, not an exception',
+        () async {
+      // Defence in depth (review X1): in-tree extractors answer a bad image
+      // with "no text", but a plugin that throws would otherwise escape
+      // mid-capture. The answer is what a missing extractor already gives.
+      final draft = await pipe(extractor: _ThrowingExtractor()).fromImage(img);
+      expect(draft.isComplete, isFalse);
+      expect(draft.rawLines, isEmpty);
       expect(draft.usedLlm, false);
     });
 

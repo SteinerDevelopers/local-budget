@@ -100,29 +100,16 @@ class DocumentExtractor {
     } on Object {
       pages = const [];
     }
+    // Anything the layer gave up, blank lines dropped: the born-digital read
+    // and both fallbacks below answer from it.
+    final flat = _nonBlank([for (final p in pages) ...p]);
     if (pages.isNotEmpty && _pageChars(pages.first) >= kTextLayerMinChars) {
       // Born-digital: the whole text layer is readable and cheap to take.
-      final lines = _nonBlank([for (final p in pages) ...p]);
-      return lines.isEmpty
-          ? null
-          : DocumentRead(
-              lines: lines,
-              pagesRead: pages.length,
-              truncated: false,
-            );
+      return _layerRead(flat, pages);
     }
     // Scanned (or a text layer we cannot decode) — render + OCR, capped.
     final ex = extractor;
-    if (ex == null) {
-      final flat = _nonBlank([for (final p in pages) ...p]);
-      return flat.isEmpty
-          ? null
-          : DocumentRead(
-              lines: flat,
-              pagesRead: pages.length,
-              truncated: false,
-            );
-    }
+    if (ex == null) return _layerRead(flat, pages);
     List<Uint8List> images;
     final multi = scannedPdfPages;
     try {
@@ -131,7 +118,11 @@ class DocumentExtractor {
       } else if (renderer != null) {
         images = [await renderer!.renderPage1(bytes)];
       } else {
-        images = const [];
+        // An extractor with nothing to rasterise is not a document without
+        // text: the partial layer is what this file will ever give up, and
+        // it beats the "couldn't read" state the no-extractor branch avoids
+        // (review X3 — the hole was that this branch fell through to null).
+        return _layerRead(flat, pages);
       }
     } on Object {
       return null; // a broken PDF is the same honest "couldn't read" state
@@ -153,6 +144,21 @@ class DocumentExtractor {
       truncated: pagesRead >= kRenderedPageCap,
     );
   }
+
+  /// The partial text layer as a read, or null when the layer was empty.
+  /// Two branches now answer with it (X3), and neither invents a "read" out
+  /// of a document that produced no text at all.
+  static DocumentRead? _layerRead(
+    List<String> flat,
+    List<List<String>> pages,
+  ) =>
+      flat.isEmpty
+          ? null
+          : DocumentRead(
+              lines: flat,
+              pagesRead: pages.length,
+              truncated: false,
+            );
 
   static List<String> _nonBlank(List<String> lines) => [
         for (final l in lines)
