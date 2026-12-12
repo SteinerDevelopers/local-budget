@@ -45,6 +45,23 @@ final Uint8List kPng = base64Decode(
   'AChwGA60e6kgAAAABJRU5ErkJggg==',
 );
 
+/// A real store that refuses whatever it is handed, so the flow under test is
+/// the app's reaction to a refusal and not the store's own guard (that is
+/// pinned in packages/data/test/attachment_store_test.dart).
+class _RefusingStore extends AttachmentStore {
+  _RefusingStore(super.root, this.error);
+
+  final Object error;
+
+  @override
+  String saveOriginal(
+    Uint8List bytes, {
+    required String extension,
+    required TransactionSource source,
+    DateTime? now,
+  }) => throw error;
+}
+
 class _FakeExtractor implements TextExtractor {
   _FakeExtractor(this.lines);
   final List<String> lines;
@@ -628,6 +645,87 @@ void main() {
       expect(find.byType(TransactionRow), findsNothing);
       expect(attachmentFiles(), isEmpty); // the orphaned original was unlinked
       expect(tester.takeException(), isNull); // nothing escaped to the zone
+    } finally {
+      await ctx.db.close();
+    }
+  });
+
+  // Finding H (review 2026-12-12): the attachment guard refuses a file that is
+  // too big or whose bytes are not its extension. Refusing the *file* was
+  // implemented by throwing out of the same call that writes the ledger, so the
+  // user lost the transaction they had just reviewed and were told nothing was
+  // recorded. These two drive the flow with a store that refuses, and pin the
+  // opposite contract: the money stays, the file does not, and the reason names
+  // what to do about it.
+  Future<({AppDatabase db, LedgerRepository repo})> pumpRefusing(
+    WidgetTester tester,
+    Object error,
+  ) => pumpCapture(
+    tester,
+    CaptureServices(
+      intake: _FakeIntake(),
+      extractor: _FakeExtractor(const [
+        'GREENGROCER MARKET',
+        '2026-10-28',
+        'TOTAL 12.34',
+      ]),
+      store: _RefusingStore(storeRoot, error),
+    ),
+  );
+
+  testWidgets('an oversized photo is refused; the entry is not (H)', (
+    tester,
+  ) async {
+    final ctx = await pumpRefusing(
+      tester,
+      const AttachmentTooLargeException(20 * 1024 * 1024, 12 * 1024 * 1024),
+    );
+    try {
+      await openReview(tester);
+      // Save is gated on a category, exactly as QuickAdd gates it.
+      await tester.tap(find.widgetWithText(FilterChip, 'Food'));
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+
+      // The ledger kept the row the user reviewed…
+      expect(find.byType(TransactionRow), findsOneWidget);
+      // …the store never got the bytes…
+      expect(attachmentFiles(), isEmpty);
+      // …and the message says both the limit and the way forward.
+      final text = find.textContaining('12 MB');
+      expect(text, findsOneWidget);
+      expect(find.textContaining('saved without it'), findsOneWidget);
+      expect(
+        find.text('Could not save — nothing was recorded.'),
+        findsNothing,
+        reason: 'the entry was recorded; that sentence would be a lie',
+      );
+      expect(tester.takeException(), isNull);
+    } finally {
+      await ctx.db.close();
+    }
+  });
+
+  testWidgets('mismatched bytes are refused; the entry is not (H)', (
+    tester,
+  ) async {
+    final ctx = await pumpRefusing(
+      tester,
+      const AttachmentSignatureException('jpg'),
+    );
+    try {
+      await openReview(tester);
+      // Save is gated on a category, exactly as QuickAdd gates it.
+      await tester.tap(find.widgetWithText(FilterChip, 'Food'));
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TransactionRow), findsOneWidget);
+      expect(attachmentFiles(), isEmpty);
+      expect(find.textContaining("don't match its name"), findsOneWidget);
+      expect(tester.takeException(), isNull);
     } finally {
       await ctx.db.close();
     }
