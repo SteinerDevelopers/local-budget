@@ -52,8 +52,14 @@ class AppDatabase extends _$AppDatabase {
   factory AppDatabase.openFile(String path) =>
       AppDatabase(NativeDatabase(File(path)));
 
+  /// The schema this build writes, as a constant: the migration tests assert
+  /// against this instead of a literal, so raising the number cannot leave a
+  /// suite of stale expectations behind (measured: six tests did exactly that
+  /// when v7 landed).
+  static const int kSchemaVersion = 7;
+
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => kSchemaVersion;
 
   /// E5 §5 — drift cannot express partial indexes, so neither onCreate nor
   /// the v6 upgrade step can go through the table classes; one shared
@@ -63,6 +69,25 @@ class AppDatabase extends _$AppDatabase {
       'ON transactions (account_id, external_id) '
       'WHERE external_id IS NOT NULL';
 
+  /// v7 — a payee is one payee whatever the typing. `merchants.name` is
+  /// declared unique, but uniqueness is byte-for-byte, so "Trader Joe's" and
+  /// "trader joe's" were two payees forever, splitting every aggregate. The
+  /// index is over the normalised expression, which is what the app actually
+  /// means by "same name"; SQLite's LOWER is ASCII-only (no ICU), matching
+  /// [_normalizedName] in the repository so the two never disagree.
+  static const _createMerchantNameIndex =
+      'CREATE UNIQUE INDEX IF NOT EXISTS merchant_name_key '
+      'ON merchants (LOWER(TRIM(name)))';
+
+  /// v7 — the total budget (category_id IS NULL) had no uniqueness at all:
+  /// the v4 index lists category_id, and SQLite treats NULL as distinct in a
+  /// unique index, so two saves of the same month's total produced two rows
+  /// and every later `budgetFor` threw. A partial index on the non-NULL case
+  /// is the only way to say "at most one total per month and period".
+  static const _createTotalBudgetIndex =
+      'CREATE UNIQUE INDEX IF NOT EXISTS budget_total_month_period '
+      'ON budgets (year_month, period_type) WHERE category_id IS NULL';
+
   @override
   MigrationStrategy get migration => MigrationStrategy(
     // v1 shipped with drift's default createAll; keep that behaviour —
@@ -70,6 +95,8 @@ class AppDatabase extends _$AppDatabase {
     onCreate: (m) async {
       await m.createAll();
       await customStatement(_createExternalIndex);
+      await customStatement(_createMerchantNameIndex);
+      await customStatement(_createTotalBudgetIndex);
     },
     onUpgrade: (m, from, to) async {
       if (from < 2) {
@@ -115,6 +142,33 @@ class AppDatabase extends _$AppDatabase {
         await _addColumnIfAbsent(m, transactions, transactions.externalId);
         await customStatement(_createExternalIndex);
       }
+      if (from < 7) {
+        // Review 2026-12-12 repair pass. Every statement is idempotent — the
+        // schema-rewind case in perf_regression_test re-runs these steps.
+        //
+        // 1. Total budgets could duplicate (see [_createTotalBudgetIndex]):
+        //    `setBudget` read then wrote without a transaction, and nothing
+        //    in the schema stopped two rows. Collapse to the newest row per
+        //    (month, period) — the last write is the value the user asked
+        //    for — before the index makes it impossible.
+        await _dedupeTotalBudgets();
+        await customStatement(_createTotalBudgetIndex);
+
+        // 2. Orphan line items. `deleteEntry` removes the transaction and
+        //    nothing cascades (drift declares no FK constraints), so items
+        //    survived their own transaction and kept showing up in per-item
+        //    aggregates. Sweep what the undo path left behind.
+        await customStatement(
+          'DELETE FROM line_items WHERE transaction_id NOT IN '
+          '(SELECT id FROM transactions)',
+        );
+
+        // 3. Payees duplicated by case. Repoint transactions onto the
+        //    oldest row of each case-group, then drop the twins, before the
+        //    expression index makes the shape impossible.
+        await _mergeMerchantCaseDuplicates();
+        await customStatement(_createMerchantNameIndex);
+      }
     },
     // v2: icon key on categories (Manage screen, #18). Line items remain a
     // feature flag — the table shipped in v1 (decision 2), not a migration.
@@ -124,7 +178,68 @@ class AppDatabase extends _$AppDatabase {
     // v5: goals.note for the B6 goals editor (#37).
     // v6: transactions.externalId + tx_account_external partial index —
     //     OFX FITID dedupe (E5 §5).
+    // v7: repair pass — total-budget dedupe + partial unique index, orphan
+    //     line_items sweep, payee case-merge + normalised unique index.
+    //     Owner ruling 2026-12-12: a few users today, re-import acceptable.
   );
+
+  /// Keeps the newest total-budget row per (year_month, period_type); see
+  /// [_createTotalBudgetIndex] for why these could exist at all.
+  Future<void> _dedupeTotalBudgets() async {
+    final groups = await customSelect(
+      'SELECT year_month, period_type, MAX(id) AS keep FROM budgets '
+      'WHERE category_id IS NULL GROUP BY year_month, period_type '
+      'HAVING COUNT(*) > 1',
+    ).get();
+    for (final g in groups) {
+      await customStatement(
+        'DELETE FROM budgets WHERE category_id IS NULL AND year_month = ? '
+        'AND period_type = ? AND id <> ?',
+        [g.data['year_month'], g.data['period_type'], g.data['keep']],
+      );
+    }
+  }
+
+  /// One payee per normalised name (see [_createMerchantNameIndex]). The
+  /// oldest row of a case-group keeps the id and the display spelling, so
+  /// history and the autocomplete list both stay stable.
+  ///
+  /// Grouping is SQLite `LOWER(TRIM(name))`, so it merges ASCII case only —
+  /// the same fold the index and `LedgerRepository.merchantKey` use. `MÜLLER
+  /// GMBH` and `Müller GmbH` are not merged and remain two payees; that is the
+  /// collation, and the three sites agree about it rather than each folding
+  /// differently.
+  Future<void> _mergeMerchantCaseDuplicates() async {
+    final groups = await customSelect(
+      'SELECT LOWER(TRIM(name)) AS k, MIN(id) AS keep FROM merchants '
+      'GROUP BY k HAVING COUNT(*) > 1',
+    ).get();
+    for (final g in groups) {
+      final k = g.data['k'] as String;
+      final keep = g.data['keep'] as int;
+      final twins = await customSelect(
+        'SELECT id FROM merchants WHERE LOWER(TRIM(name)) = ? AND id <> ?',
+        variables: [Variable<String>(k), Variable<int>(keep)],
+      ).get();
+      for (final t in twins) {
+        final id = t.data['id'] as int;
+        // OR IGNORE: a row whose target already has this payee under the
+        // other spelling simply loses the reference rather than failing the
+        // whole migration.
+        await customStatement(
+          'UPDATE transactions SET merchant_id = ? WHERE merchant_id = ?',
+          [keep, id],
+        );
+        // No `OR IGNORE`, and no cleanup delete of "transactions the update
+        // could not repoint": under this schema the update always succeeds
+        // (the column is nullable and nothing constrains it), so such a delete
+        // would be dead code today and a silent way to lose transactions the
+        // day a constraint is added. If the merchant row somehow still has
+        // referents, deleting it must fail loudly instead.
+        await customStatement('DELETE FROM merchants WHERE id = ?', [id]);
+      }
+    }
+  }
 
   /// SQLite has no `ADD COLUMN IF NOT EXISTS`, and the from<4 step re-runs
   /// over databases that already carry the column (the schema-rewind case

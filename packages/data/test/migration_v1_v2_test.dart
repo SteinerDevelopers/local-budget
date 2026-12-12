@@ -131,7 +131,7 @@ void main() {
         expect(
           (await db.customSelect('PRAGMA user_version').getSingle())
               .data['user_version'],
-          6,
+          AppDatabase.kSchemaVersion,
         );
 
         // Data survived every rung.
@@ -186,7 +186,7 @@ void main() {
         expect(
           (await second.customSelect('PRAGMA user_version').getSingle())
               .data['user_version'],
-          6,
+          AppDatabase.kSchemaVersion,
         );
         final cols = await second
             .customSelect("PRAGMA table_info('categories')")

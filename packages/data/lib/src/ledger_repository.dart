@@ -19,6 +19,7 @@ import 'package:core/core.dart';
 import 'package:drift/drift.dart';
 
 import 'database.dart';
+import 'sql_errors.dart';
 
 /// Calendar helpers — dates are stored as epoch days (UTC midnight) so month
 /// math never drifts with device timezones.
@@ -102,16 +103,61 @@ class LedgerRepository {
 
   // ---- merchants ----------------------------------------------------------
 
+  /// The identity a payee is stored under, folded *exactly* the way SQLite's
+  /// `LOWER` folds it: A–Z only, every other code unit passed through. The
+  /// lookup below and the `merchant_name_key` expression index are SQLite
+  /// expressions, so Dart must not fold harder than they do — measured in the
+  /// review lane, `'MÜLLER GMBH'.toLowerCase()` is `müller gmbh` while SQLite
+  /// `LOWER` keeps the capital umlaut (`mÜller gmbh`). Folding in Dart missed
+  /// the index for every shouting-language payee, the insert then hit the
+  /// UNIQUE conflict, the recovery lookup missed the same way, and an import
+  /// dropped a money row reporting "already in the ledger".
+  ///
+  /// The cost of matching the store instead of the language is visible and
+  /// documented: `MÜLLER GMBH` and `Müller GmbH` stay two payees, because this
+  /// database's collation says they are. Making them one is a collation
+  /// decision (BINARY today, NOCASE would not help either), not something a
+  /// helper can quietly invent.
+  static String merchantKey(String name) {
+    final trimmed = name.trim();
+    final units = List<int>.filled(trimmed.length, 0);
+    for (var i = 0; i < trimmed.length; i++) {
+      final c = trimmed.codeUnitAt(i);
+      units[i] = c >= 0x41 && c <= 0x5a ? c + 0x20 : c;
+    }
+    return String.fromCharCodes(units);
+  }
+
   Future<int> findOrCreateMerchant(String name) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) throw ArgumentError('merchant name required');
-    final existing = await (db.select(
-      db.merchants,
-    )..where((m) => m.name.equals(trimmed))).getSingleOrNull();
-    if (existing != null) return existing.id;
-    return db
-        .into(db.merchants)
-        .insert(MerchantsCompanion.insert(name: trimmed));
+    // Case-insensitive lookup: the old exact-bytes match made "Trader Joe's"
+    // and "trader joe's" two payees, splitting every per-merchant aggregate
+    // and every import that re-typed the name (review 2026-12-12, finding O).
+    final key = merchantKey(trimmed);
+    final existing = await _merchantByKey(key);
+    if (existing != null) return existing;
+    try {
+      return await db
+          .into(db.merchants)
+          .insert(MerchantsCompanion.insert(name: trimmed));
+    } on Object {
+      // The unique expression index lost the race (two writers, same payee).
+      // The row exists; take it rather than failing the save.
+      final raced = await _merchantByKey(key);
+      if (raced == null) rethrow;
+      return raced;
+    }
+  }
+
+  Future<int?> _merchantByKey(String key) async {
+    final rows = await db
+        .customSelect(
+          'SELECT id FROM merchants WHERE LOWER(TRIM(name)) = ? LIMIT 1',
+          variables: [Variable<String>(key)],
+        )
+        .get();
+    return rows.isEmpty ? null : rows.first.data['id'] as int;
   }
 
   /// Autocomplete candidates (E4 spec §4): case-insensitive prefix match
@@ -299,16 +345,41 @@ class LedgerRepository {
     if (!_periodValues.contains(periodType)) {
       throw ArgumentError('unknown periodType: $periodType');
     }
-    final existing =
-        await (db.select(db.budgets)..where(
-              (b) =>
-                  b.yearMonth.equals(yearMonth) &
-                  b.periodType.equals(periodType) &
-                  (categoryId == null
-                      ? b.categoryId.isNull()
-                      : b.categoryId.equals(categoryId)),
-            ))
-            .getSingleOrNull();
+    // Read-then-write, so it runs as one transaction: the previous version
+    // looked and then inserted, and two saves of the same month (the budget
+    // sheet double-submit, or the rollover pass writing beside a manual
+    // edit) produced two rows for one key. The schema now refuses that shape,
+    // which without this wrapper would surface as a constraint error instead
+    // of the intended update (review 2026-12-12, finding E).
+    await db.transaction(() async {
+      await _setBudgetInside(
+        categoryId: categoryId,
+        yearMonth: yearMonth,
+        limitMinor: limitMinor,
+        currencyCode: currencyCode,
+        periodType: periodType,
+        rolloverCapMinor: rolloverCapMinor,
+      );
+    });
+  }
+
+  Future<void> _setBudgetInside({
+    int? categoryId,
+    required String yearMonth,
+    required int limitMinor,
+    required String currencyCode,
+    required String periodType,
+    int? rolloverCapMinor,
+  }) async {
+    // Same rule as `budgetFor`: newest row wins, and the read is a list
+    // instead of `getSingleOrNull`. Both sides of a read-modify-write have to
+    // agree about what "the row" means, or the write throws on precisely the
+    // store the read was made tolerant of.
+    final existing = (await _budgetRows(
+      categoryId: categoryId,
+      yearMonth: yearMonth,
+      periodType: periodType,
+    )).lastOrNull;
     if (existing == null) {
       await db
           .into(db.budgets)
@@ -338,16 +409,36 @@ class LedgerRepository {
     int? categoryId,
     required String yearMonth,
     String periodType = 'monthly',
+  }) async {
+    final rows = await _budgetRows(
+      categoryId: categoryId,
+      yearMonth: yearMonth,
+      periodType: periodType,
+    );
+    // A store restored from a pre-v7 snapshot can still hold more than one row
+    // for this key (v7 collapses the duplicates; an older container may not
+    // have run that step yet). Report the newest row rather than letting
+    // `getSingleOrNull` throw `StateError` and blank the whole budget sheet
+    // (review 2026-12-12, finding E).
+    return rows.isEmpty ? null : rows.last;
+  }
+
+  Future<List<Budget>> _budgetRows({
+    required int? categoryId,
+    required String yearMonth,
+    required String periodType,
   }) =>
-      (db.select(db.budgets)..where(
-            (b) =>
-                b.yearMonth.equals(yearMonth) &
-                b.periodType.equals(periodType) &
-                (categoryId == null
-                    ? b.categoryId.isNull()
-                    : b.categoryId.equals(categoryId)),
-          ))
-          .getSingleOrNull();
+      (db.select(db.budgets)
+            ..where(
+              (b) =>
+                  b.yearMonth.equals(yearMonth) &
+                  b.periodType.equals(periodType) &
+                  (categoryId == null
+                      ? b.categoryId.isNull()
+                      : b.categoryId.equals(categoryId)),
+            )
+            ..orderBy([(b) => OrderingTerm.asc(b.id)]))
+          .get();
 
   /// Every budget row anchored in a month, all period types — the B3 sheet
   /// maps rows onto engine periods from here.
@@ -866,28 +957,55 @@ extension LedgerE1 on LedgerRepository {
       db.transactions,
     )..where((t) => t.id.equals(id))).getSingleOrNull();
     if (row == null) return null;
-    await (db.delete(db.transactions)..where((t) => t.id.equals(id))).go();
+    // The item lines go with their transaction. Nothing cascades here — drift
+    // declares no foreign keys — so until now they outlived the row and were
+    // counted by every per-item aggregate. The v7 sweep cleans the past; this
+    // is what stops the store from manufacturing the damage (and the integrity
+    // report from flagging this build's own deletes, review lane MAJOR).
+    await db.transaction(() async {
+      await (db.delete(
+        db.lineItems,
+      )..where((li) => li.transactionId.equals(id))).go();
+      await (db.delete(db.transactions)..where((t) => t.id.equals(id))).go();
+    });
     return row;
   }
 
-  Future<void> restoreEntry(Transaction row) => db
-      .into(db.transactions)
-      .insert(
-        TransactionsCompanion.insert(
-          id: Value(row.id), // Undo reuses the exact row id (§2.1).
-          accountId: row.accountId,
-          dateDays: row.dateDays,
-          amountMinor: row.amountMinor,
-          currencyCode: row.currencyCode,
-          source: row.source,
-          categoryId: Value(row.categoryId),
-          merchantId: Value(row.merchantId),
-          note: Value(row.note),
-          imageRef: Value(row.imageRef),
-          baseAmountMinor: Value(row.baseAmountMinor),
-          fxRate: Value(row.fxRate),
-          isIncome: Value(row.isIncome),
-          goalId: Value(row.goalId),
-        ),
-      );
+  Future<void> restoreEntry(Transaction row) async {
+    try {
+      await db
+          .into(db.transactions)
+          .insert(
+            TransactionsCompanion.insert(
+              id: Value(row.id), // Undo reuses the exact row id (§2.1).
+              accountId: row.accountId,
+              dateDays: row.dateDays,
+              amountMinor: row.amountMinor,
+              currencyCode: row.currencyCode,
+              source: row.source,
+              categoryId: Value(row.categoryId),
+              merchantId: Value(row.merchantId),
+              note: Value(row.note),
+              imageRef: Value(row.imageRef),
+              baseAmountMinor: Value(row.baseAmountMinor),
+              fxRate: Value(row.fxRate),
+              isIncome: Value(row.isIncome),
+              goalId: Value(row.goalId),
+              // Undo restores the row *exactly*, bank id included: dropping
+              // `external_id` here silently disarmed the partial unique index,
+              // so the next statement import re-created the transaction the
+              // user had just deleted and re-added (finding C).
+              externalId: Value(row.externalId),
+            ),
+          );
+    } on Object catch (e) {
+      // Undo runs behind a SnackBar button with nothing above it to catch a
+      // throw. If the statement was re-imported between the delete and the
+      // undo, this row's bank id is already in the ledger — the transaction is
+      // present, in the form the import wrote — so undo becomes a no-op rather
+      // than an unhandled UNIQUE exception five seconds after a tap. Anything
+      // else still propagates (review lane, MINOR).
+      if (!isUniqueConflict(e)) throw e;
+    }
+  }
 }
