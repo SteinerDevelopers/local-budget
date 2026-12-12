@@ -382,6 +382,7 @@ void main() {
       gate.complete();
       await settle(tester);
 
+      expect(repo.passes, 1); // the second tap never started a second pass
       expect(repo.writes, 2); // this month's two rows, once each
       expect(find.textContaining('\$0.00 / \$40.00'), findsOneWidget);
       expect(find.textContaining('\$0.00 / \$5.00'), findsOneWidget);
@@ -566,16 +567,46 @@ void main() {
   });
 }
 
-/// The real repository with one-shot knobs and a write counter, for AE's two
-/// tests: [parkOnce] holds the copy's first `setBudget` open (that is the
-/// window a second tap used to fall into) and [failOnce] makes it throw the
-/// way a locked database does.
+/// The real repository with one-shot knobs and counters, for AE's two tests:
+/// [parkOnce] holds the copy open (that is the window a second tap used to
+/// fall into) and [failOnce] makes it throw the way a locked database does.
+///
+/// The knobs sit on `copyMonthlyBudgets` rather than on `setBudget` because
+/// finding AE moved the copy into one store transaction: the row-by-row
+/// `setBudget` loop the first version of this fake counted is exactly the
+/// shape that no longer exists. [writes] now counts rows the copy reported
+/// writing, and [passes] counts how many times the sheet asked for a copy —
+/// which is the thing the button's guard actually promises.
 class _CopyRepo extends LedgerRepository {
   _CopyRepo(super.db);
 
   Completer<void>? parkOnce;
   bool failOnce = false;
   int writes = 0;
+  int passes = 0;
+
+  @override
+  Future<int> copyMonthlyBudgets({
+    required String fromYearMonth,
+    required String toYearMonth,
+  }) async {
+    passes++;
+    final park = parkOnce;
+    if (park != null) {
+      parkOnce = null;
+      await park.future;
+    }
+    if (failOnce) {
+      failOnce = false;
+      throw StateError('database is locked');
+    }
+    final copied = await super.copyMonthlyBudgets(
+      fromYearMonth: fromYearMonth,
+      toYearMonth: toYearMonth,
+    );
+    writes += copied;
+    return copied;
+  }
 
   @override
   Future<void> setBudget({

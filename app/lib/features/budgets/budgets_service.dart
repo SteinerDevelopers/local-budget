@@ -270,24 +270,9 @@ class BudgetsService {
     final monthStart = DateTime(2000 + monthIndex ~/ 12, monthIndex % 12 + 1);
     final ym = yearMonthOf(monthStart);
     final prevYm = yearMonthOf(DateTime(monthStart.year, monthStart.month - 1));
-    final current = {
-      for (final b in await _repo.budgetsIn(ym))
-        if (b.categoryId != null && b.periodType == 'monthly') b.categoryId,
-    };
-    for (final b in await _repo.budgetsIn(prevYm)) {
-      final catId = b.categoryId;
-      if (catId == null ||
-          b.periodType != 'monthly' ||
-          current.contains(catId)) {
-        continue;
-      }
-      await _repo.setBudget(
-        categoryId: catId,
-        yearMonth: ym,
-        limitMinor: b.limitMinor,
-        currencyCode: b.currencyCode,
-      );
-    }
+    // The read, the filter and the writes are one store transaction now
+    // (finding AE); see LedgerRepository.copyMonthlyBudgets.
+    await _repo.copyMonthlyBudgets(fromYearMonth: prevYm, toYearMonth: ym);
   }
 
   static String _ymOfDay(int epochDay) {

@@ -363,6 +363,50 @@ class LedgerRepository {
     });
   }
 
+  /// Insert-only copy of one month's per-category monthly limits into
+  /// [toYearMonth]: a category that already has a limit there keeps its own
+  /// number. Returns how many limits were created.
+  ///
+  /// One transaction, which the service layer could not be (review 2026-12-12,
+  /// finding AE). It used to loop over the previous month calling [setBudget],
+  /// and each `setBudget` is a transaction of its own: a failure on row 7 of 20
+  /// left six new limits committed and thirteen absent, while the sheet's
+  /// spinner had already stopped — the screen looked exactly like a completed
+  /// copy. Money-shaped writes are all-or-nothing or they are a report, and
+  /// this one is the former.
+  Future<int> copyMonthlyBudgets({
+    required String fromYearMonth,
+    required String toYearMonth,
+  }) async {
+    monthRange(fromYearMonth); // validate both keys before touching the db
+    monthRange(toYearMonth);
+    return db.transaction(() async {
+      final taken = {
+        for (final b in await budgetsIn(toYearMonth))
+          if (b.categoryId != null && b.periodType == 'monthly') b.categoryId,
+      };
+      var copied = 0;
+      for (final b in await budgetsIn(fromYearMonth)) {
+        final catId = b.categoryId;
+        if (catId == null ||
+            b.periodType != 'monthly' ||
+            taken.contains(catId)) {
+          continue;
+        }
+        taken.add(catId);
+        await _setBudgetInside(
+          categoryId: catId,
+          yearMonth: toYearMonth,
+          limitMinor: b.limitMinor,
+          currencyCode: b.currencyCode,
+          periodType: 'monthly',
+        );
+        copied++;
+      }
+      return copied;
+    });
+  }
+
   Future<void> _setBudgetInside({
     int? categoryId,
     required String yearMonth,
