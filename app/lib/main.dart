@@ -25,6 +25,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'design/theme.dart';
 import 'features/bills/bill_notifier.dart';
+import 'features/bills/notif_asked_store.dart';
 import 'features/bills/bills_service.dart'
     show MaterializeOutcome, materializeDueBills;
 import 'features/budgets/budgets_sheet.dart';
@@ -89,6 +90,11 @@ Future<void> bootLocalBudget() async {
   // on a budget phone — its notification dialog outran any boot-time cap —
   // and a cold-launch notification tap still hands off, because assigning
   // [BillNotifier.onOpen] below drains a pending tap in either order.
+  // The once-per-install permission marker rides the ledger's own settings
+  // table (finding Q): it is app state, not a secret, and it must survive a
+  // backup and a restore in the same direction the data does. Without it the
+  // notifier refuses to prompt at all rather than re-prompt every boot.
+  BillNotifier.askedStore = SettingsNotifAsked(repository);
   unawaited(BillNotifier.bootstrap());
   // E7b §3.3: the daily auto-backup schedule is a paid-pack feature; the
   // free flavor never initialises WorkManager at all.

@@ -402,6 +402,37 @@ license-header:
       fi
       echo "licence headers hold ($total lib files)"
 
+# Secret custody is one place (finding Q + its gate, owner-escalated with the
+# header check): flutter_secure_storage exists to hold the WebDAV credential,
+# and it started leaking into ordinary app state — the notification
+# "already asked" flag rode in it, outside the file the user backs up, so a
+# restored phone re-asked a question the user had answered before the loss.
+# Anything stored there is unbacked-up by construction, so every new import is
+# a decision about custody and must be visible. The grep is anchored on the
+# import statement, and the one permitted file is named so the exception
+# cannot silently widen.
+secret-custody-guard:
+  stage: test
+  image: alpine
+  tags: [SteinerRunner]
+  script:
+    - |
+      set -e
+      allowed='app/lib/features/cloud/secret_store.dart'
+      test -f "$allowed" || { echo "$allowed missing — guard would pass blind"; exit 1; }
+      hits=$(grep -Rn "^import 'package:flutter_secure_storage" \
+        app/lib packages --include='*.dart' 2>/dev/null \
+        | grep -v -F "$allowed:" || true)
+      if [ -n "$hits" ]; then
+        echo "flutter_secure_storage is imported outside the credential store:"
+        echo "$hits"
+        echo "durable app state belongs in the settings table (it must survive a"
+        echo "backup and a restore with the ledger); if this really is a second"
+        echo "secret, that is an owner decision and the allow-list changes there."
+        exit 1
+      fi
+      echo "secret custody is one file ($allowed)"
+
 # Adoption rung 3 (playbook docs/adoption.md): secret-scan, REPORT-ONLY —
 # findings are printed, nothing fails. Escalation to blocking is an
 # owner-gate decision (Law 4 in AGENTS.md); flip REPORT_ONLY=false there

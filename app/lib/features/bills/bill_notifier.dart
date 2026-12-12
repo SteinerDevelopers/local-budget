@@ -23,7 +23,6 @@ import 'dart:async' show TimeoutException, unawaited;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
@@ -167,16 +166,29 @@ class BillNotifier {
     }
   }
 
-  static const _notifAskedKey = 'notif_asked_v1';
+  static const notifAskedKey = 'notif_asked_v1';
+
+  /// Where "this install already answered the notification question" is
+  /// remembered. It is a two-method seam rather than a storage plugin because
+  /// the flag is **app state, not a secret** (finding Q): the durable state of
+  /// this app lives in one SQLite file the user can back up, and a marker kept
+  /// in a plugin's private enclave contradicts that — it survives neither the
+  /// same backup nor the same restore as the ledger it describes, so a restored
+  /// phone re-asked a question the user had answered years earlier.
+  ///
+  /// A seam rather than a `LedgerRepository` type, because the notifier is
+  /// static and inert-by-construction: injecting two methods keeps the plugin
+  /// out of this file entirely (a CI guard enforces that) and makes the
+  /// read-then-write window the old comment admitted it could not cover
+  /// testable with a fake.
+  static NotifAskedStore? askedStore;
 
   /// The retry ladder can leave an orphaned core racing its replacement;
   /// a second success must not open a second permission dialog. The
   /// secure-storage marker alone does not cover the read-then-write window.
   static bool _permissionStarted = false;
 
-  static Future<void> _requestPermission([
-    FlutterSecureStorage? storage,
-  ]) async {
+  static Future<void> _requestPermission() async {
     if (_permissionStarted) return;
     _permissionStarted = true;
     try {
@@ -184,19 +196,28 @@ class BillNotifier {
       // so each cold start re-prompted an owner who had already answered.
       // Ask at most once per install; a later grant from system settings is
       // picked up silently, and a denial changes nothing else (§5).
-      final prefs = storage ?? const FlutterSecureStorage();
-      if (await prefs.read(key: _notifAskedKey) != null) return;
+      final store = askedStore;
+      if (store == null) {
+        // No durable memory means no ask. Re-prompting is the documented
+        // device bug; a silent reminder feature is a wiring bug that the
+        // boot-path test below catches on the day it is introduced. Choosing
+        // "loudly inert" over "annoying" is the only defensible reading of the
+        // field report.
+        debugPrint('BillNotifier: no askedStore injected; not prompting');
+        return;
+      }
+      if (await store.read() != null) return;
       final android = _plugin
           .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin
           >();
       if (android == null) return;
       if (await android.areNotificationsEnabled() == true) {
-        await prefs.write(key: _notifAskedKey, value: 'granted');
+        await store.write('granted');
         return;
       }
       await android.requestNotificationsPermission();
-      await prefs.write(key: _notifAskedKey, value: 'asked');
+      await store.write('asked');
     } catch (e) {
       debugPrint('BillNotifier permission request failed: $e');
     }
@@ -302,4 +323,14 @@ class BillNotifier {
     ];
     return '${wd[d.weekday - 1]} ${d.day} ${mo[d.month - 1]}';
   }
+}
+
+/// The two methods [_requestPermission] needs from durable storage. See
+/// [BillNotifier.askedStore] for why this exists instead of a plugin handle.
+abstract interface class NotifAskedStore {
+  /// The marker written by a previous answer, or null if never asked.
+  Future<String?> read();
+
+  /// Record the answer ('asked' | 'granted').
+  Future<void> write(String value);
 }
