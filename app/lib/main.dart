@@ -45,6 +45,7 @@ import 'features/support/transfer.dart';
 import 'features/widgets/widget_bridge.dart';
 import 'features/widgets/widget_snapshot_service.dart';
 import 'flavor.dart';
+
 import 'package:core/core.dart';
 
 /// The navigator notification taps resolve against (§5: tap opens the bill).
@@ -107,9 +108,8 @@ Future<void> bootLocalBudget() async {
   // surfaces as a Due row and the next open replays the pass (§5 ethos).
   MaterializeOutcome? pass;
   try {
-    pass = await materializeDueBills(
-      repository,
-    ).timeout(const Duration(seconds: 10));
+    pass = await materializeDueBills(repository)
+        .timeout(const Duration(seconds: 10));
   } catch (e) {
     debugPrint('bill materialization skipped: $e');
   }
@@ -236,10 +236,26 @@ Future<void> restartLocalBudget() async {
 /// handle is closed, then the ordinary boot runs — there is no second
 /// startup path to keep in sync. Nothing after this returns: the process
 /// has effectively restarted.
+///
+/// Two ordering rules, both from the review lane (2026-12-13). A restore that
+/// cannot start is refused **before** the tree comes down: raising the refusal
+/// after `runApp` lands in a widget tree with no Scaffold to show it on and no
+/// Manage tile to navigate back from. And a restore that fails after the tree
+/// is down still boots, because booting is what re-arms the nightly schedule
+/// that [pauseAutoBackups] took down moments earlier — leaving it cancelled is
+/// a quieter loss than the user can see. The staged swap is what makes coming
+/// back up safe in both directions: before it the device is exactly as it was,
+/// after it the device is the restored one.
 Future<void> restoreFromBackup(
   Backup backup, {
   required Directory docsDir,
 }) async {
+  // Read while the screen is still on its feet. `applyRestore` claims the same
+  // gate and is still the authority; this only moves the *refusal* to a point
+  // where the user can be told about it.
+  if (RestoreGate(docsDir).isActive) {
+    throw const RestoreInProgressException();
+  }
   runApp(const SizedBox.shrink());
   await Future<void>(() {}); // let the old tree unmount (streams cancel)
   _widgetService?.stop();
@@ -247,12 +263,21 @@ Future<void> restoreFromBackup(
   final db = _liveDb;
   _liveDb = null;
   await db?.close();
-  await applyRestore(
-    backup,
-    dbPath: '${docsDir.path}/localbudget.sqlite',
-    root: docsDir,
-  );
+  // Stop the nightly upload from starting inside the window (the interlock
+  // file covers a worker that is already running); the boot below re-arms it.
+  if (FeatureFlags.proTrio) await pauseAutoBackups();
+  Object? failure;
+  try {
+    await applyRestore(
+      backup,
+      dbPath: '${docsDir.path}/localbudget.sqlite',
+      root: docsDir,
+    );
+  } on Object catch (e) {
+    failure = e;
+  }
   await bootLocalBudget();
+  if (failure != null) throw failure;
 }
 
 /// Warm resume runs the same pass (§3.4: "cold or warm resume"). Same-day

@@ -24,6 +24,7 @@ import 'dart:io' show Directory, File, Platform;
 import 'dart:typed_data';
 
 import 'package:data/data.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:workmanager/workmanager.dart';
 
 import '../../version.dart';
@@ -112,6 +113,28 @@ Future<bool> runAutoBackupTick({
 /// JSON — a path is all it needs; everything else is derived).
 Future<bool> autoBackupFromDisk(String docsDirPath) async {
   final dir = Directory(docsDirPath);
+  if (RestoreGate(dir).isActive) {
+    // A restore is replacing the ledger right now. Backing up here would
+    // upload a state that exists for milliseconds — the container would carry
+    // the restored transactions against the pre-restore attachment tree, and
+    // the day it is needed it would restore a ledger whose receipts are
+    // missing. So: skip the tick and report it as done.
+    //
+    // Reporting `true` (not a failure) is the honest half: `runAutoBackupTick`
+    // counts a failure into the destination's `autoFails`, which is what the
+    // "failing (Nx)" badge reads, and nothing failed. The next scheduled wake
+    // backs the restored state up, which is the outcome the user wanted.
+    //
+    // What this check does *not* claim: it covers the edge where a tick starts
+    // inside the restore window. A tick that was already past this line when
+    // the restore began still finishes — and because the ledger is replaced by
+    // rename, what it finishes uploading is the ledger it opened: pre-restore,
+    // so a day stale, but whole. The gate narrows the window to "an old
+    // container", never "a half database"; nothing in a file lock makes
+    // check-open-build atomic, and it would be a lie to say otherwise here.
+    debugPrint('auto-backup skipped: restore in progress');
+    return true;
+  }
   final hub = cloudHubFor(dir);
   final db = AppDatabase.openFile('${dir.path}/localbudget.sqlite');
   try {
@@ -148,6 +171,24 @@ void cloudAutoBackupDispatcher() {
       return false;
     }
   });
+}
+
+/// Takes the nightly upload off the schedule for the duration of a restore.
+///
+/// The gate file is the authority (the worker checks it); this is the other
+/// half of the same intention — WorkManager will not *start* a task into the
+/// restore window either. Both are needed: cancelling does not stop a task that
+/// is already running, and the file check does not un-schedule anything.
+/// Re-armed by the ordinary boot that follows a restore
+/// ([CloudAutoScheduler.sync] via `initCloudAutoBackups`).
+Future<void> pauseAutoBackups() async {
+  try {
+    await Workmanager().cancelByUniqueName(kCloudAutoUnique);
+  } on Object catch (e) {
+    // A scheduler we cannot reach is a scheduler that will check the gate when
+    // it does wake; a restore must not be refused over this.
+    debugPrint('auto-backup cancel failed (continuing): $e');
+  }
 }
 
 /// The Workmanager-backed scheduler. One periodic task serves every
