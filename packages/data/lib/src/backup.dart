@@ -25,13 +25,14 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:archive/archive_io.dart';
+import 'package:core/core.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import 'attachment_store.dart';
 import 'backup_crypto.dart';
 import 'database.dart';
 import 'integrity.dart';
-import 'package:core/core.dart';
+import 'restore_gate.dart';
 
 /// Passphrase for the E6 §3 free→paid *transfer snapshot*: one pipeline, one
 /// envelope, zero plaintext special-casing. It is obfuscation, not a secret
@@ -105,6 +106,17 @@ class Backup {
 
 /// A backup from a *newer* app cannot be opened by this build; the schema it
 /// describes may carry columns we would silently drop on reopen.
+/// A restore was asked for while another restore holds the interlock, or a
+/// backup worker found one running. Typed so the caller can distinguish "not
+/// now" from "this backup is broken" — the two need different words, and only
+/// one of them is a fault.
+class RestoreInProgressException implements Exception {
+  const RestoreInProgressException();
+
+  @override
+  String toString() => 'RestoreInProgressException: a restore is in progress';
+}
+
 class BackupSchemaTooNewException implements Exception {
   const BackupSchemaTooNewException(this.fileSchema, this.buildSchema);
   final int fileSchema;
@@ -354,6 +366,35 @@ Future<RestoreSafety> applyRestore(
   required Directory root,
   DateTime? now,
 }) async {
+  // Interlock (review 2026-12-12). The nightly upload is a WorkManager
+  // isolate with its own connection to this file, so a restore in progress is
+  // a fact the other side has to be able to see. The marker is held for the
+  // whole operation and released on every exit path, including a throw.
+  final gate = RestoreGate(root);
+  if (!gate.acquire()) {
+    throw const RestoreInProgressException();
+  }
+  try {
+    return await _applyRestoreStaged(
+      backup,
+      dbPath: dbPath,
+      root: root,
+      now: now,
+    );
+  } finally {
+    gate.release();
+  }
+}
+
+Future<RestoreSafety> _applyRestoreStaged(
+  Backup backup, {
+  required String dbPath,
+  required Directory root,
+  DateTime? now,
+}) async {
+  // The seam read from main survives the extraction: the stamp on a safety
+  // copy is a calendar value, and `AppClock.now()` is `DateTime.now()` whenever
+  // nothing pins it.
   final stamp = _safetyStamp(now ?? AppClock.now());
 
   // 1. Stage and validate the incoming ledger while nothing is at risk.
@@ -421,7 +462,27 @@ Future<RestoreSafety> applyRestore(
     final f = File(side);
     if (f.existsSync()) f.deleteSync();
   }
-  await File(dbPath).writeAsBytes(backup.databaseBytes, flush: true);
+  // The ledger goes in by rename, not by overwriting the path in place.
+  // `writeAsBytes` on the live path streams over a file another isolate may
+  // hold open — including the upload worker that started a moment before this
+  // restore cancelled its work — and a `VACUUM INTO` reading half-written
+  // bytes produces a container that fails `integrity_check` at restore time,
+  // which is the exact damage finding F was about. A rename inside the same
+  // directory is atomic on the filesystem: a connection opened earlier keeps
+  // reading the ledger it opened (stale, but whole), and every open after it
+  // sees the restored one.
+  final swap = File('$dbPath.lzb-swap');
+  await swap.writeAsBytes(backup.databaseBytes, flush: true);
+  try {
+    swap.renameSync(dbPath);
+  } on FileSystemException {
+    // The temp is ours to clean; the device state at this point (attachments
+    // swapped, ledger still the old one) is the pre-existing step-4 hazard and
+    // a re-run of the restore finishes it — the safety copy is in
+    // restore-safety/ either way.
+    if (swap.existsSync()) swap.deleteSync();
+    rethrow;
+  }
   var replaced = false;
   if (displaced != null) {
     replaced = true;
