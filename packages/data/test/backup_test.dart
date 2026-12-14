@@ -200,6 +200,23 @@ void main() {
     );
 
     test(
+      'container version newer than this build says "update the app first"',
+      () async {
+        await seed(1);
+        final bytes = await makeBackup();
+        bytes[5] = backupFormatVersion + 1; // newer container format
+        await expectLater(
+          openBackup(
+            bytes,
+            passphrase: 'correct horse',
+            currentSchemaVersion: db.schemaVersion,
+          ),
+          throwsA(isA<BackupFormatTooNewException>()),
+        );
+      },
+    );
+
+    test(
       'foreign, truncated, or version-mismatched files are format errors',
       () async {
         final junk = Uint8List.fromList(latin1.encode('NOT A BACKUP FILE' * 4));
@@ -221,7 +238,7 @@ void main() {
           ),
           throwsA(isA<BackupFormatException>()),
         );
-        bytes[5] = 99; // unsupported container version, refused before KDF
+        bytes[5] = 0; // older container version, refused before KDF as damage
         await expectLater(
           openBackup(
             bytes,
