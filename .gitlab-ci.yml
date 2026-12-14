@@ -132,6 +132,11 @@ data-test:
       set -e
       cd packages/data
       dart pub get
+      # Loader-name guard: the image ships libsqlite3.so.0 and not libsqlite3.so,
+      # so a test file that forgets the per-isolate overrideFor stanza is green
+      # on a dev box and red here (pipeline 1154). Cheaper to name the file than
+      # to re-read 250 JUNIT lines.
+      bash "$CI_PROJECT_DIR/tools/ci/sqlite-loader-stanza.sh"
       dart analyze --fatal-infos
       dart format --output=none --set-exit-if-changed .
       # JUnit for the pipeline's test widget: JSON in, XML out. The compact

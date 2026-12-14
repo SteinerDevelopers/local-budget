@@ -23,15 +23,29 @@
 // bounded an attachment's size, and a backup reads *every* original into
 // memory at once, so one oversized file on the device meant an OOM during the
 // very backup the user was running to protect themselves.
+import 'dart:ffi';
+
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:core/core.dart';
 import 'package:data/data.dart';
 import 'package:sqlite3/sqlite3.dart';
+import 'package:sqlite3/open.dart' as sqlite3_open;
 import 'package:test/test.dart';
 
 void main() {
+  // SQLite resolves as `libsqlite3.so.0` in the CI image and not as the default
+  // `libsqlite3.so`; every file that opens a database has to set this in its own
+  // isolate. Pipeline 1154 job data-test: five files did not, and the whole tier
+  // went red on the runner while the same suite was green on a box that happens
+  // to ship both names — which is the kind of bug that only CI can catch, and
+  // the reason the fix is the stanza and not an excuse.
+  sqlite3_open.open.overrideFor(
+    sqlite3_open.OperatingSystem.linux,
+    () => DynamicLibrary.open('libsqlite3.so.0'),
+  );
+
   final usd = Currency.resolve('USD');
   final png = Uint8List.fromList([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 1, 2, 3]);
   late Directory root;

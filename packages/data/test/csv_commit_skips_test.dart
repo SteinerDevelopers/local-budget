@@ -20,11 +20,25 @@
 // reviewed rows because one bank id repeated is the worst possible outcome,
 // and the error text was raw SQLite.
 
+import 'dart:ffi';
+
 import 'package:core/core.dart';
 import 'package:data/data.dart';
+import 'package:sqlite3/open.dart' as sqlite3_open;
 import 'package:test/test.dart';
 
 void main() {
+  // SQLite resolves as `libsqlite3.so.0` in the CI image and not as the default
+  // `libsqlite3.so`; every file that opens a database has to set this in its own
+  // isolate. Pipeline 1154 job data-test: five files did not, and the whole tier
+  // went red on the runner while the same suite was green on a box that happens
+  // to ship both names — which is the kind of bug that only CI can catch, and
+  // the reason the fix is the stanza and not an excuse.
+  sqlite3_open.open.overrideFor(
+    sqlite3_open.OperatingSystem.linux,
+    () => DynamicLibrary.open('libsqlite3.so.0'),
+  );
+
   final usd = Currency.resolve('USD');
   late AppDatabase db;
   late LedgerRepository repo;
