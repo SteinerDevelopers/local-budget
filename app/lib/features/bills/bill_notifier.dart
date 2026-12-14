@@ -40,6 +40,17 @@ class BillNotifier {
   /// False until [bootstrap] succeeds; every method is a no-op before that.
   static bool active = false;
 
+  /// What the reminder clock is actually running on: the platform zone id, or
+  /// `device-offset±HH:MM (unresolved: <error>)` when the id could not be
+  /// resolved. Set once by `_bootstrapCore`, before [active] flips true.
+  ///
+  /// It exists because the fallback used to be invisible: the catch wrote
+  /// nothing, so a device reminding people at the wrong hour looked identical
+  /// to a device that had never been asked. Read it in a device walk before
+  /// believing a reminder missed by an hour.
+  @visibleForTesting
+  static String? zoneSource;
+
   /// Set by the app shell: notification taps carry the rule id payload.
   /// Assigning it also drains a cold-launch tap that arrived first
   /// ([pendingOpenRuleId]), so the handoff is safe in either order —
@@ -125,6 +136,94 @@ class BillNotifier {
   /// reminder.
   static Future<void> _ensureReady() => _inFlight ?? Future.value();
 
+  /// Reminder clock to use when the platform zone id cannot be resolved: the
+  /// device's current offset, named so the log and [zoneSource] say which one.
+  ///
+  /// One zone and no transitions. Because `transitionAt` is empty, the
+  /// constructor's cache loop never runs (`_cacheStart == _cacheEnd == 0`, so
+  /// the cache range can never contain an instant) and `lookupTimeZone` takes
+  /// its empty-`transitionAt` branch, which answers `_firstZone()` — i.e. the
+  /// single zone — for every instant. That is exactly a fixed offset. An empty
+  /// `zones` list would be worse than useless: the package answers it with
+  /// `TimeZone.UTC`, which is the failure this method exists to remove.
+  ///
+  /// [offset] is a seam, not a knob: production passes nothing and gets
+  /// `DateTime.now().timeZoneOffset`. Tests pass a value the host's own zone
+  /// does not have, because on a UTC runner the fallback and the bug are
+  /// indistinguishable — both are `+00:00`.
+  @visibleForTesting
+  static void applyDeviceOffsetFallback(Object reason, {Duration? offset}) {
+    // clock-seam: allow — the device's UTC offset is a machine fact, not a
+    // calendar instant; [offset] above is the test seam for it.
+    final off = offset ?? DateTime.now().timeZoneOffset;
+    final name = 'device-offset${_offsetText(off)}';
+    tz.setLocalLocation(
+      tz.Location(name, const <int>[], const <int>[], [
+        tz.TimeZone(off, isDst: false, abbreviation: name),
+      ]),
+    );
+    _fallbackOffset = off;
+    _fallbackReason = '$reason';
+    zoneSource = '$name (unresolved: $reason)';
+    debugPrint(
+      'BillNotifier: platform zone unresolvable ($reason); reminders use the '
+      'device offset $name and will not follow a DST transition',
+    );
+  }
+
+  static Duration? _fallbackOffset;
+  static String? _fallbackReason;
+
+  /// Clear the fallback bookkeeping between tests. The clock itself is a
+  /// process global, so the test that moved it restores what it saved; this
+  /// only makes sure no later test inherits a stale `zoneSource` or a
+  /// half-configured refresh hook.
+  @visibleForTesting
+  static void resetZoneFallbackForTest() {
+    _fallbackOffset = null;
+    _fallbackReason = null;
+    zoneSource = null;
+  }
+
+  /// Keep the fallback clock honest while the process lives: travel or a DST
+  /// change moves the device's real offset, and a baked one does not. Cheap
+  /// (`DateTime.now()`), and a no-op on every device whose zone resolved,
+  /// which is all of them except the ones this path exists for.
+  ///
+  /// It follows a *change in the device offset*, not a DST transition: on a
+  /// zone the tz database does not know, nothing tells us when the transition
+  /// was supposed to happen, so the residual error is the interval between
+  /// schedules — bounded here by the reminder path itself, and honestly
+  /// smaller than the fixed error it replaces.
+  static void _refreshFallbackOffset() {
+    final baked = _fallbackOffset;
+    if (baked == null) return;
+    // This asks what offset the device is on *now*. Read through a pinned
+    // clock it would answer for the pinned instant — the exact staleness this
+    // method exists to remove.
+    // clock-seam: allow
+    final live = DateTime.now().timeZoneOffset;
+    if (live == baked) return;
+    applyDeviceOffsetFallback(
+      '$_fallbackReason; device offset changed',
+      offset: live,
+    );
+  }
+
+  /// The instant a reminder for [due] fires: 09:30 local wall time on the due
+  /// date, i.e. in whatever clock `tz.local` is currently on. Extracted
+  /// because that is the moment the zone fallback actually decides, and the
+  /// line that used to decide it was a silent UTC.
+  @visibleForTesting
+  static tz.TZDateTime fireInstant(DateTime due) => tz.TZDateTime(
+    tz.local,
+    due.year,
+    due.month,
+    due.day,
+    9,
+    30, // middle of the 08:00–10:00 inexact window
+  );
+
   static Future<void> _bootstrapCore() async {
     if (active) return;
     try {
@@ -132,8 +231,22 @@ class BillNotifier {
       try {
         final zone = await FlutterTimezone.getLocalTimezone();
         tz.setLocalLocation(tz.getLocation(zone.identifier));
-      } catch (_) {
-        // Unknown/ambiguous zone: UTC is honest enough for an inexact hint.
+        zoneSource = zone.identifier;
+        _fallbackOffset = null; // a real zone: nothing to refresh
+      } catch (e) {
+        // Falling back to UTC was the old behaviour and it was wrong twice
+        // over: a device whose platform zone id the tz database does not know
+        // (a fixed-offset id, a renamed zone, a ROM with a custom table) then
+        // computed every reminder at the right wall time in the wrong place —
+        // up to thirteen hours off — and because schedule() ends with
+        // `if (!fire.isAfter(now)) return;`, a fire time that landed in the
+        // past was silently never scheduled. No reminder, no log line.
+        //
+        // The device's own current offset is the honest floor: it has no
+        // future transitions, so a reminder can still drift by an hour after a
+        // DST change, but it fires at the hour the user asked for today, and
+        // the drift is stated out loud instead of being dressed up as UTC.
+        applyDeviceOffsetFallback(e);
       }
       const settings = InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
@@ -259,14 +372,11 @@ class BillNotifier {
     // install, marker-guarded; never delays the save.
     if (askPermission) unawaited(_requestPermission());
     try {
-      final fire = tz.TZDateTime(
-        tz.local,
-        due.year,
-        due.month,
-        due.day,
-        9,
-        30, // middle of the 08:00–10:00 inexact window
-      );
+      // On a device running the offset fallback, re-read it before deciding:
+      // both sides of the comparison below must come from the same clock, or a
+      // trip across a DST boundary schedules a reminder into the past.
+      _refreshFallbackOffset();
+      final fire = fireInstant(due);
       // AppClock, like every other clock read in lib: TZDateTime.now(tz.local)
       // is the same instant, and TZDateTime.from() of the seam's instant is
       // identical to it in production (AppClock.now() is DateTime.now() when
@@ -338,4 +448,12 @@ abstract interface class NotifAskedStore {
 
   /// Record the answer ('asked' | 'granted').
   Future<void> write(String value);
+}
+
+/// `+02:00` / `-05:30` for the fallback location's name, so the name itself
+/// says which offset was in force when the platform zone failed to resolve.
+String _offsetText(Duration off) {
+  final h = off.abs().inHours.toString().padLeft(2, '0');
+  final m = (off.abs().inMinutes % 60).toString().padLeft(2, '0');
+  return '${off.isNegative ? '-' : '+'}$h:$m';
 }
