@@ -22,7 +22,7 @@
 // column rules. One repository read, two renderers — the exports can never
 // disagree with each other or with the screen.
 import 'package:budget/budget.dart' show DayRange;
-import 'package:core/core.dart' show Currency;
+import 'package:core/core.dart' show AppClock, Currency;
 import 'package:data/data.dart';
 
 import '../reports/reports_service.dart';
@@ -47,7 +47,7 @@ class ReportExportService {
 
     return ReportData(
       rangeLabel: formatRangeLabel(r.range),
-      generatedAt: now ?? DateTime.now(),
+      generatedAt: now ?? AppClock.now(),
       currency: base,
       spentMinor: r.totals.spentMinor,
       incomeMinor: r.totals.incomeMinor,

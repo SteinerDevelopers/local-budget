@@ -616,7 +616,10 @@ class _DestinationEditorState extends State<_DestinationEditor> {
           folder: folder.isEmpty ? 'localbudget' : folder,
         ) ??
         CloudDestination(
-          id: DateTime.now().microsecondsSinceEpoch.toRadixString(36),
+          // Destination identity, minted once per save.
+          id: DateTime.now().microsecondsSinceEpoch.toRadixString(
+            36,
+          ), // clock-seam: allow — entropy, not a calendar read
           label: label,
           url: _url.text.trim(),
           user: user,

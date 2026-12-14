@@ -22,7 +22,7 @@
 import 'dart:math' as math;
 
 import 'package:budget/budget.dart' show BillFrequency;
-import 'package:core/core.dart' show BillFrequencyHint, Currency;
+import 'package:core/core.dart' show AppClock, BillFrequencyHint, Currency;
 // Full import: the repository API lives in `extension … on LedgerRepository`
 // declarations, which a `show` clause would hide.
 import 'package:data/data.dart';
@@ -130,18 +130,18 @@ class _BillEditorSheetState extends State<_BillEditorSheet> {
   late int _dom =
       widget.line?.rule.dayOfMonth ??
       widget.prefill?.dueDate?.day ??
-      DateTime.now().day;
+      AppClock.now().day;
   late int _dow =
       widget.line?.rule.dayOfWeek ??
       widget.prefill?.dueDate?.weekday ??
-      DateTime.now().weekday;
+      AppClock.now().weekday;
   late int? _categoryId = widget.line?.rule.categoryId;
   late bool _notify = widget.line?.rule.notify ?? true;
   late int _startIdx = widget.line != null
       ? monthIndexOf(
           DateTime.fromMillisecondsSinceEpoch(widget.line!.rule.startMs),
         )
-      : monthIndexOf(widget.prefill?.dueDate ?? DateTime.now());
+      : monthIndexOf(widget.prefill?.dueDate ?? AppClock.now());
 
   bool get _isAdd => widget.line == null;
 

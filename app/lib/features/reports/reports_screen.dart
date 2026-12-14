@@ -68,13 +68,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
   late final BudgetsService _budgets = BudgetsService(widget.repository);
 
   /// Index of the visible month in the shared 2000-based calendar grid.
-  int _monthIndex = monthIndexOf(DateTime.now());
+  int _monthIndex = monthIndexOf(AppClock.now());
   late Future<MonthReport> _report = _load();
 
   late ReportSegment _segment = widget.initialSegment;
 
   /// Calendar year of the Year segment (§2.2) — absolute, not grid-indexed.
-  late int _year = DateTime.now().year;
+  late int _year = AppClock.now().year;
 
   /// Year and Actual load lazily — opening a segment pays for its queries,
   /// and switching back shows the same finished snapshot, not a spinner.
@@ -143,8 +143,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final nowIndex = monthIndexOf(DateTime.now());
-    final nowYear = DateTime.now().year;
+    final nowIndex = monthIndexOf(AppClock.now());
+    final nowYear = AppClock.now().year;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Reports'),

@@ -23,6 +23,7 @@ import 'package:http/http.dart' as http;
 
 import 'database.dart';
 import 'ledger_repository.dart';
+import 'package:core/core.dart';
 
 /// E5 §6 — the one network touch in the app, and its offline twin.
 ///
@@ -103,7 +104,7 @@ class FxService {
   Future<double?> lookup(String base, String quote, {DateTime? day}) async {
     if (!_code.hasMatch(base) || !_code.hasMatch(quote)) return null;
     if (base == quote) return 1.0;
-    final now = day ?? DateTime.now();
+    final now = day ?? AppClock.now();
     final key = cacheKey(base, quote, now);
 
     final cached = double.tryParse(await _repo.setting(key) ?? '');

@@ -21,15 +21,15 @@
 // rendering on the dev machine's SDK would produce false diffs.
 //
 // The image pins the rasterizer and loadRoboto() pins the glyphs. The third
-// input — the date the fixtures are built from — is NOT pinned: libfaketime
+// input — the date the fixtures are built from — is pinned by pinGoldenClock()
+// through AppClock, so a ref means the same thing in January as in November.
+// The environment-level alternative was measured and rejected: libfaketime
 // froze `date` correctly and wedged the Dart toolchain in the CI image (see
-// logRenderClock below for the measurement), so refs still carry their
-// generation month and a month rollover turns them red until a clock seam
-// lands. `goldens` prints the calendar it rendered on; read that line before
-// believing a green in a month the refs have not seen.
+// pinGoldenClock below).
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:core/core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter_test/flutter_test.dart';
@@ -89,33 +89,76 @@ ThemeData goldTheme(Brightness brightness) {
   return theme.copyWith(textTheme: theme.textTheme.apply(fontFamily: 'Roboto'));
 }
 
-/// Prints the calendar the pixels were rendered on, into the job log.
+/// The instant every golden ref is cut at: **2026-11-24 12:00 UTC**, the day
+/// the first ref set was generated (f103406), so the pinned calendar is the one
+/// the refs on disk already show rather than a new arbitrary date.
+///
+/// The pin fixes the date; it does not fix the **zone**, and the zone is an
+/// input to these pixels too. Measured on 2026-12-14 with everything else
+/// identical: the bills list rendered `Due Mon 5 Oct` / `Due Mon 1 Mar` /
+/// `Due Wed 30 Jun` under `TZ=Etc/UTC` and `Due Sun 4 Oct` / `Due Sun 28 Feb` /
+/// `Due Tue 29 Jun` under `TZ=Asia/Kathmandu`, and both `_testImage.png` files
+/// differ by md5 — due dates round-trip through epoch-day storage, so a zone
+/// east of UTC maps the same instant onto the previous calendar day. (An earlier
+/// version of this comment argued that pinning local components made the renders
+/// zone-independent; this measurement is the retraction of that claim.)
+///
+/// So the golden jobs pin `TZ: UTC` in `.gitlab-ci.yml`, which is what cuts and
+/// compares refs against, and [pinGoldenClock] prints the zone the process
+/// actually has — that line is the evidence, per run, that a ref and a
+/// comparison were made on the same calendar.
+final DateTime goldenNow = DateTime.utc(2026, 11, 24, 12);
+
+/// Pin the render clock, then prove the pin from inside the process that paints.
 ///
 /// A golden pixel is a function of the image, the fonts and THE DATE: the
-/// fixtures in `golden_test.dart` are built from `DateTime.now()` and several
-/// headers print that month, so every ref carries the day it was cut. The refs
-/// committed 2026-11-24 (f103406) failed every pipeline from 1 December on —
-/// 12 screens, on `main` as much as on a feature branch, with no widget
-/// touched.
+/// fixtures in `golden_test.dart` are built from the clock and several headers
+/// print that month, so unpinned refs carry the day they were cut. The refs
+/// committed 2026-11-24 failed every pipeline from 1 December on — 12 screens,
+/// on `main` as much as on a feature branch, with no widget touched — and the
+/// drift is not only labels: the reports screen views the previous month, so
+/// its header moved October → November and its Daily average moved $41.06 →
+/// $42.43 on an unchanged $1,273.15 total (the divisor is days-in-month), and
+/// the budgets screens carry relative copy ("Copy November's budgets").
 ///
-/// Freezing the clock with libfaketime was tried and MEASURED to fail: both
-/// golden jobs sat at "loading golden_test.dart" for 22 minutes against a
+/// Freezing the clock with libfaketime was tried first and MEASURED to fail:
+/// both golden jobs sat at "loading golden_test.dart" for 22 minutes against a
 /// ~4-minute baseline (jobs 12595/12596, pipeline 1166, commit cb6bd62) while
 /// `faketime … date` printed the pinned instant correctly — the wrapper worked
-/// and the Dart toolchain under it stopped making progress. So the pin was
-/// reverted rather than shipped half-working, and the durable fix is a clock
-/// seam the harness can set, which is owner-pending work.
+/// and the Dart toolchain under it stopped making progress. A pin that hangs the
+/// runner is not a pin; the seam has to be visible to the code, which is what
+/// `AppClock` is. Playbook: docs/ci-cd.md, "The clock of a golden cannot be
+/// frozen with LD_PRELOAD".
 ///
-/// Until then this line is the record of which calendar a run was cut against:
-/// read it before believing a green `goldens` job in a month the refs have not
-/// seen yet.
-void logRenderClock() {
-  final now = DateTime.now().toUtc();
+/// The check below is the second half of that lesson: an earlier version proved
+/// the pin from the job's shell, which demonstrates the wrapper and says nothing
+/// about the VM producing the pixels. This runs in the same isolate that paints,
+/// so a green `goldens` job means the compared pixels came from [goldenNow].
+void pinGoldenClock() {
+  AppClock.pinForTest(goldenNow);
+  if (!AppClock.isPinned || AppClock.now() != goldenNow) {
+    throw StateError(
+      'the golden render is not on the pinned clock: this isolate reads '
+      '${AppClock.now().toIso8601String()} but refs are cut at '
+      '${goldenNow.toIso8601String()} — every diff from here on would be a '
+      'calendar artifact, not a code one',
+    );
+  }
+  // The zone a ref set was cut in belongs on the record: the pin is in local
+  // components so the calendar should not depend on it, but a difference that
+  // does come from a zone has to be visible in the log that produced the refs
+  // instead of being reconstructed weeks later. Report-only by design — a
+  // golden job must not fail on an environment fact nobody measured yet.
+  final off = DateTime.now().timeZoneOffset.abs();
+  final zone =
+      'UTC${DateTime.now().timeZoneOffset.isNegative ? '-' : '+'}'
+      '${off.inHours.toString().padLeft(2, '0')}'
+      ':${(off.inMinutes % 60).toString().padLeft(2, '0')}';
   // ignore: avoid_print
   print(
-    'golden clock: rendered at ${now.toIso8601String()} — refs carry '
-    'their generation date; a month rollover invalidates them until the '
-    'clock seam lands',
+    'golden clock: pinned at ${goldenNow.toIso8601String()} (AppClock), '
+    'process zone $zone — refs must be generated on this same instant and '
+    'zone; changing either invalidates every ref by design',
   );
 }
 

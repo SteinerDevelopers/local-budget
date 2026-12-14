@@ -117,7 +117,7 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
   late final AmountPad _pad = AmountPad(currency: widget.pipeline.currency);
   EntryKind _kind = EntryKind.expense;
   int? _categoryId;
-  DateTime _day = DateTime.now();
+  DateTime _day = AppClock.now();
   final TextEditingController _merchant = TextEditingController();
 
   bool _busy = true;
@@ -194,7 +194,7 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
   /// doors clamp: the prefill above and the save below. Comparison is by
   /// civil day, so a draft dated today keeps its day.
   static DateTime _notFuture(DateTime day) {
-    final now = DateTime.now();
+    final now = AppClock.now();
     final today = DateTime(now.year, now.month, now.day);
     return DateTime(day.year, day.month, day.day).isAfter(today) ? today : day;
   }
@@ -571,7 +571,7 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
   }
 
   Widget _dateRow(BuildContext context) {
-    final now = DateTime.now();
+    final now = AppClock.now();
     Widget row = FittedBox(
       fit: BoxFit.scaleDown,
       alignment: Alignment.centerLeft,
@@ -692,7 +692,7 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
       context: context,
       initialDate: _day,
       firstDate: DateTime(2015),
-      lastDate: DateTime.now(),
+      lastDate: AppClock.now(),
     );
     if (picked != null && mounted) {
       setState(() {

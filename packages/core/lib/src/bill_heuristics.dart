@@ -21,6 +21,7 @@ import 'civil.dart';
 import 'money.dart';
 import 'payee_sanity.dart';
 import 'receipt.dart';
+import 'clock.dart';
 
 /// Recurrence suggested by document text. Mirrors the frequencies the rule
 /// engine (E3) actually stores; since e12 §1 the engine knows biweekly and
@@ -66,7 +67,7 @@ class BillDraft {
     required Currency currency,
     DateTime? now,
   }) {
-    final at = now ?? DateTime.now();
+    final at = now ?? AppClock.now();
     final h = ReceiptHeuristics(currency: currency, now: at);
     final merchant = h.guessMerchant(lines);
     var total = h.guessTotal(lines);
@@ -601,7 +602,7 @@ class BillDraft {
     List<String> lines, {
     DateTime? now,
   }) {
-    final at = now ?? DateTime.now();
+    final at = now ?? AppClock.now();
     // The window is a *calendar* span, so it is measured in epoch days. Two
     // bugs lived in the duration form: `Duration(days:)` is 24 hours and drifts
     // across a DST transition (finding I), and `parseDateLoose` hands back UTC

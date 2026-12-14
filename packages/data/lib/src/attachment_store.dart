@@ -18,7 +18,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:core/core.dart' show TransactionSource;
+import 'package:core/core.dart' show AppClock, TransactionSource;
 
 /// On-device original receipts (e2-capture.md §4). Files live under a single
 /// flat `attachments/` directory; the database column `transactions.imageRef`
@@ -145,7 +145,7 @@ class AttachmentStore {
       throw ArgumentError.value(extension, 'extension', 'not a file extension');
     }
     checkAccepted(bytes, ext);
-    final t = now ?? DateTime.now();
+    final t = now ?? AppClock.now();
     final stamp =
         '${_two(t.year ~/ 100)}${_two(t.year % 100)}'
         '${_two(t.month)}${_two(t.day)}'

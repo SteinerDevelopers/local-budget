@@ -78,7 +78,7 @@ class BudgetsService {
     Currency? currency,
     DateTime? now,
   }) async {
-    final clock = now ?? DateTime.now();
+    final clock = now ?? AppClock.now();
     final monthStart = DateTime(2000 + monthIndex ~/ 12, monthIndex % 12 + 1);
     final ym = yearMonthOf(monthStart);
     final base =

@@ -89,7 +89,7 @@ class LedgerRepository {
           AccountsCompanion.insert(
             name: name,
             currencyCode: currencyCode,
-            createdAtMs: DateTime.now().millisecondsSinceEpoch,
+            createdAtMs: AppClock.now().millisecondsSinceEpoch,
           ),
         );
   }
@@ -727,7 +727,7 @@ class LedgerRepository {
             targetMinor: Value(targetMinor),
             icon: Value(icon),
             note: Value(note),
-            createdAtMs: DateTime.now().millisecondsSinceEpoch,
+            createdAtMs: AppClock.now().millisecondsSinceEpoch,
           ),
         );
   }

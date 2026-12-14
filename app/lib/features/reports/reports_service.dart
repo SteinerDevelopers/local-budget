@@ -117,7 +117,7 @@ class ReportsService {
   static final ReportEngine _engine = const ReportEngine();
 
   Future<MonthReport> loadMonth(DateTime monthStart, {DateTime? now}) async {
-    final clock = now ?? DateTime.now();
+    final clock = now ?? AppClock.now();
     final base = Currency.resolve(await _repo.baseCurrency() ?? 'USD');
     final month = BudgetPeriod(BudgetPeriodType.monthly, monthStart);
     final txs = await engineRows(month.startDay, month.endDay - 1, base);
@@ -138,7 +138,7 @@ class ReportsService {
   }
 
   Future<YearReport> loadYear(int year, {DateTime? now}) async {
-    final clock = now ?? DateTime.now();
+    final clock = now ?? AppClock.now();
     final base = Currency.resolve(await _repo.baseCurrency() ?? 'USD');
     final from = dayOf(DateTime.utc(year));
     final to = dayOf(DateTime.utc(year + 1)) - 1;

@@ -243,7 +243,7 @@ class _LedgerScreenState extends State<LedgerScreen> {
   /// Home month resolved per State instance, not per class load (hardening
   /// #20): an app left open overnight gets a fresh "today" on relaunch of
   /// the screen instead of a month frozen since process start.
-  late final int _index0 = monthIndexOf(DateTime.now());
+  late final int _index0 = monthIndexOf(AppClock.now());
 
   // ---- external share / open-with (§5, decision 5) -------------------------
 

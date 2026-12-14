@@ -20,6 +20,7 @@ import 'civil.dart';
 import 'money.dart';
 import 'payee_sanity.dart';
 import 'receipt.dart';
+import 'clock.dart';
 
 /// Paper kind driving the totals vocabulary (e2-capture.md §3 v1.1).
 enum DocType { receipt, cardStatement, utilityBill }
@@ -32,7 +33,7 @@ enum DocType { receipt, cardStatement, utilityBill }
 /// the review sheet instead of guessed.
 class ReceiptHeuristics {
   ReceiptHeuristics({required this.currency, DateTime? now})
-      : now = now ?? DateTime.now();
+      : now = now ?? AppClock.now();
 
   final Currency currency;
   final DateTime now;
