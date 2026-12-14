@@ -19,6 +19,14 @@
 // default `flutter test` (test/ only) never runs goldens locally — refs are
 // CI-generated on the pinned Flutter (see .gitlab-ci.yml goldens jobs);
 // rendering on the dev machine's SDK would produce false diffs.
+//
+// The image pins the rasterizer and loadRoboto() pins the glyphs. The third
+// input — the date the fixtures are built from — is NOT pinned: libfaketime
+// froze `date` correctly and wedged the Dart toolchain in the CI image (see
+// logRenderClock below for the measurement), so refs still carry their
+// generation month and a month rollover turns them red until a clock seam
+// lands. `goldens` prints the calendar it rendered on; read that line before
+// believing a green in a month the refs have not seen.
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -79,6 +87,36 @@ ThemeData goldTheme(Brightness brightness) {
       ? AppTheme.light()
       : AppTheme.dark();
   return theme.copyWith(textTheme: theme.textTheme.apply(fontFamily: 'Roboto'));
+}
+
+/// Prints the calendar the pixels were rendered on, into the job log.
+///
+/// A golden pixel is a function of the image, the fonts and THE DATE: the
+/// fixtures in `golden_test.dart` are built from `DateTime.now()` and several
+/// headers print that month, so every ref carries the day it was cut. The refs
+/// committed 2026-11-24 (f103406) failed every pipeline from 1 December on —
+/// 12 screens, on `main` as much as on a feature branch, with no widget
+/// touched.
+///
+/// Freezing the clock with libfaketime was tried and MEASURED to fail: both
+/// golden jobs sat at "loading golden_test.dart" for 22 minutes against a
+/// ~4-minute baseline (jobs 12595/12596, pipeline 1166, commit cb6bd62) while
+/// `faketime … date` printed the pinned instant correctly — the wrapper worked
+/// and the Dart toolchain under it stopped making progress. So the pin was
+/// reverted rather than shipped half-working, and the durable fix is a clock
+/// seam the harness can set, which is owner-pending work.
+///
+/// Until then this line is the record of which calendar a run was cut against:
+/// read it before believing a green `goldens` job in a month the refs have not
+/// seen yet.
+void logRenderClock() {
+  final now = DateTime.now().toUtc();
+  // ignore: avoid_print
+  print(
+    'golden clock: rendered at ${now.toIso8601String()} — refs carry '
+    'their generation date; a month rollover invalidates them until the '
+    'clock seam lands',
+  );
 }
 
 /// Standalone-widget host (TransactionRow, BalanceStrip, EmptyMonth).

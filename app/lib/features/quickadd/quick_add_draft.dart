@@ -55,7 +55,8 @@ class QuickAddDraft {
     'currency': currencyCode,
     'kind': kind.name,
     if (categoryId != null) 'category': categoryId,
-    'day': '${day.year.toString().padLeft(4, '0')}-'
+    'day':
+        '${day.year.toString().padLeft(4, '0')}-'
         '${day.month.toString().padLeft(2, '0')}-'
         '${day.day.toString().padLeft(2, '0')}',
     if (note.isNotEmpty) 'note': note,

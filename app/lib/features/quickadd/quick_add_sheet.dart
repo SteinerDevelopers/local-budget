@@ -440,7 +440,11 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
       // the owner's approved demo table itself lands dates after "today" —
       // DateTime.now() made tomorrow unselectable (owner-report during the
       // 2026-11-06 manual-entry pass). One year ahead; easy to veto/tune.
-      lastDate: DateTime(today.year, today.month, today.day).add(const Duration(days: 366)),
+      lastDate: DateTime(
+        today.year,
+        today.month,
+        today.day,
+      ).add(const Duration(days: 366)),
     );
     if (picked == null) return;
     // Chip-pick parity: collapse the strip after a calendar pick so the row

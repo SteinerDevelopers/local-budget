@@ -41,6 +41,17 @@ Uint8List pdfFixture(List<String> streams, {List<bool> flate = const []}) {
       sb.toString().codeUnits.map((c) => c & 0xFF).toList());
 }
 
+/// One object whose stream body is [body] verbatim: an already-compressed
+/// payload cannot go through [pdfFixture], which encodes its argument as text.
+Uint8List _rawStreamPdf(Uint8List body) => Uint8List.fromList(
+      ('%PDF-1.4\n1 0 obj\n<< /Filter /FlateDecode '
+              '/Length ${body.length} >>\n'
+              'stream\n${String.fromCharCodes(body)}\nendstream\nendobj\n%%EOF')
+          .codeUnits
+          .map((c) => c & 0xFF)
+          .toList(),
+    );
+
 String content(List<String> lines) {
   final ops = StringBuffer('BT /F1 12 Tf 72 720 Td');
   for (final l in lines) {
@@ -98,6 +109,52 @@ void main() {
       final lines = pdfText
           .readTextLayer(pdfFixture([content(receiptLines)], flate: [true]));
       expect(lines, receiptLines);
+    });
+
+    test('a Flate bomb is refused at the inflate budget', () {
+      // Measured: ~30 KB of zlib expands to 31 MB, which killed the isolate
+      // that asked for it. The reader stops at the ceiling and answers the
+      // way it answers any unreadable stream — no text, never a throw — so
+      // one attachment cannot cost more than the budget (review X2).
+      final packed =
+          Uint8List.fromList(ZLibCodec().encode(Uint8List(32 << 20)));
+      expect(packed.length, lessThan(64 << 10)); // the fixture's whole point
+      expect(pdfText.readTextLayer(_rawStreamPdf(packed)), isEmpty);
+    });
+
+    test('a file past the read ceiling is refused before it is scanned', () {
+      // The scan is linear in file size and a statement is never this big;
+      // "too large" gets the same answer as "no text layer" (review X2).
+      expect(
+        pdfText.readTextLayer(Uint8List(kPdfMaxFileBytes + 1)),
+        isEmpty,
+      );
+    });
+
+    test('balanced parentheses are content, not the end of a string', () {
+      // PDF 3.2.3 leaves unescaped () inside a literal string. The token
+      // scan stopped at the inner `)`, so this line came back as `SALE`:
+      // label and amount both gone (review X4).
+      expect(
+        pdfText.readTextLayer(pdfFixture([r'BT (TOTAL 1.50 (SALE)) Tj ET'])),
+        ['TOTAL 1.50 (SALE)'],
+      );
+    });
+
+    test('balanced parentheses inside a TJ kerning array too', () {
+      expect(
+        pdfText.readTextLayer(
+          pdfFixture([r'BT [(TOTAL 1.50 (SALE)) -20 ( 4.00)] TJ ET']),
+        ),
+        ['TOTAL 1.50 (SALE) 4.00'],
+      );
+    });
+
+    test('an unterminated literal ends the stream without throwing', () {
+      expect(
+        pdfText.readTextLayer(pdfFixture([r'BT (oops Tj ET'])),
+        isEmpty,
+      );
     });
 
     test('escapes: parentheses and octal latin-1', () {

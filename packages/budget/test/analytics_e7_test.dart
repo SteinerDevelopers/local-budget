@@ -59,6 +59,37 @@ void main() {
       expect(plain.startDay, dayOf(DateTime.utc(2025, 6, 1)));
       expect(plain.endDay, dayOf(DateTime.utc(2025, 7, 1)));
     });
+
+    test('a one-day range on Feb 29 keeps a day (finding M)', () {
+      // Pre-fix both boundaries normalised onto 2023-03-01: lengthDays 0, and
+      // compareRanges divided by it — IntegerDivisionByZeroException in a
+      // release build, reachable from the E7 compare card in a leap year.
+      final oneDay = DayRange(
+        startDay: dayOf(DateTime.utc(2024, 2, 29)),
+        endDay: dayOf(DateTime.utc(2024, 3, 1)),
+      );
+      final back = oneDay.shiftedBackYear();
+      expect(back.startDay, dayOf(DateTime.utc(2023, 2, 28)));
+      expect(back.endDay, dayOf(DateTime.utc(2023, 3, 1)));
+      expect(back.lengthDays, 1);
+      final d = const ReportEngine().compareRanges(
+        oneDay,
+        back,
+        [tx(2024, 2, 29, 500), tx(2023, 2, 28, 400)],
+      );
+      expect(d.compareDays, 1);
+      expect(d.deltaBp, 2500);
+    });
+
+    test('a range starting on Feb 29 stays non-empty and anchored', () {
+      final r = DayRange(
+        startDay: dayOf(DateTime.utc(2024, 2, 29)),
+        endDay: dayOf(DateTime.utc(2024, 3, 4)),
+      ).shiftedBackYear();
+      expect(r.startDay, dayOf(DateTime.utc(2023, 2, 28)));
+      expect(r.endDay, dayOf(DateTime.utc(2023, 3, 4)));
+      expect(r.lengthDays, greaterThanOrEqualTo(1));
+    });
   });
 
   group('rangeTotals', () {

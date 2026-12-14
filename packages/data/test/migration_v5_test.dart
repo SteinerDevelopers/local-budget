@@ -74,7 +74,7 @@ void main() {
       (await db2.customSelect('PRAGMA user_version').getSingle())
           .data['user_version'],
       // Upgrades run to the live schemaVersion (v6 rides along).
-      6,
+      AppDatabase.kSchemaVersion,
     );
     final cols = await db2.customSelect("PRAGMA table_info('goals')").get();
     expect(cols.map((r) => r.data['name']), contains('note'));

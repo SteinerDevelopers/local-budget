@@ -18,6 +18,8 @@
 // #35 — projection of stored bill rules for the Bills tab (design e3 §2.3)
 // plus the mark-paid path (§3.4's explicit, immediate sibling of lazy
 // materialization). Pure-ish: repository in, view-ready rows out.
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import 'package:budget/budget.dart' as bud;
 import 'package:core/core.dart' show Currency, Money, TransactionSource;
 // Full import: the repository API lives in `extension … on LedgerRepository`
@@ -167,16 +169,28 @@ Future<DateTime> markBillPaid(
 }) async {
   final r = line.rule;
   final acc = await repo.defaultAccount();
-  await repo.addTransaction(
+  final nextEpoch = bud.nextDueAfter(engineRule(r), line.dueEpoch);
+  // One transaction in the store, with an occurrence marker deciding whether
+  // anything is written at all (finding AA). These were three separate calls:
+  // a phone that reclaimed memory between the insert and the cursor advance
+  // left the rule due again, and the next tap booked the same rent twice.
+  // The marker outlives the cursor, so a restore that rewinds the cursor
+  // cannot re-open an occurrence that was genuinely paid.
+  //
+  // A repeat call therefore books nothing and still returns the day the
+  // payment landed on. What it cannot do yet is *say* "already paid" — that
+  // sentence is user-facing copy and an owner gate (Law 4), so the UI keeps
+  // its current wording until the owner rules on it.
+  await repo.recordBillPayment(
+    ruleId: r.id,
+    dueEpochDay: line.dueEpoch,
     accountId: acc.id,
     date: line.due,
     amount: line.amount,
-    source: TransactionSource.manual,
     categoryId: r.categoryId,
     note: 'Bill: ${r.name}',
+    nextDue: dayFromEpoch(nextEpoch),
   );
-  final nextEpoch = bud.nextDueAfter(engineRule(r), line.dueEpoch);
-  await repo.updateRuleDue(id: r.id, nextDue: dayFromEpoch(nextEpoch));
   if (reschedule && r.notify) {
     // Inert until the app shell bootstraps BillNotifier — tests never
     // reach a method channel. 'Paid' is a tap: it may ask for reminders.
@@ -217,6 +231,36 @@ bool _materializeRunning = false;
 /// one occurrence per rule per pass, oldest first, never a backfill dump.
 /// Idempotent under rapid resumes: at most one pass per calendar day, and
 /// concurrent calls never race each other. [now] is injectable for tests.
+/// Warm resume's materialize pass, under the same wall-clock bound the cold
+/// boot puts on it (`main.dart`, §3.4) and with the throw caught (finding AH).
+///
+/// The observer used to call [materializeDueBills] bare: on a locked or wedged
+/// store the resume kept a pending future forever *and* the rejection escaped
+/// as an unhandled async error. Bounding it means the resumed frame is the
+/// user's again; the bill is still a Due row and the next open replays the
+/// pass (§5 ethos — a reminder that did not compute is not a reminder that
+/// was dismissed).
+///
+/// What the bound does **not** do is clear the service's own in-flight latch:
+/// that is released when the abandoned pass finishes, so a pass wedged on a
+/// locked database keeps this process from materialising again until the lock
+/// clears. Pre-existing behaviour, stated here rather than quietly widened:
+/// TODO(review-2026-12-12): give [materializeDueBills] a deadline that releases
+/// the latch, which needs the write path to be cancellable first.
+///
+/// Returns null when the pass was bounded or failed; never throws.
+Future<MaterializeOutcome?> materializeOnResume(
+  LedgerRepository repo, {
+  Duration bound = const Duration(seconds: 10),
+}) async {
+  try {
+    return await materializeDueBills(repo).timeout(bound);
+  } on Object catch (e) {
+    debugPrint('warm bill pass skipped: $e');
+    return null;
+  }
+}
+
 Future<MaterializeOutcome> materializeDueBills(
   LedgerRepository repo, {
   DateTime? now,

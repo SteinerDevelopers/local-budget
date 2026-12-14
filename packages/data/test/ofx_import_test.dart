@@ -102,6 +102,38 @@ void main() {
       expect(credit.date, DateTime.utc(2026, 11, 1));
     });
 
+    test('a DTPOSTED that is not a calendar day refuses the file', () {
+      // DateTime.utc(2026, 13, 45) is 2027-02-14: silently normalising a
+      // bank's typo invents a day thirteen months out, and the invented date
+      // then dodges the date+amount dedupe on every re-import. It goes into
+      // the unreadable-rows report the parser already had (review T).
+      for (final raw in ['20261345', '20260230', '20261100']) {
+        final broken = bankOfx.replaceFirst(
+          '<DTPOSTED>20261102',
+          '<DTPOSTED>$raw',
+        );
+        expect(
+          () => parseOfx(broken),
+          throwsA(
+            isA<OfxFormatException>().having(
+              (e) => e.message,
+              'message',
+              allOf(contains('Unreadable statement rows'), contains(raw)),
+            ),
+          ),
+          reason: raw,
+        );
+      }
+    });
+
+    test('a well-formed DTPOSTED with time and tz still round-trips', () {
+      // The guard is a calendar check, not a format narrowing: 20261101 with
+      // hours, minutes and an offset is a real day and must not be refused.
+      final s = parseOfx(bankOfx);
+      expect(s.transactions[1].date, DateTime.utc(2026, 11, 1));
+      expect(s.transactions.length, 2);
+    });
+
     test('SGML-ish OFX is refused, not half-parsed', () {
       expect(
         () => parseOfx(sgmlOfx),

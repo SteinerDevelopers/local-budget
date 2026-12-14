@@ -160,9 +160,19 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
         // as it lands, independent of how the OCR draft is doing.
         unawaited(_loadPage1(bytes));
       }
-      draft = isPdf
-          ? await widget.pipeline.fromPdf(bytes, renderer: widget.renderer)
-          : await widget.pipeline.fromImage(bytes);
+      // AG (review 2026-12-12): a throwing extractor or PDF renderer is the
+      // same honest outcome as reading nothing, and the sheet already knows
+      // how to say that ("No total found — type it in."). Left uncaught the
+      // throw escaped `_run`, `_busy` stayed true and the sheet was a frozen
+      // spinner with no Save and no Discard.
+      try {
+        draft = isPdf
+            ? await widget.pipeline.fromPdf(bytes, renderer: widget.renderer)
+            : await widget.pipeline.fromImage(bytes);
+      } on Object catch (e) {
+        debugPrint('capture draft extraction failed: $e');
+        draft = null;
+      }
     }
     if (!mounted) return;
     setState(() {
@@ -170,10 +180,23 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
       _busy = false;
       if (draft == null) return;
       if (draft.total != null) _pad.fill(draft.total!);
-      if (draft.date != null) _day = draft.date!;
+      if (draft.date != null) _day = _notFuture(draft.date!);
       if (draft.merchant != null) _merchant.text = draft.merchant!;
     });
     if (draft?.merchant != null) _fixTailDup(draft!.merchant!);
+  }
+
+  /// AF (review 2026-12-12): a scanned document can carry a day that has not
+  /// happened yet — the heuristics' own future-guard lets one day through —
+  /// and this sheet's calendar stops at today (`_openCalendar`'s `lastDate`),
+  /// so an unclamped draft date made `showDatePicker` assert the moment the
+  /// date tile was tapped, and Save wrote a receipt from the future. Both
+  /// doors clamp: the prefill above and the save below. Comparison is by
+  /// civil day, so a draft dated today keeps its day.
+  static DateTime _notFuture(DateTime day) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return DateTime(day.year, day.month, day.day).isAfter(today) ? today : day;
   }
 
   /// #44 — a rasterized logo trail can lend the merchant an extra final
@@ -298,7 +321,12 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
           kind: _kind,
           categoryId: _categoryId!,
           amount: _pad.money,
-          day: _day,
+          // AF: clamped again on the way out. Every door into `_day` (the
+          // today/yesterday arrows, the calendar) is bounded at today, but
+          // the save is the last place that decides what the ledger is
+          // handed, and the OCR prefill is the one that can arrive from the
+          // future.
+          day: _notFuture(_day),
         ),
         source: widget.source,
         merchant: merchant.isEmpty ? null : merchant,
@@ -448,8 +476,7 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
   Widget _chips() => CategoryChips(
     // Scanned documents are expenses here; income categories stay out of
     // the review row (kind-scope parity with QuickAdd and bills).
-    categories:
-        widget.categories.where((c) => !c.isIncome).toList(),
+    categories: widget.categories.where((c) => !c.isIncome).toList(),
     selectedId: _categoryId,
     onSelect: (id) => setState(() => _categoryId = id),
     onManage: widget.onManageCategories,

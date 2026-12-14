@@ -49,7 +49,15 @@ class CapturePipeline {
   Future<ReceiptDraft> fromImage(Uint8List bytes) async {
     final ex = extractor;
     if (ex == null) return heuristics.extract(const []);
-    final lines = await ex.extractText(bytes);
+    var lines = const <String>[];
+    try {
+      lines = await ex.extractText(bytes);
+    } on Object {
+      // Defence in depth: every in-tree extractor answers a bad image with
+      // "no text", but a plugin that throws must not escape mid-capture.
+      // The fallback is what a missing extractor already gives: an empty
+      // sheet the user types into (review X1).
+    }
     return _withOptionalStructuring(bytes, lines);
   }
 

@@ -277,7 +277,12 @@ class _LedgerScreenState extends State<LedgerScreen> {
     final ingest = widget.capture?.shares;
     if (ingest == null) return;
     _shareSub = ingest.stream.listen(_onShares);
-    ingest.initial().then(_onShares);
+    // The cold-start share resolves on the platform's clock, which can be
+    // after this State is gone; `_onShares` reaches for
+    // ScaffoldMessenger.of(context), so it only runs while mounted.
+    ingest.initial().then((shares) {
+      if (mounted) _onShares(shares);
+    });
   }
 
   /// Decision 5 verbatim: multiple shared files import **the first**, the
@@ -353,7 +358,8 @@ class _LedgerScreenState extends State<LedgerScreen> {
     if (!mounted) return;
     // Categories can be deleted between process death and reopen; a draft
     // pointing at a gone category restores unselected, never a ghost chip.
-    final draft = stored != null &&
+    final draft =
+        stored != null &&
             stored.hasContent &&
             (stored.categoryId == null ||
                 cats.any((c) => c.id == stored.categoryId))
@@ -363,8 +369,12 @@ class _LedgerScreenState extends State<LedgerScreen> {
       context,
       categories: [
         for (final c in cats)
-          CategoryOption(c.id, c.name, ManageIcons.of(c.icon, c.name),
-              isIncome: c.isIncome),
+          CategoryOption(
+            c.id,
+            c.name,
+            ManageIcons.of(c.icon, c.name),
+            isIncome: c.isIncome,
+          ),
       ],
       currency: _currency,
       initialKind: kindHint ?? _warmKind,
@@ -385,7 +395,10 @@ class _LedgerScreenState extends State<LedgerScreen> {
         await widget.repository.deleteSetting(_quickAddDraftKey);
       } else if (pending != null) {
         if (pending.hasContent) {
-          await widget.repository.setSetting(_quickAddDraftKey, pending.encode());
+          await widget.repository.setSetting(
+            _quickAddDraftKey,
+            pending.encode(),
+          );
         } else {
           await widget.repository.deleteSetting(_quickAddDraftKey);
         }
@@ -541,8 +554,12 @@ class _LedgerScreenState extends State<LedgerScreen> {
       ),
       categories: [
         for (final c in cats)
-          CategoryOption(c.id, c.name, ManageIcons.of(c.icon, c.name),
-              isIncome: c.isIncome),
+          CategoryOption(
+            c.id,
+            c.name,
+            ManageIcons.of(c.icon, c.name),
+            isIncome: c.isIncome,
+          ),
       ],
       warmCategoryId: _warmCategoryId,
       onManageCategories: _openManage,
@@ -550,7 +567,29 @@ class _LedgerScreenState extends State<LedgerScreen> {
       merchantLookup: widget.repository.merchantsLike,
     );
     if (captured == null || !mounted) return;
-    await _saveCaptured(captured, fileExtension: pick.choice.fileExtension);
+    // AC (review 2026-12-12): `_saveCaptured` cleans up after itself and
+    // rethrows; the review sheet is already gone at this point, so an
+    // uncaught throw here is an entry silently lost. Catch it at the call
+    // site and say so — silence is data loss.
+    try {
+      final refusal = await _saveCaptured(
+        captured,
+        fileExtension: pick.choice.fileExtension,
+      );
+      // The entry is in the ledger; the file is not. Saying so is the whole
+      // difference between a guard the user can act on and a mystery.
+      if (refusal != null && mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(refusal)));
+      }
+    } on Object catch (e) {
+      debugPrint('capture save failed: $e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not save — nothing was recorded.')),
+      );
+    }
   }
 
   /// Cheap statement sniff for the share hand-off (E11 §5): trust the text
@@ -580,20 +619,53 @@ class _LedgerScreenState extends State<LedgerScreen> {
   /// upsert of the merchant row is the repository's job (§4, case-insensitive).
   /// A failed insert unlinks the orphaned original; nothing else is rolled
   /// back because nothing else happened.
-  Future<void> _saveCaptured(
+  ///
+  /// Saves the entry and returns a reason when the **file** was refused while
+  /// the entry itself was worth keeping (review 2026-12-12, finding H).
+  ///
+  /// The attachment guard refuses two things — a file over the size the backup
+  /// path can safely hold, and a file whose contents are not what its name
+  /// claims. Neither is a reason to lose the transaction the user just typed or
+  /// reviewed: the money is the thing they came for, and a photo can be added
+  /// again at a smaller size. Refusing the file and keeping the entry, with the
+  /// reason said out loud, is the only behaviour that matches what the guard is
+  /// actually for. A failure of the ledger write is still total and still says
+  /// "nothing was recorded".
+  Future<String?> _saveCaptured(
     CapturedEntry captured, {
     required String fileExtension,
   }) async {
     final store = widget.capture?.store;
     final bytes = captured.imageBytes;
     String? imageRef;
+    String? refusal;
     if (store != null && bytes != null) {
-      imageRef = store.saveOriginal(
-        bytes,
-        extension: fileExtension,
-        source: captured.source,
-      );
+      try {
+        imageRef = store.saveOriginal(
+          bytes,
+          // The picker's extension says where the bytes came from, not what they
+          // are: a screenshot or a shared image is a PNG on a path that answers
+          // `jpg`. Naming by payload keeps the magic-byte guard meaningful
+          // instead of rejecting a legitimate capture.
+          extension: AttachmentStore.detectExtension(
+            bytes,
+            fallback: fileExtension,
+          ),
+          source: captured.source,
+        );
+      } on AttachmentTooLargeException {
+        refusal =
+            'That photo or PDF is bigger than the app can attach (12 MB '
+            'limit). The transaction is saved without it — attach a smaller '
+            'version of the file whenever you like.';
+      } on AttachmentSignatureException {
+        refusal =
+            "That file's contents don't match its name, so it wasn't "
+            'attached. Attach it as the camera or your bank saved it — '
+            'renaming it is not enough to make it a photo or a PDF.';
+      }
     }
+    if (refusal != null) debugPrint('attachment refused: $refusal');
     try {
       final account = await widget.repository.defaultAccount();
       await widget.repository.addTransaction(
@@ -616,12 +688,15 @@ class _LedgerScreenState extends State<LedgerScreen> {
       }
       rethrow;
     }
-    if (!mounted) return;
+    // The reason travels even when this widget is gone mid-save; the caller
+    // decides whether there is still a screen to say it on.
+    if (!mounted) return refusal;
     setState(() {
       _warmKind = captured.entry.kind;
       _warmCategoryId = captured.entry.categoryId;
     });
     _animate(monthIndexOf(captured.entry.day));
+    return refusal;
   }
 
   Future<void> _openManage() async {
@@ -779,8 +854,7 @@ class _LedgerScreenState extends State<LedgerScreen> {
                         : IconButton(
                             key: const ValueKey('receipt-add-document'),
                             tooltip: 'Scan a receipt',
-                            icon:
-                                const Icon(Icons.document_scanner_outlined),
+                            icon: const Icon(Icons.document_scanner_outlined),
                             onPressed: _openCapture,
                           ),
                   ),

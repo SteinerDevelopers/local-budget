@@ -85,7 +85,7 @@ void main() {
       expect(
         (await db2.customSelect('PRAGMA user_version').getSingle())
             .data['user_version'],
-        6,
+        AppDatabase.kSchemaVersion,
       );
       final cols = await db2
           .customSelect("PRAGMA table_info('transactions')")
@@ -156,7 +156,7 @@ void main() {
       expect(
         (await db2.customSelect('PRAGMA user_version').getSingle())
             .data['user_version'],
-        6,
+        AppDatabase.kSchemaVersion,
       );
     },
   );

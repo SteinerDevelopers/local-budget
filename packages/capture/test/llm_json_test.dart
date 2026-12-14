@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:convert';
+
 import 'package:capture/capture.dart';
 import 'package:core/core.dart';
 import 'package:test/test.dart';
@@ -120,6 +122,70 @@ void main() {
         currency: usd,
       );
       expect(d!.merchant!.length, 120);
+    });
+
+    test('a date that only exists after normalising is dropped', () {
+      // Dart's parser happily turns 2026-02-30 into 2026-03-02 and 2026-13-01
+      // into 2027-01-01: the sheet would show a day no receipt was printed,
+      // and a wrong date is worse than no date. The string must describe the
+      // day it claims (review W1).
+      for (final raw in [
+        '2026-02-30',
+        '2026-02-31',
+        '2026-13-01',
+        '2026-00-10',
+        '2025-02-29', // not a leap year
+      ]) {
+        final d = parseStructurerJson(
+          '{"date":"$raw","merchant":"A"}',
+          currency: usd,
+        )!;
+        expect(d.date, isNull, reason: raw);
+        expect(d.merchant, 'A'); // the rest of the object survives
+      }
+      // A real leap day still lands.
+      expect(
+        parseStructurerJson('{"date":"2028-02-29"}', currency: usd)!.date,
+        DateTime.parse('2028-02-29'),
+      );
+    });
+
+    test('amount magnitudes the ledger cannot hold are refused', () {
+      // `double.toInt()` saturates rather than failing, so a model's `1e21`
+      // would have become 9223372036854775807 minor units — ninety-two
+      // quadrillion, believed by every check downstream. The bound mirrors
+      // Money.tryParse's own capacity rule (review W2).
+      for (final raw in [
+        '{"amountCents":1e21}',
+        '{"amountCents":1e19}',
+        '{"amountCents":-1e21}',
+        '{"amountCents":"99000000000000000000"}',
+      ]) {
+        expect(parseStructurerJson(raw, currency: usd), isNull, reason: raw);
+      }
+      // Just inside it lands: 999,999,999,999,999.99 in a 2-minor currency.
+      expect(
+        parseStructurerJson('{"amountCents":999999999999999999}',
+                currency: usd)!
+            .total!
+            .minorUnits,
+        999999999999999999,
+      );
+    });
+
+    test('a truncation never leaves half an emoji behind', () {
+      // The cap counts UTF-16 units, so it can cut an astral pair in half.
+      // A lone high surrogate is not an error until the string is UTF-8
+      // encoded — which is a backup write — where it silently becomes
+      // U+FFFD, so the stored field would differ from the one reviewed
+      // (review W3).
+      final d = parseStructurerJson(
+        '{"merchant":"${'M' * 119}😀rest"}',
+        currency: usd,
+      );
+      expect(d!.merchant!.length, 119); // the orphan was dropped
+      expect(d.merchant!.codeUnits.last, lessThan(0xD800));
+      expect(utf8.encode(d.merchant!), hasLength(119));
     });
 
     test('ambiguity flag is honoured only alongside a date', () {

@@ -593,4 +593,86 @@ void main() {
       expect(d.amountDue?.minorUnits, 3600);
     });
   });
+
+  group('review 2026-12-12 corrections', () {
+    test('a decimal-comma minimum due stays a decimal comma (finding B)', () {
+      // `_toMinor` used to strip the comma and re-scale: EUR `594,67` became
+      // €59,467.00 at HIGH confidence, and the minimum-due override then let
+      // that outrank a correct total on the same page.
+      final eur = Currency.resolve('EUR');
+      final d = BillDraft.draft(
+        ['MUSTER STROM GMBH', 'RECHNUNG 2026-11', 'MINIMUM DUE: 594,67'],
+        currency: eur,
+        now: now,
+      );
+      expect(d.amountDue?.minorUnits, 59467);
+      expect(d.amountDue?.currency.code, 'EUR');
+    });
+
+    test('a comma value split onto its own line reads as 42.50, not 4250', () {
+      final d = BillDraft.draft(
+        ['CITI CARD STATEMENT', 'MINIMUM PAYMENT DUE:', '42,50'],
+        currency: usd,
+        now: now,
+      );
+      expect(d.amountDue?.minorUnits, 4250);
+    });
+
+    test('a grouped US amount still groups (finding B control)', () {
+      final d = BillDraft.draft(
+        ['CITI CARD STATEMENT', 'MINIMUM PAYMENT DUE: 1,234.56'],
+        currency: usd,
+        now: now,
+      );
+      expect(d.amountDue?.minorUnits, 123456);
+    });
+
+    test('a due date read off the next line never claims HIGH (finding J)', () {
+      // The label being on line 0 used to grant HIGH regardless of where the
+      // token was found, contradicting this function's own doc.
+      final r = BillDraft.guessDueDate(
+        ['DUE DATE', '11/15/2026', 'TOTAL 10.00'],
+        now: now,
+      );
+      expect(r?.date, DateTime.utc(2026, 11, 15));
+      expect(r?.confidence, FieldConfidence.medium);
+    });
+
+    test('the 7-day back edge is inclusive at any hour (finding K)', () {
+      // now is a *local* instant here; the parsed due date is UTC midnight.
+      final lateMorning = DateTime(2026, 11, 4, 10, 0);
+      final r = BillDraft.guessDueDate(
+        ['DUE DATE 10/28/2026', 'TOTAL 10.00'],
+        now: lateMorning,
+      );
+      expect(r?.date, DateTime.utc(2026, 10, 28));
+      expect(
+        BillDraft.guessDueDate(
+          ['DUE DATE 10/27/2026', 'TOTAL 10.00'],
+          now: lateMorning,
+        ),
+        isNull,
+      );
+    });
+
+    test('SEMI-ANNUAL is not silently yearly (finding L)', () {
+      // `ANNUAL` matches inside SEMI-ANNUAL because the hyphen is a word
+      // boundary; the engine has no semi-annual frequency, so the honest
+      // answer is the nearest one, marked for a human.
+      final d = BillDraft.draft(
+        ['SEMI-ANNUAL INSURANCE PREMIUM', 'TOTAL 500.00'],
+        currency: usd,
+        now: now,
+      );
+      expect(d.frequency, BillFrequencyHint.yearly);
+      expect(d.frequencyConfidence, FieldConfidence.medium);
+
+      final plain = BillDraft.draft(
+        ['ANNUAL SUBSCRIPTION', 'TOTAL 500.00'],
+        currency: usd,
+        now: now,
+      );
+      expect(plain.frequencyConfidence, FieldConfidence.high);
+    });
+  });
 }

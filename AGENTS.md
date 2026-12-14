@@ -17,17 +17,33 @@ repo docs > session memory.** (owner decision 15, 2026-11-07)
 
 ## Law 2 — The review lane: every diff gets a second reader
 
-Before any commit pushes, its diff goes through the advisory ollamatest
-lane (`ollamatest` skill; owner ruling 2026-11-08): one packet per commit —
-one-sentence intent + the diff + the law it serves — asking only what the
-lane is scored for (correctness, broken contracts, missed test surfaces,
-edge cases). It is never asked about secrets, architecture, or user-facing
-copy (proven blind there). Every finding is adjudicated against the real
-code: adopt, or dismiss with a one-line reason in the commit body. Commits
-carry the trailer `ollamatest: reviewed`, or `ollamatest: skipped
-(unreachable)` when the server is down. A BLOCK touching crypto constants,
-manifests, or the privacy laws does not rework-and-ship — it stops and
-comes to the owner. Full law: playbook `docs/review-lane.md`.
+Before any commit pushes, its diff gets a second reader — an **Agent Team**
+lane (owner direction 2026-12-12, replacing the single-model `ollamatest`
+call; owner ruling 2026-11-08 still binds on everything unchanged). The lead
+owns architecture, core implementation, the final diff read and the
+adjudication of every finding; a fast worker subagent takes lookups, research,
+digests and scoped mechanical work; an adversarial reviewer subagent attacks
+the finding list — re-checking citations literally, re-running probes, hunting
+the mitigation the author assumed. `ollamatest` remains one route among these
+(`.170`, model alias cited; `.17` for wording), not the lane's name.
+
+One packet per logical change — one-sentence intent + the diff + the law it
+serves — asking only what the lane is scored for (correctness, broken
+contracts, missed test surfaces, edge cases). Never asked about secrets,
+architecture, or user-facing copy (proven blind there; those belong to the CI
+guards, `secret-scan`, owner gates and device walks). An author never reviews
+its own diff: a child's diff is read by the lead, who runs analyze/format/test
+personally before committing, and children do not commit — one checkout is
+shared, so write scopes are declared per task and kept disjoint.
+
+Every finding is adjudicated against the real code: adopt, or dismiss with a
+one-line reason in the commit body. **A finding credited with a mitigation is
+a claim** — cite the widget or query that implements it, or the mitigation does
+not exist. Commits carry `agent-team: reviewed`, or `agent-team: skipped
+(<reason>)` when no reviewer ran, plus `lane-model: <alias>` if an external
+model reviewed. A BLOCK touching crypto constants, manifests, or the privacy
+laws does not rework-and-ship — it stops and comes to the owner. Full law:
+playbook `docs/review-lane.md`.
 
 ## Law 3 — CI is the sole verdict
 

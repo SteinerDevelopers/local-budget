@@ -25,8 +25,9 @@ import 'package:path_provider/path_provider.dart';
 
 import 'design/theme.dart';
 import 'features/bills/bill_notifier.dart';
+import 'features/bills/notif_asked_store.dart';
 import 'features/bills/bills_service.dart'
-    show MaterializeOutcome, materializeDueBills;
+    show MaterializeOutcome, materializeDueBills, materializeOnResume;
 import 'features/budgets/budgets_sheet.dart';
 import 'features/capture/android_capture_intake.dart';
 import 'features/capture/adapters/channel_pdf_text_renderer.dart';
@@ -89,6 +90,11 @@ Future<void> bootLocalBudget() async {
   // on a budget phone — its notification dialog outran any boot-time cap —
   // and a cold-launch notification tap still hands off, because assigning
   // [BillNotifier.onOpen] below drains a pending tap in either order.
+  // The once-per-install permission marker rides the ledger's own settings
+  // table (finding Q): it is app state, not a secret, and it must survive a
+  // backup and a restore in the same direction the data does. Without it the
+  // notifier refuses to prompt at all rather than re-prompt every boot.
+  BillNotifier.askedStore = SettingsNotifAsked(repository);
   unawaited(BillNotifier.bootstrap());
   // E7b §3.3: the daily auto-backup schedule is a paid-pack feature; the
   // free flavor never initialises WorkManager at all.
@@ -258,10 +264,14 @@ class _BillMaterializeObserver with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
+    // Bounded and caught, like the cold boot's copy of this pass (finding AH):
+    // an unbounded resume pass held the future open on a locked store, and its
+    // rejection had nowhere to go.
     unawaited(
-      materializeDueBills(
-        repository,
-      ).then((outcome) => _surfaceStaleBills(outcome.pausedRuleIds)),
+      materializeOnResume(repository).then(
+        (outcome) =>
+            outcome == null ? null : _surfaceStaleBills(outcome.pausedRuleIds),
+      ),
     );
   }
 }

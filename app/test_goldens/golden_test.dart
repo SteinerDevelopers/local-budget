@@ -91,6 +91,10 @@ void main() {
     () => DynamicLibrary.open('libsqlite3.so.0'),
   );
 
+  // Which calendar these pixels were cut on, in the job log (see
+  // logRenderClock: refs are date-dependent until a clock seam lands).
+  logRenderClock();
+
   setUpAll(loadRoboto);
 
   Money usd(int cents) => Money(cents, Currency.resolve('USD'));
@@ -118,7 +122,10 @@ void main() {
   // 2026-11-06: the Manage → 'Budgets & bills' duplicate row was removed
   // (bottom nav is the surface), so goldens open the sheet through the same
   // front door the home-screen widget and bill notifications use.
-  Future<void> openBudgetsSheet(WidgetTester tester, LedgerRepository repo) async {
+  Future<void> openBudgetsSheet(
+    WidgetTester tester,
+    LedgerRepository repo,
+  ) async {
     showBudgetsSheet(
       tester.element(find.byType(LedgerScreen).first),
       repository: repo,
@@ -1022,9 +1029,7 @@ void main() {
           capture: cap(lines),
           theme: goldTheme(Brightness.light),
           darkTheme: goldTheme(Brightness.dark),
-          themeMode: b == Brightness.light
-              ? ThemeMode.light
-              : ThemeMode.dark,
+          themeMode: b == Brightness.light ? ThemeMode.light : ThemeMode.dark,
         ),
       );
       await tester.pumpAndSettle();
@@ -1053,9 +1058,7 @@ void main() {
     for (final mode in ['light', 'dark']) {
       final brightness = mode == 'light' ? Brightness.light : Brightness.dark;
 
-      testWidgets('source panel with the document row — $mode', (
-        tester,
-      ) async {
+      testWidgets('source panel with the document row — $mode', (tester) async {
         usePhoneViewport(tester);
         final db = AppDatabase.inMemory();
         final repo = LedgerRepository(db);

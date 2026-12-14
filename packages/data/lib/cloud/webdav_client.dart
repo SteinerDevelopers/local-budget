@@ -96,6 +96,18 @@ WebdavUrlCheck checkWebdavUrl(String raw) {
   );
 }
 
+/// The client refused to make the request at all — the destination is not
+/// allowed by the §3.1 rule, or the path leaves the backup folder. Nothing
+/// was sent, and nothing about the credentials matters: the point is that
+/// this transport will not carry them there.
+class WebdavPolicyException implements Exception {
+  const WebdavPolicyException(this.url, this.reason);
+  final Uri url;
+  final String reason;
+  @override
+  String toString() => 'WebdavPolicyException($reason)';
+}
+
 class WebdavException implements Exception {
   const WebdavException(this.method, this.url, this.statusCode, [this.detail]);
   final String method;
@@ -141,11 +153,45 @@ class WebdavClient implements CloudTarget {
 
   void close() => _client.close();
 
+  /// Every request goes through this one function, which is where two rules
+  /// belong rather than in each caller (review 2026-12-12, finding G):
+  ///
+  /// * the §3.1 endpoint policy, re-checked **per call**. The check the
+  ///   Settings screen does when the user presses Save is not a permission
+  ///   slip for the destination a request actually uses: a target can be
+  ///   migrated in, restored from an older store, or left behind by an edit,
+  ///   and every one of those paths used to dial out unchecked.
+  /// * containment. Object paths arrive from a server-supplied `<href>`, so
+  ///   a dot segment in a listing used to be able to climb out of the backup
+  ///   folder — `GET ../secrets.txt` with the same credentials. A `..` is now
+  ///   a refusal, not a path.
   Uri _url(String relPath) {
-    final trimmed = base.path.endsWith('/') ? base.path : '${base.path}/';
+    final policy = checkWebdavUrl(base.toString());
+    if (!policy.allowed) {
+      throw WebdavPolicyException(
+        base,
+        policy.reason ?? 'endpoint not allowed',
+      );
+    }
+    final rel = <String>[];
+    for (final seg in relPath.split('/')) {
+      if (seg.isEmpty || seg == '.') continue;
+      if (seg == '..') {
+        throw WebdavPolicyException(
+          base,
+          '"$relPath" points outside the backup folder',
+        );
+      }
+      rel.add(seg);
+    }
+    // pathSegments (not string concatenation) so each name is encoded once:
+    // a payee-named file with a space used to put a raw space in the request
+    // line, which compliant servers reject and lenient ones mis-route.
     return base.replace(
-      path:
-          '$trimmed${relPath.startsWith('/') ? relPath.substring(1) : relPath}',
+      pathSegments: <String>[
+        ...base.pathSegments.where((s) => s.isNotEmpty),
+        ...rel,
+      ],
     );
   }
 
@@ -224,6 +270,7 @@ class WebdavClient implements CloudTarget {
       if (rel.isEmpty || rel == dirRel || _normalizeRel(rel) == dirRel) {
         continue; // the collection itself
       }
+      if (_escapesCollection(rel)) continue; // see [_escapesCollection]
       final name = rel.split('/').last;
       if (name.isEmpty) continue; // nested collection marker
       // Props live under response/propstat/prop; DAV: prefixes mean we
@@ -313,6 +360,14 @@ class WebdavClient implements CloudTarget {
     }
     return plan;
   }
+
+  /// A server href that resolves outside the requested collection. Such an
+  /// entry is dropped from the listing rather than surfaced: retention deletes
+  /// by path, and the last thing this transport should do is hand a `..` to a
+  /// DELETE. `_url` refuses it too — an escape must fail at every layer that
+  /// could act on it, not at whichever one happens to remember the rule.
+  static bool _escapesCollection(String rel) =>
+      rel.split('/').any((s) => s == '..');
 
   static String _normalizeRel(String rel) =>
       rel.endsWith('/') ? rel.substring(0, rel.length - 1) : rel;

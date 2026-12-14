@@ -113,7 +113,7 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
       }
     }
     _currency = currency;
-    _pad?.dispose();  // ChangeNotifier since the keystroke-scope pass
+    _pad?.dispose(); // ChangeNotifier since the keystroke-scope pass
     _pad = pad;
   }
 
@@ -170,7 +170,8 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
     final need = 600.0 + navBar;
     final height = math.min(
       size.height * 0.92,
-      math.max(math.max(520.0, size.height * 0.56), need) * math.max(1.0, textScale),
+      math.max(math.max(520.0, size.height * 0.56), need) *
+          math.max(1.0, textScale),
     );
     return AnimatedPadding(
       duration: const Duration(milliseconds: 120),

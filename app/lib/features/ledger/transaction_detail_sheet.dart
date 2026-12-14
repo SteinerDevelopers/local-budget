@@ -132,10 +132,7 @@ class _Detail extends StatelessWidget {
         if (entry.note != null && entry.note!.isNotEmpty)
           _Meta(icon: Icons.sticky_note_2_outlined, label: entry.note!),
         // E2 §4: the scanned/photographed original, when the row has one.
-        _Attachment(
-          store: attachments,
-          ref: entry.imageRef,
-        ),
+        _Attachment(store: attachments, ref: entry.imageRef),
         // e12 §5 — itemized lines stored with this row at commit time;
         // the section only exists when the block reconciled.
         _Items(repository: repository, transactionId: entry.id),
@@ -181,9 +178,7 @@ class _Attachment extends StatelessWidget {
         child: InkWell(
           key: const Key('detail-attachment'),
           onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => _PhotoViewer(file: file),
-            ),
+            MaterialPageRoute<void>(builder: (_) => _PhotoViewer(file: file)),
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(16),
@@ -221,10 +216,7 @@ class _PhotoViewer extends StatelessWidget {
               child: InteractiveViewer(
                 maxScale: 6,
                 child: Center(
-                  child: Image.file(
-                    file,
-                    key: const Key('photo-viewer-image'),
-                  ),
+                  child: Image.file(file, key: const Key('photo-viewer-image')),
                 ),
               ),
             ),
@@ -343,6 +335,14 @@ class _ManualRateCardState extends State<_ManualRateCard> {
   final _field = TextEditingController();
   String? _error;
 
+  /// AB (review 2026-12-12): the route stays mounted — and hit-testable —
+  /// through the 250 ms pop animation, so a second completion used to tear
+  /// off the page underneath. The sheet's own two latches
+  /// (`review_sheet.dart:142-144`, `import_wizard_screen.dart:503-515`)
+  /// close it: one tap starts one write, and only the first one pops.
+  bool _busy = false;
+  bool _popped = false;
+
   @override
   void dispose() {
     _field.dispose();
@@ -355,10 +355,25 @@ class _ManualRateCardState extends State<_ManualRateCard> {
       setState(() => _error = 'Enter a positive number');
       return;
     }
+    if (_busy || _popped) return;
+    setState(() => _busy = true);
     final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
-    await widget.repository.setManualRate(id: widget.entryId, fxRate: rate);
-    navigator.pop();
+    try {
+      await widget.repository.setManualRate(id: widget.entryId, fxRate: rate);
+    } on Object catch (e) {
+      // A rejected write says so instead of dying as an unhandled zone
+      // error, and re-arms the button so the rate can be tried again.
+      debugPrint('manual rate save failed: $e');
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('That did not work.')));
+      if (mounted) setState(() => _busy = false);
+      return;
+    }
+    if (!_popped && mounted) {
+      _popped = true;
+      Navigator.of(context).pop();
+    }
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(const SnackBar(content: Text('Rate added')));
@@ -426,7 +441,7 @@ class _ManualRateCardState extends State<_ManualRateCard> {
               padding: const EdgeInsets.only(top: 4),
               child: TextButton(
                 key: const Key('manual-rate-save'),
-                onPressed: _save,
+                onPressed: _busy ? null : _save,
                 child: const Text('Save'),
               ),
             ),

@@ -79,8 +79,21 @@ class FxService {
   Future<bool> liveRatesEnabled() async =>
       await _repo.setting(settingLiveFxRates) == 'on';
 
-  Future<void> setLiveRatesEnabled(bool enabled) =>
-      _repo.setSetting(settingLiveFxRates, enabled ? 'on' : 'off');
+  Future<void> setLiveRatesEnabled(bool enabled) async {
+    await _repo.setSetting(settingLiveFxRates, enabled ? 'on' : 'off');
+    if (!enabled) {
+      // Opting out also deletes what was already cached (review 2026-12-12):
+      // the Settings promise is that live rates exist only while the user
+      // opts in, and turning the toggle off used to leave every previously
+      // fetched `fx.*` row in the database indefinitely — data the user had
+      // just told us not to keep. (`_purgeStaleRates` only trims *older*
+      // days after a successful fetch, so nothing else swept these.)
+      await _db.customUpdate(
+        "DELETE FROM settings WHERE key LIKE 'fx.%'",
+        updateKind: UpdateKind.delete,
+      );
+    }
+  }
 
   /// Rate converting [base] → [quote] (1 unit of [base] = rate [quote]s),
   /// or `null` when unavailable. Same-day cache first; one fetch with a

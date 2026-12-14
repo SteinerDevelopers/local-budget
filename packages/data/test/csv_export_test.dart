@@ -37,8 +37,65 @@ void main() {
         ['2026-10-31', 'trailing space  ', '1,234.56'],
         ['2026-10-30', 'ümlaut — em-dash → arrow', '9.99'],
       ];
-      expect(decodeCsv(encodeCsv(rows)), rows);
+      // Column 2 holds numbers, so the formula guard stays off it (see the
+      // injection test below); everything else round-trips untouched.
+      expect(decodeCsv(encodeCsv(rows, numericColumns: const {2})), rows);
     });
+
+    test('a quote mid-field is content, not a column merger', () {
+      // One stray quote inside a bank dump's description used to flip the
+      // parser into quoted mode: the quote vanished and the column after it
+      // was swallowed into the same field (review Y).
+      expect(decodeCsv('date,desc"1,2.50\r\n'), [
+        ['date', 'desc"1', '2.50'],
+      ]);
+    });
+
+    test(
+      'an unclosed quote is reported, not returned as a silent short row',
+      () {
+        // The row still comes back (tolerant import), but the caller can now
+        // see that the file was truncated instead of guessing (review Y).
+        final problems = <String>[];
+        final rows = decodeCsv(
+          'date,description\r\n2026-11-02,"Café Midday',
+          problems: problems,
+        );
+        expect(rows, [
+          ['date', 'description'],
+          ['2026-11-02', 'Café Midday'],
+        ]);
+        expect(problems, ['unclosed quote on line 2']);
+      },
+    );
+
+    test(
+      'formula leads are neutralised in text cells; numbers stay numbers',
+      () {
+        // CWE-1236: a spreadsheet *evaluates* a text cell beginning = + - @,
+        // and payee text arrives at the export straight from imported files.
+        expect(
+          encodeCsv([
+            ['=HYPERLINK("http://evil","x")', '+1', '-id', '@SUM(1)', 'plain'],
+          ]),
+          // The apostrophe becomes part of the cell text, so a cell that also
+          // carries quotes is quoted and doubled like any other text cell —
+          // it still opens as text, which is the point.
+          '"\'=HYPERLINK(""http://evil"",""x"")",\'+1,\'-id,\'@SUM(1),plain\r\n',
+        );
+        // The money column is a number: an apostrophe there would make Excel
+        // stop adding it up, so it is exempted by index.
+        expect(
+          encodeCsv(
+            [
+              ['-12.34'],
+            ],
+            numericColumns: const {0},
+          ),
+          '-12.34\r\n',
+        );
+      },
+    );
 
     test('encode quotes only when required, CRLF line endings', () {
       final out = encodeCsv([
@@ -190,6 +247,33 @@ void main() {
       final onlyUsd = decodeCsv(await export.build(accountId: a));
       expect(onlyUsd.length, 2);
       expect(onlyUsd[1][6], 'Cash');
+    });
+
+    test('a hostile payee exports inert, the amount stays a number', () async {
+      // Review V: payee text reaches the export straight from an imported
+      // file, and a spreadsheet would execute it on open. The money column
+      // must survive the same guard unchanged, or the export stops summing.
+      final a = await usd();
+      await repo.addTransaction(
+        accountId: a,
+        date: DateTime(2026, 11, 2),
+        amount: Money.tryParse('12.34', Currency.resolve('USD'))!,
+        source: TransactionSource.manual,
+        merchant: '=HYPERLINK("http://evil","click")',
+        note: '+cmd',
+      );
+      final rows = decodeCsv(await export.build());
+      expect(CsvExport.header[CsvExport.amountColumn], 'amount');
+      expect(rows[1][1], "'=HYPERLINK(\"http://evil\",\"click\")");
+      expect(rows[1][3], "'+cmd");
+      expect(rows[1][CsvExport.amountColumn], '-12.34');
+      expect(
+        Money.tryParse(
+          rows[1][CsvExport.amountColumn],
+          Currency.resolve('USD'),
+        )!.minorUnits,
+        -1234,
+      );
     });
 
     test('fileName is budget-export-YYYY-MM-DD.csv', () {

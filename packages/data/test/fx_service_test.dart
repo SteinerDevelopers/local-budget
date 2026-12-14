@@ -109,22 +109,46 @@ void main() {
       expect(calls, isEmpty);
     });
 
-    test('toggle off blocks the fetch but keeps the local cache', () async {
-      final (warmed, _) = fx((_) async => ok('EUR', 0.93));
-      addTearDown(warmed.close);
-      await warmed.setLiveRatesEnabled(true);
-      await warmed.lookup('USD', 'EUR');
-      await warmed.setLiveRatesEnabled(false);
-
-      // Explicit off is stored as such (default when absent is also off).
-      expect(await repo.setting(FxService.settingLiveFxRates), 'off');
-
+    test('toggle off blocks the fetch', () async {
       final (service, calls) = fx((_) async => ok('EUR', 9.99));
       addTearDown(service.close);
+      await service.setLiveRatesEnabled(false);
       expect(await service.liveRatesEnabled(), isFalse);
-      expect(await service.lookup('USD', 'EUR'), 0.93); // cache is offline-safe
+      expect(await service.lookup('USD', 'EUR'), isNull);
       expect(calls, isEmpty);
     });
+
+    test(
+      'toggle off also deletes the cached rates (review 2026-12-12)',
+      () async {
+        // This used to pin the opposite: switching off left every fetched rate
+        // in the database indefinitely, while the Settings promise reads as "we
+        // only fetch rates while you opt in". The cache is not user-identifying,
+        // but keeping data the user just told us not to keep is not defensible
+        // either — so opting out is now a real opt-out.
+        final (warmed, _) = fx((_) async => ok('EUR', 0.93));
+        addTearDown(warmed.close);
+        await warmed.setLiveRatesEnabled(true);
+        expect(await warmed.lookup('USD', 'EUR'), 0.93);
+
+        await warmed.setLiveRatesEnabled(false);
+        // The toggle itself is stored explicitly, and is not collateral.
+        expect(await repo.setting(FxService.settingLiveFxRates), 'off');
+        final cached = await db
+            .customSelect("SELECT key FROM settings WHERE key LIKE 'fx.%'")
+            .get();
+        expect(cached, isEmpty);
+
+        final (cold, calls) = fx((_) async => ok('EUR', 9.99));
+        addTearDown(cold.close);
+        expect(
+          await cold.lookup('USD', 'EUR'),
+          isNull,
+          reason: 'cache is gone',
+        );
+        expect(calls, isEmpty);
+      },
+    );
 
     test(
       'default is off with no stored row (opt-in, owner 2026-11-11)',

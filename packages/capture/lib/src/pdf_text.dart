@@ -15,7 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-import 'dart:io' show ZLibCodec;
+import 'dart:io' show BytesBuilder, ZLibCodec;
 import 'dart:typed_data';
 
 /// Tier-1 alternative for PDFs with a real text layer (e2-capture.md §3,
@@ -42,6 +42,23 @@ const int kTextLayerMinChars = 20;
 /// Max pages rendered + OCR'd from one scanned PDF (e11 §2): a 40-page PDF
 /// must not hang the phone; the wizard discloses "first N pages" truncation.
 const int kRenderedPageCap = 10;
+
+/// Largest PDF [SimplePdfText] will look at at all (review X2). The reader
+/// takes a latin-1 view of every byte (`String.fromCharCodes`) and regexes
+/// it, so its working set is a multiple of the file before one stream is
+/// decoded; above this the answer is the one it already gives for garbage —
+/// no text layer, never a throw — and the document falls through to render
+/// or to the manual sheet. No bill or statement this app ingests is near it.
+const int kPdfMaxFileBytes = 20 << 20;
+
+/// Largest total of *inflated* bytes one document may produce (review X2).
+/// `ZLibCodec` returns whatever a stream expands to: measured here, a 30 KB
+/// Flate stream became 31 MB of text and killed the isolate that asked for
+/// it. Content streams of real receipts are a few kilobytes, so 5 MB is
+/// three orders of magnitude of headroom while staying far inside a phone's
+/// memory; a stream past the budget is skipped exactly like an undecodable
+/// one.
+const int kPdfInflateBudgetBytes = 5 << 20;
 
 /// Per-page view of a PDF text layer (e11 §2). The default groups
 /// [PdfText.readTextLayer]'s flat output at its stream-boundary markers —
@@ -105,15 +122,29 @@ class SimplePdfText implements PdfText {
 
   @override
   List<String> readTextLayer(Uint8List pdf) {
+    // Above the ceiling the file is refused whole — the answer the reader
+    // already gives for garbage, and cheaper than computing it (review X2).
+    if (pdf.length > kPdfMaxFileBytes) return const [];
     final raw = String.fromCharCodes(pdf); // latin-1 byte view
     final out = <String>[];
     var lastEnd = 0;
     var first = true;
+    var budget = kPdfInflateBudgetBytes;
     for (final m in _streamRe.allMatches(raw)) {
       final dict = raw.substring(lastEnd, m.start);
       lastEnd = m.end;
       final flate = dict.contains('/FlateDecode');
-      final text = flate ? _inflate(m.group(1)!) : m.group(1)!;
+      final body = m.group(1)!;
+      final String text;
+      if (flate) {
+        if (budget <= 0) continue; // this document already spent its ceiling
+        final inflated = _inflate(body, budget);
+        if (inflated == null) continue; // junk *or* oversized: no text here
+        budget -= inflated.length;
+        text = String.fromCharCodes(inflated);
+      } else {
+        text = body;
+      }
       // Font programs, ToUnicode CMaps and metadata payloads ride the
       // same `stream…endstream` envelope as page content and can contain
       // bytes shaped like text operators; decoding them turns the CMap
@@ -133,12 +164,29 @@ class SimplePdfText implements PdfText {
       s.contains('BT') &&
       RegExp(r'\bTj\b|\bTJ\b|\bTd\b|\bTD\b|\bT\*\b').hasMatch(s);
 
-  static String _inflate(String body) {
+  /// Inflate under a hard ceiling. `ZLibCodec().decode` returns whatever a
+  /// stream expands to — measured, 30 KB became 31 MB and killed the isolate
+  /// that asked (review X2) — so the decoder runs chunked into a sink that
+  /// refuses to hold more than [budget] bytes and the refusal unwinds the
+  /// inflate instead of finishing it. Null means "no text from this stream":
+  /// not zlib, truncated, or oversized, all the same answer to the caller.
+  static Uint8List? _inflate(String body, int budget) {
+    final sink = _BudgetSink(budget);
     try {
-      return String.fromCharCodes(ZLibCodec().decode(_bytesOf(body)));
+      final input = ZLibCodec().decoder.startChunkedConversion(sink);
+      final bytes = _bytesOf(body);
+      // Sliced, so a stream that outgrows the budget stops at the budget
+      // rather than at the end of its inflate.
+      const slice = 1 << 16;
+      for (var at = 0; at < bytes.length; at += slice) {
+        final to = at + slice < bytes.length ? at + slice : bytes.length;
+        input.add(bytes.sublist(at, to));
+      }
+      input.close();
     } on Object {
-      return ''; // undecodable stream: skip, never throw
+      return null;
     }
+    return sink.bytes();
   }
 
   static Uint8List _bytesOf(String s) =>
@@ -147,16 +195,21 @@ class SimplePdfText implements PdfText {
   /// One content stream → lines. New output line on any positioning operator
   /// (`Td TD T* Tm BT`) or the quote operators; strings concatenate with a
   /// boundary rule that never splits digit runs (kerned text).
+  ///
+  /// A literal string is matched by its *opener* and walked by
+  /// [_literalEnd] rather than by a regex body: balanced unescaped
+  /// parentheses are literal text (PDF 3.2.3), so `(TOTAL 1.50 (SALE))` is
+  /// one string — the regex stopped at the inner `)` and read the line as
+  /// `SALE`, losing both the amount and the label (review X4).
   static List<String> _contentText(String s, {required bool firstStream}) {
     final lines = <String>[];
     final cur = StringBuffer();
     final tok = RegExp(
-      r'\((?:\\(?:[nrtbf()\\]|\d{1,3})|\\.|[^\\()])*\)' // literal string
+      r'\(' // literal string — body walked below
       r'|\[[^\[\]]*\]' // TJ array
       r'|<[0-9A-Fa-f\s]*>' // hex string
       r'|BT|ET|Td|TD|Tm|T\*|Tj|TJ' // block/position/show operators
       r'''|['"]''', // quote show-and-next-line operators
-      multiLine: true,
     );
     const flushers = {'Td', 'TD', 'Tm', 'T*', 'BT', 'ET', "'", '"'};
     void flush() {
@@ -166,21 +219,24 @@ class SimplePdfText implements PdfText {
       }
     }
 
-    for (final m in tok.allMatches(s)) {
+    var at = 0;
+    while (at < s.length) {
+      final m = _next(tok, s, at);
+      if (m == null) break;
+      at = m.end;
       final t = m.group(0)!;
       final c0 = t.codeUnitAt(0);
       if (c0 == 0x28) {
-        _append(cur, _decodeLiteral(t)); // (
+        final end = _literalEnd(s, m.start);
+        if (end == null) break; // never closes: stop reading this stream
+        _append(cur, _decodeLiteral(s.substring(m.start, end)));
+        at = end;
       } else if (c0 == 0x5B) {
-        for (final sm in RegExp(
-                r'\((?:\\(?:[nrtbf()\\]|\d{1,3})|\\.|[^\\()])*\)|<[0-9A-Fa-f\s]*>')
-            .allMatches(t)) {
-          final sub = sm.group(0)!;
+        for (final sub in _stringTokens(t)) {
           _append(
-              cur,
-              sub.codeUnitAt(0) == 0x28
-                  ? _decodeLiteral(sub)
-                  : _decodeHex(sub));
+            cur,
+            sub.codeUnitAt(0) == 0x28 ? _decodeLiteral(sub) : _decodeHex(sub),
+          );
         }
       } else if (c0 == 0x3C) {
         _append(cur, _decodeHex(t)); // <
@@ -191,6 +247,62 @@ class SimplePdfText implements PdfText {
     flush();
     if (!firstStream && lines.isNotEmpty) lines.insert(0, '');
     return lines;
+  }
+
+  /// Literal and hex strings inside a `[…]` TJ array, in document order;
+  /// kerning numbers are not strings. Nesting-aware like the top-level
+  /// walk, for the `[(Total (net)) -260 (12.34)]` a real generator emits.
+  static List<String> _stringTokens(String arr) {
+    final out = <String>[];
+    final open = RegExp(r'[(<]');
+    var at = 0;
+    while (at < arr.length) {
+      final m = _next(open, arr, at);
+      if (m == null) break;
+      at = m.end;
+      if (m.group(0) == '(') {
+        final end = _literalEnd(arr, m.start);
+        if (end == null) break;
+        out.add(arr.substring(m.start, end));
+        at = end;
+      } else {
+        final end = arr.indexOf('>', m.start);
+        if (end < 0) break;
+        out.add(arr.substring(m.start, end + 1));
+        at = end + 1;
+      }
+    }
+    return out;
+  }
+
+  /// Next token at or after [at]. `RegExp.firstMatch` takes no start
+  /// position, so the walk restarts its own match iterable from where the
+  /// literal scanner left off.
+  static Match? _next(RegExp tok, String s, int at) {
+    for (final m in tok.allMatches(s, at)) {
+      return m;
+    }
+    return null;
+  }
+
+  /// Index just past the `)` closing the literal that opens at [open], or
+  /// null when it never closes. No regex carries balanced nesting (3.2.3);
+  /// a `\` consumes the character after it, which is never a delimiter —
+  /// octal `\ddd` ends on a digit, and skipping one unit there cannot
+  /// mis-count a parenthesis.
+  static int? _literalEnd(String s, int open) {
+    var depth = 0;
+    for (var i = open; i < s.length; i++) {
+      final c = s.codeUnitAt(i);
+      if (c == 0x5C) {
+        i++;
+      } else if (c == 0x28) {
+        depth++;
+      } else if (c == 0x29 && --depth == 0) {
+        return i + 1;
+      }
+    }
+    return null;
   }
 
   /// Concatenation with the letter↔digit separator guard: kerned text split
@@ -262,8 +374,37 @@ class SimplePdfText implements PdfText {
     final hex = t.substring(1, t.length - 1).replaceAll(RegExp(r'\s'), '');
     final out = StringBuffer();
     for (var i = 0; i + 1 < hex.length; i += 2) {
-      out.writeCharCode(int.parse(hex.substring(i, i + 2), radix: 16));
+      // A `[…]` array hands this tokens it found by scanning, not by a hex
+      // regex, and a malformed one must read as no text — not as a throw the
+      // capture pipeline never expects (the X2 rule: garbage is an answer).
+      final byte = int.tryParse(hex.substring(i, i + 2), radix: 16);
+      if (byte == null) break;
+      out.writeCharCode(byte);
     }
     return out.toString();
   }
 }
+
+/// Inflate collector that refuses to hold more than its byte budget: the
+/// throw is how the chunked decoder learns to stop early, both for memory
+/// and for the CPU of a bomb that would inflate forever (review X2). It is
+/// control flow, caught by [_inflate]; nothing escapes to the caller.
+final class _BudgetSink implements Sink<List<int>> {
+  _BudgetSink(this._budget);
+
+  final int _budget;
+  final _out = BytesBuilder(copy: false);
+
+  @override
+  void add(List<int> data) {
+    if (_out.length + data.length > _budget) throw _OverInflateBudget();
+    _out.add(data);
+  }
+
+  @override
+  void close() {}
+
+  Uint8List bytes() => _out.toBytes();
+}
+
+final class _OverInflateBudget extends Error {}

@@ -136,7 +136,7 @@ void main() {
       // Upgrades run to the live schemaVersion; v5 (goals.note) and v6
       // (transactions.externalId) ride along because the v4 step's
       // createTable already carries the columns.
-      6,
+      AppDatabase.kSchemaVersion,
     );
 
     final food = await repo.budgetFor(categoryId: 1, yearMonth: '2026-11');

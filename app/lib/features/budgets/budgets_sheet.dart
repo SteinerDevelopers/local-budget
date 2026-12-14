@@ -183,6 +183,28 @@ class _BudgetsSheetState extends State<BudgetsSheet> {
     });
   }
 
+  /// AE (review 2026-12-12): "Copy last month's budgets" awaits one insert
+  /// per category, so the button used to stay live through the whole loop
+  /// and any throw was silent. One run at a time (the button is disabled
+  /// while `_copying`, `budgets_tab.dart`), and a failure says so.
+  bool _copying = false;
+
+  Future<void> _copyLastMonth() async {
+    if (_copying) return;
+    setState(() => _copying = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await _service.copyLastMonth(_index);
+      await _load();
+    } on Object catch (e) {
+      debugPrint('copy last month’s budgets failed: $e');
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('That did not work.')));
+    }
+    if (mounted) setState(() => _copying = false);
+  }
+
   void _shiftMonth(int delta) {
     setState(() {
       _index += delta;
@@ -332,10 +354,7 @@ class _BudgetsSheetState extends State<BudgetsSheet> {
                             await widget.repository.setBudgetRollover(v);
                             await _load();
                           },
-                          onCopyLastMonth: () async {
-                            await _service.copyLastMonth(_index);
-                            await _load();
-                          },
+                          onCopyLastMonth: _copying ? null : _copyLastMonth,
                         ),
               },
             ),

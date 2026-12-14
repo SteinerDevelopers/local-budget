@@ -102,8 +102,9 @@ final class AmountPad extends ChangeNotifier {
   /// then cold-opens rather than showing a lie.
   void restore(String buffer) {
     if (buffer.isNotEmpty &&
-        !RegExp(r'^[0-9]+(\.[0-9]*)?$|^\.[0-9]+$|^[0-9]*\.$')
-            .hasMatch(buffer)) {
+        !RegExp(
+          r'^[0-9]+(\.[0-9]*)?$|^\.[0-9]+$|^[0-9]*\.$',
+        ).hasMatch(buffer)) {
       return;
     }
     final dot = buffer.indexOf('.');

@@ -17,6 +17,7 @@
 
 import 'currency.dart';
 import 'heuristics.dart';
+import 'civil.dart';
 import 'money.dart';
 import 'payee_sanity.dart';
 import 'receipt.dart';
@@ -221,16 +222,18 @@ class BillDraft {
     return null;
   }
 
-  static int? _toMinor(String raw, Currency currency) {
-    final digits = raw.replaceAll(RegExp(r'[^0-9.]'), '');
-    final v = double.tryParse(digits);
-    if (v == null) return null;
-    var scale = 1;
-    for (var i = 0; i < currency.minorUnits; i++) {
-      scale *= 10;
-    }
-    return (v * scale).round();
-  }
+  /// Parse one money-looking token to minor units.
+  ///
+  /// This used to strip everything except `[0-9.]` and scale a `double`, which
+  /// quietly deleted a decimal comma: a German statement's `594,67` became
+  /// 59467 and then €59,467.00 after scaling — reported at HIGH confidence, and
+  /// through the minimum-due override above it outranked a correct total on the
+  /// same page (review 2026-12-12, finding B). `_pureAmountRe` accepts the comma
+  /// shape on purpose, so the interpreter has to know what a comma means.
+  /// `Money.tryParse` is the total function that already does: auto-detected
+  /// decimal comma, thousands grouping, 0-decimal currencies, capacity guard.
+  static int? _toMinor(String raw, Currency currency) =>
+      Money.tryParse(raw, currency)?.minorUnits;
 
   /// US card issuers by the words their statements actually print. Kept
   /// deliberately small — it is a floor for photo-OCR misses (a phone
@@ -599,23 +602,33 @@ class BillDraft {
     DateTime? now,
   }) {
     final at = now ?? DateTime.now();
-    final window = Duration(days: 90);
-    final back = const Duration(days: 7);
+    // The window is a *calendar* span, so it is measured in epoch days. Two
+    // bugs lived in the duration form: `Duration(days:)` is 24 hours and drifts
+    // across a DST transition (finding I), and `parseDateLoose` hands back UTC
+    // midnight while `at` is a local instant, so the documented inclusive edge
+    // at `now - 7d` failed at every hour but midnight (review 2026-12-12,
+    // finding K). On epoch days both representations name the same day and the
+    // spec's `-7d / +90d` means exactly what it says.
+    final today = epochDay(at);
     for (var i = 0; i < lines.length; i++) {
       if (!_dueRe.hasMatch(lines[i])) continue;
-      final confidence = i == 0 || _dateTokenIn(lines[i]) != null
-          ? FieldConfidence.high
-          : FieldConfidence.medium;
       // The value usually shares the line; OCR also splits it to the next.
       for (final j in [i, if (i + 1 < lines.length) i + 1]) {
         final tok = _dateTokenIn(lines[j]);
         if (tok == null) continue;
         final d = parseDateLoose(tok, yearFallback: at.year);
         if (d == null) continue;
-        if (d.isBefore(at.subtract(back)) || d.isAfter(at.add(window))) {
-          continue;
-        }
-        return (date: d, confidence: confidence);
+        final dd = epochDay(d);
+        if (dd < today - 7 || dd > today + 90) continue;
+        return (
+          // "same line high, next line medium" (e11 §4): the grade follows
+          // where the date token was actually found, not which line happened
+          // to carry the label — the old `i == 0` test handed HIGH to a
+          // next-line read simply because the label was the first line
+          // (review 2026-12-12, finding J).
+          date: d,
+          confidence: j == i ? FieldConfidence.high : FieldConfidence.medium,
+        );
       }
     }
     for (var i = 0; i < lines.length; i++) {
@@ -625,10 +638,14 @@ class BillDraft {
       if (tok == null) continue;
       final d = parseDateLoose(tok, yearFallback: at.year);
       if (d == null) continue;
-      if (d.difference(at).abs() > const Duration(days: 60)) continue;
-      final floated = d.add(const Duration(days: kPeriodFloatDays));
-      if (floated.isBefore(at)) continue;
-      return (date: floated, confidence: FieldConfidence.low);
+      final pd = epochDay(d);
+      if ((pd - today).abs() > 60) continue;
+      final floated = pd + kPeriodFloatDays;
+      if (floated < today) continue;
+      return (
+        date: dateFromEpochDay(floated),
+        confidence: FieldConfidence.low,
+      );
     }
     return null;
   }
@@ -700,6 +717,10 @@ class BillDraft {
     r'\bANNUAL(?:LY)?\b|\bYEARLY\b|EVERY\s+YEAR',
     caseSensitive: false,
   );
+  static final RegExp _semiAnnualRe = RegExp(
+    r'\bSEMI[-\s]?ANNUAL(?:LY)?\b|TWICE\s+A\s+YEAR|EVERY\s+(?:6|SIX)\s+MONTHS?',
+    caseSensitive: false,
+  );
   static final RegExp _quarterlyRe = RegExp(
     r'\bQUARTERLY\b|EVERY\s+(?:3|THREE)\s+MONTHS?',
     caseSensitive: false,
@@ -726,6 +747,15 @@ class BillDraft {
     // an explicit reading reports itself; monthly stays the statistical
     // default only when the paper says nothing ("monthly is the statistical
     // default", not a reading of the document).
+    // `SEMI-ANNUAL` contains `ANNUAL` and the hyphen is a word boundary, so
+    // the yearly rule matched it and laddered a twice-a-year premium twelve
+    // months apart at HIGH confidence (review 2026-12-12, finding L). The rule
+    // engine has no semi-annual frequency to fall back to, so the honest answer
+    // is the nearest one at medium: the editor marks it amber and a human fixes
+    // the ladder, instead of trusting a mis-read silently forever.
+    if (_semiAnnualRe.hasMatch(text)) {
+      return (BillFrequencyHint.yearly, FieldConfidence.medium);
+    }
     if (_yearlyRe.hasMatch(text)) {
       return (BillFrequencyHint.yearly, FieldConfidence.high);
     }

@@ -419,8 +419,16 @@ class _ManageScreenState extends State<ManageScreen> {
     try {
       await flow(db, docs);
     } on Object catch (e) {
+      // AI (review 2026-12-12): `$e` in the sentence puts a platform
+      // exception object — path, driver text, sometimes a stack-shaped
+      // message — on a snackbar in a shipping build. The thrown-String
+      // branch stays: those are user-written sentences this repo raises on
+      // purpose (`findMissingForeignRefs` and friends in the restore path).
+      // Everything else gets the fixed sentence here and its detail on the
+      // console, where the next bug report can find it.
+      debugPrint('manage: $what failed: $e');
       if (!mounted) return;
-      _snack(e is String ? e : 'That did not work: $e');
+      _snack(e is String ? e : 'That did not work.');
     }
   }
 
@@ -579,8 +587,13 @@ class _ManageScreenState extends State<ManageScreen> {
       // From here the widget tree may vanish at any moment — no context.
       await restore(backup);
     } on Object catch (e) {
+      // AI (review 2026-12-12): same rule as `_withStorage` — the restore
+      // path is exactly where a raw SqliteException used to reach the
+      // screen; a thrown String is still shown verbatim, everything else
+      // gets the fixed sentence and a console line.
+      debugPrint('manage: restore failed: $e');
       if (!mounted) return;
-      _snack('That did not work: $e');
+      _snack(e is String ? e : 'That did not work.');
     }
   }
 
