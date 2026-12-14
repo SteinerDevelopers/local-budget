@@ -766,26 +766,35 @@ package-apk-free:
       # A store listing, a kit manifest, and a user's upgrade decision all key
       # off this line, and until now nothing in CI ever read it.
       #
-      # A demonstrated mismatch fails. A missing aapt does NOT: this job has no
-      # aapt in its image today, and a gate that cannot run must not be allowed
-      # to break packaging — it says so in the log instead, loudly, and the
-      # absence is the finding. Escalating that to a hard requirement is an
-      # owner call (report-only law).
+      # Both branches fail (owner direction 2026-12-13): a demonstrated
+      # mismatch, and an unlocatable tool. A gate that cannot run must not
+      # package silently — the pattern is widget-dex-gate.sh's, "silence never
+      # reads clean". The tool is expected here: `flutter build apk` above has
+      # already run the Android SDK, and apksigner's line in kit-release is
+      # proof that $ANDROID_HOME/build-tools/* exists in this image (job 8874).
+      # The contrast with that line is deliberate and worth stating: apksigner
+      # there is a *reporting* tool and the house ruling keeps it best-effort
+      # so a release act is never killed by a cosmetic miss; this one asserts
+      # the artifact's identity, which is what the store listing and the kit
+      # manifest are keyed on, so the owner ruled it fatal.
       AAPT="$(command -v aapt 2>/dev/null || ls "$ANDROID_HOME"/build-tools/*/aapt 2>/dev/null | tail -1)"
-      if [ -n "$AAPT" ]; then
-        "$AAPT" dump badging "$CI_PROJECT_DIR/out/app-free-release.apk" \
-          > "$CI_PROJECT_DIR/out/badge-free.txt"
-        got=$(sed -n "s/^package: name='\\([^']*\\)' versionCode='\\([0-9]*\\)' versionName='\\([^']*\\)'.*/\\2 \\3/p" \
-          "$CI_PROJECT_DIR/out/badge-free.txt")
-        want=$(sed -n 's/^version: \([0-9][0-9.]*\)+\([0-9]*\).*/\2 \1/p' pubspec.yaml)
-        echo "artifact badges versionCode/versionName: $got   (pubspec: $want)"
-        [ "$got" = "$want" ] || {
-          echo "the artifact does not carry the version the source declares"
-          exit 1
-        }
-      else
-        echo "REPORT-ONLY: aapt unavailable in this image — version NOT verified"
+      if [ -z "$AAPT" ]; then
+        echo "no aapt found: PATH had none, and '$ANDROID_HOME/build-tools/*/aapt' matched nothing."
+        echo "The build image is missing the build-tools entry that aapt ships in."
+        echo 'Remedy: sdkmanager --install "build-tools;<version the app targets>"'
+        echo "then re-run; runner-probe and runner-probe-r2 list what each box has."
+        exit 1
       fi
+      "$AAPT" dump badging "$CI_PROJECT_DIR/out/app-free-release.apk" \
+        > "$CI_PROJECT_DIR/out/badge-free.txt"
+      got=$(sed -n "s/^package: name='\\([^']*\\)' versionCode='\\([0-9]*\\)' versionName='\\([^']*\\)'.*/\\2 \\3/p" \
+        "$CI_PROJECT_DIR/out/badge-free.txt")
+      want=$(sed -n 's/^version: \([0-9][0-9.]*\)+\([0-9]*\).*/\2 \1/p' pubspec.yaml)
+      echo "artifact badges versionCode/versionName: $got   (pubspec: $want)"
+      [ "$got" = "$want" ] || {
+        echo "the artifact does not carry the version the source declares"
+        exit 1
+      }
       # Hash the bytes this job produced, by name, before they leave the
       # job (flavor-named digest file: two jobs sharing one filename let a
       # later download silently replace the earlier attestation — the
@@ -1005,6 +1014,12 @@ runner-probe:
       command -v flutter >/dev/null && flutter --version | head -1 || echo "flutter MISSING"
       command -v node >/dev/null && node --version || echo "node MISSING"
       command -v sdkmanager >/dev/null && echo "android-sdk present" || echo "android-sdk MISSING"
+      # Badging tool, probed rather than assumed: the packaging job's version
+      # gate is fatal and reads $ANDROID_HOME/build-tools/*/aapt (see
+      # package-apk-free), so which boxes actually have it is a fact about the
+      # fleet, not a guess. Runs on both members via the anchors below.
+      AAPT="$(command -v aapt 2>/dev/null || ls "$ANDROID_HOME"/build-tools/*/aapt 2>/dev/null | tail -1)"
+      if [ -n "$AAPT" ]; then echo "aapt present: $AAPT"; else echo "aapt MISSING"; fi
       echo "== executor =="; echo "HOME=$HOME PWD=$PWD CI_RUNNER_DESCRIPTION=$CI_RUNNER_DESCRIPTION"
 
 # Same probe pinned to the second fleet member (SteinerRunner2), so a
