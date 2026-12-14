@@ -18,7 +18,7 @@
 // #35 — projection of stored bill rules for the Bills tab (design e3 §2.3)
 // plus the mark-paid path (§3.4's explicit, immediate sibling of lazy
 // materialization). Pure-ish: repository in, view-ready rows out.
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 
 import 'package:budget/budget.dart' as bud;
 import 'package:core/core.dart'
@@ -235,6 +235,7 @@ final class MaterializeOutcome {
   const MaterializeOutcome({
     required this.insertedRuleIds,
     required this.pausedRuleIds,
+    required this.rearmedRuleIds,
     required this.skipped,
   });
 
@@ -244,12 +245,72 @@ final class MaterializeOutcome {
   /// Rules >365 days stale — surfaced as "paused?", never inserted (§3.4).
   final List<int> pausedRuleIds;
 
+  /// Rules re-armed with their still-future reminder (owner ruling B + A,
+  /// review ledger item 1): the sweep's selection, in rule order.
+  final List<int> rearmedRuleIds;
+
   /// The pass was a no-op: same calendar day already ran, or a pass is
   /// already in flight (rapid resumes, issue #36).
   final bool skipped;
 }
 
+/// Rules whose reminder this pass re-arms: notify on, not archived, and a
+/// stored due day still in the future relative to [todayEpoch]. Past-due
+/// rules are excluded because the materialise loop above already advanced
+/// them and armed their new occurrence. Pure so the selection is testable
+/// without the notifications plugin (same hermetic rule as bill_notifier_test).
+///
+/// The day is read with [storedEpochDay] over the stored instant, never by
+/// dividing the milliseconds: `nextDueMs` is written by [dayFromEpoch], which
+/// returns a **local** midnight, so a division asks the UTC calendar and reads
+/// one day young east of Greenwich — a Berlin rule would have been re-armed for
+/// the day before its due date. This branch used to restate that read so it was
+/// correct on its own base; !91 landed the helper on `main`, so it calls it.
+List<RecurringRule> rulesToRearm(
+  List<RecurringRule> rules, {
+  required int todayEpoch,
+}) => [
+  for (final r in rules)
+    if (r.notify && !r.archived && storedEpochDay(r.nextDueMs) > todayEpoch) r,
+];
+
+/// The sweep itself: select and re-arm, once per process. Silent (no
+/// askPermission — F5: a machine's decision never interrupts a person for
+/// consent). Returns the selected rules so the outcome can report them.
+Future<List<RecurringRule>> _sweepRearms(
+  LedgerRepository repo,
+  int todayEpoch,
+) async {
+  if (_rearmSwept) return const [];
+  _rearmSwept = true;
+  final toRearm = rulesToRearm(await repo.rules(), todayEpoch: todayEpoch);
+  for (final r in toRearm) {
+    await BillNotifier.schedule(
+      ruleId: r.id,
+      name: r.name,
+      // The stored instant is already the day to fire on (a local midnight, by
+      // dayFromEpoch's contract); rebuilding it through epoch days and back
+      // would reintroduce the UTC-calendar read the predicate above avoids.
+      due: DateTime.fromMillisecondsSinceEpoch(r.nextDueMs),
+    );
+  }
+  return toRearm;
+}
+
 bool _materializeRunning = false;
+
+/// Once-per-process latch for the re-arm sweep (owner ruling B + A, review
+/// ledger item 1). Per-process is the right key because a new process is what
+/// a reboot guarantees — Android discards pending notifications at reboot, so
+/// the first time any code path reaches the bills pass after launch is exactly
+/// when the reminders lost to the reboot must be re-armed. Not persisted: the
+/// point is that *this* process has not swept yet.
+bool _rearmSwept = false;
+
+/// Test seam: pretend the process just started (a reboot) so the next pass
+/// sweeps again. The latch is file-local and unpersisted by design.
+@visibleForTesting
+void resetRearmSweepLatch() => _rearmSwept = false;
 
 /// The app-open pass (§3.4): rules with `nextDue ≤ today` get one
 /// as-if-manual transaction (source `manual`, note `Bill: <name>`) through
@@ -295,6 +356,7 @@ Future<MaterializeOutcome> materializeDueBills(
     return const MaterializeOutcome(
       insertedRuleIds: [],
       pausedRuleIds: [],
+      rearmedRuleIds: [],
       skipped: true,
     );
   }
@@ -305,15 +367,22 @@ Future<MaterializeOutcome> materializeDueBills(
     final last = await repo.billsLastMaterializeMs();
     if (last != null &&
         epochDayOf(DateTime.fromMillisecondsSinceEpoch(last)) == todayEpoch) {
-      return const MaterializeOutcome(
-        insertedRuleIds: [],
-        pausedRuleIds: [],
+      // Day-gate hit: materialisation is a no-op, but the sweep still runs —
+      // this is the common reboot shape (pass ran earlier today, phone
+      // rebooted, user reopens the app). Once per process, whichever path
+      // reaches it first.
+      final toRearm = await _sweepRearms(repo, todayEpoch);
+      return MaterializeOutcome(
+        insertedRuleIds: const [],
+        pausedRuleIds: const [],
+        rearmedRuleIds: [for (final r in toRearm) r.id],
         skipped: true,
       );
     }
     final outcome = const MaterializeOutcome(
       insertedRuleIds: [],
       pausedRuleIds: [],
+      rearmedRuleIds: [],
       skipped: false,
     );
     final rules = await repo.rules();
@@ -352,10 +421,22 @@ Future<MaterializeOutcome> materializeDueBills(
         );
       }
     }
+    // Re-arm sweep (owner ruling B + A, review ledger item 1): Android
+    // discards pending notifications at reboot, and the materialise loop
+    // above only arms rules that came due *this* pass — a future-due rule's
+    // reminder was lost with the process. Re-arm those silently: no
+    // askPermission, same background-schedules-silently rule as the loop
+    // (F5). Idempotent by construction: BillNotifier.schedule keys the
+    // plugin slot on the rule id and its past-trigger guard drops a fire at
+    // or before now, so re-arming the same future date replaces the pending
+    // notification instead of stacking a second one. The latch makes it once
+    // per process — the day-gate path above sweeps too, first path wins.
+    final toRearm = await _sweepRearms(repo, todayEpoch);
     await repo.setBillsLastMaterializeMs(today.millisecondsSinceEpoch);
     return MaterializeOutcome(
       insertedRuleIds: [for (final o in plan.due) o.ruleId],
       pausedRuleIds: plan.pausedRuleIds,
+      rearmedRuleIds: [for (final r in toRearm) r.id],
       skipped: false,
     );
   } finally {

@@ -163,6 +163,21 @@ network (decision 8 — the promise stays literal). Because Doze may deliver
 late, the sheet's "Due" rows are the truth and the notification is the hint;
 the Help article says exactly that.
 
+### 5.1 Reboots and the re-arm sweep (owner ruling B + A, review ledger item 1)
+
+Reminders are inexact by design — a ±60-minute window, never an exact alarm.
+Android discards pending notifications when the phone reboots, so a reboot
+costs every armed reminder, not just today's. The app re-arms them the first
+time it is opened after the reboot: a once-per-process sweep in the bills
+pass re-schedules reminders for rules whose stored due day is still in the
+future, independent of the pass's once-a-day materialisation gate — a reboot
+guarantees a new process, and the new process is what triggers the sweep.
+Re-arming the same rule id with the same date replaces the pending
+notification — one reminder per rule, never a stack. The residual limit: a
+phone that reboots and never opens the app again will not remind. There is no
+background service to fix that (decision 8), and nothing here claims exact
+delivery.
+
 ## 6. Tokens & motion
 
 No new tokens (E1 §6 still holds): progress fill `primary`, over-target fill
