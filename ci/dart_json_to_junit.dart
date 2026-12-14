@@ -98,8 +98,19 @@ void main(List<String> args) {
       case 'error':
         final c = cases[ev['testID'] as int?];
         if (c == null) break;
-        c.error = '${ev['error'] ?? ''}';
-        c.stack = '${ev['stackTrace'] ?? ''}';
+        // A test can emit several error events: the assertion failure, then
+        // runner noise like "This test failed after it had already
+        // completed." Keep them all — the last one used to overwrite the
+        // real exception, which is how an errored test could end up with no
+        // exception text at all.
+        final msg = '${ev['error'] ?? ''}'.trimRight();
+        if (msg.isNotEmpty) {
+          c.error = c.error.isEmpty ? msg : '${c.error}\n$msg';
+        }
+        final st = '${ev['stackTrace'] ?? ''}'.trimRight();
+        if (st.isNotEmpty) {
+          c.stack = c.stack.isEmpty ? st : '${c.stack}\n$st';
+        }
         break;
       case 'testDone':
         final id = ev['testID'] as int;

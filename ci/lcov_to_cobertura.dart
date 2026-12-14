@@ -89,6 +89,36 @@ void main(List<String> args) {
   output.parent.createSync(recursive: true);
   output.writeAsStringSync(sb.toString());
   stdout.writeln('COVERAGE TOTAL: ${(rate * 100).toStringAsFixed(1)}%');
+
+  // Report-only money-path line (owner ruling 2026-12-14): same lcov data,
+  // filtered to the ledger/backup/integrity paths. Never a verdict — no
+  // threshold, and an empty filter prints "unavailable" and moves on.
+  const moneyPaths = [
+    'packages/data/lib/src/ledger_repository.dart',
+    'packages/data/lib/src/backup.dart',
+    'packages/data/lib/src/backup_crypto.dart',
+    'packages/data/lib/src/restore_gate.dart',
+  ];
+  final matched = fileTotals.keys.where((p) {
+    if (moneyPaths.contains(p)) return true;
+    return p.startsWith('packages/data/lib/src/') && p.contains('integrity');
+  }).toList();
+  if (matched.isEmpty) {
+    stdout.writeln(
+      'COVERAGE MONEY-PATHS: unavailable (no matching lcov entries)',
+    );
+  } else {
+    var mlf = 0, mlh = 0;
+    for (final p in matched) {
+      mlf += fileTotals[p]![0];
+      mlh += fileTotals[p]![1];
+    }
+    final mrate = mlf == 0 ? 0.0 : mlh / mlf;
+    stdout.writeln(
+      'COVERAGE MONEY-PATHS: ${(mrate * 100).toStringAsFixed(1)}% '
+      '(files: ${matched.length}, lines: $mlh/$mlf)',
+    );
+  }
 }
 
 String _esc(String s) => s
