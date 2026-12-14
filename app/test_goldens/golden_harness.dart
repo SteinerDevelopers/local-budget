@@ -19,6 +19,15 @@
 // default `flutter test` (test/ only) never runs goldens locally — refs are
 // CI-generated on the pinned Flutter (see .gitlab-ci.yml goldens jobs);
 // rendering on the dev machine's SDK would produce false diffs.
+//
+// The image pins the rasterizer and loadRoboto() pins the glyphs; the CI jobs
+// pin the third input with libfaketime (GOLDEN_FAKE_TIME, Etc/UTC), because
+// the fixtures below are built from DateTime.now() and the headers print that
+// month. Without it the refs captured on 2026-11-24 failed every pipeline from
+// 1 December on — twelve screens, twelve month labels, no code change. So: a
+// golden fails because something was designed differently, never because a
+// month turned over. Local golden runs therefore need the same prefix:
+//   TZ=Etc/UTC faketime "2026-11-24 12:00:00" flutter test test_goldens
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -79,6 +88,49 @@ ThemeData goldTheme(Brightness brightness) {
       ? AppTheme.light()
       : AppTheme.dark();
   return theme.copyWith(textTheme: theme.textTheme.apply(fontFamily: 'Roboto'));
+}
+
+/// The CI jobs render the golden surface under a frozen wall clock (libfaketime,
+/// `GOLDEN_FAKE_TIME`), because the fixtures in `golden_test.dart` are built
+/// from `DateTime.now()` and several headers print that month: unpinned, every
+/// pipeline from the first of a month fails against last month's refs (12
+/// screens on 2026-12-01, refs captured 2026-11-24, no widget touched).
+///
+/// Printing a date from the job shell only proves the wrapper ran. This proves
+/// the process that actually paints sees it — the Dart VM's own
+/// `DateTime.now()` must land on the pinned calendar day. Seconds drift, and
+/// they may: fake time advances at real speed and compilation takes some, so
+/// the DAY is the contract, which is the granularity the refs depend on.
+///
+/// A run without the variable throws instead of rendering a diff that is really
+/// a calendar — same reason the refs are CI-only in the first place.
+void requireFrozenClock() {
+  final want = Platform.environment['GOLDEN_FAKE_TIME']?.trim();
+  final now = DateTime.now();
+  final seen =
+      '${now.year.toString().padLeft(4, '0')}-'
+      '${now.month.toString().padLeft(2, '0')}-'
+      '${now.day.toString().padLeft(2, '0')}';
+  if (want == null || want.isEmpty) {
+    throw StateError(
+      'GOLDEN_FAKE_TIME is unset — goldens would render against the real '
+      'calendar and disagree with refs generated under the frozen clock. Run '
+      'them as: TZ=Etc/UTC faketime "<the pinned instant>" flutter test '
+      'test_goldens',
+    );
+  }
+  final pinned = want.length >= 10 ? want.substring(0, 10) : want;
+  if (seen != pinned) {
+    throw StateError(
+      'the golden render is not on the frozen clock: the Dart VM sees $seen, '
+      'GOLDEN_FAKE_TIME says $pinned — libfaketime reached the shell and not '
+      'the process under test.',
+    );
+  }
+  // This line, not an echoed `date` subprocess, is the acceptance record that
+  // the render was deterministic.
+  // ignore: avoid_print
+  print('golden clock: Dart VM sees $seen (pinned $pinned)');
 }
 
 /// Standalone-widget host (TransactionRow, BalanceStrip, EmptyMonth).

@@ -473,11 +473,31 @@ goldens:
   stage: test
   image: ghcr.io/cirruslabs/flutter:stable # same image as app-test: identical font rasterizer
   tags: [SteinerRunner]
+  # Goldens compare pixels, so their inputs are: the image (pinned above), the
+  # fonts (loaded explicitly from the SDK cache in golden_harness.dart), the
+  # locale, and THE DATE. The last one was unpinned and it bites on the first
+  # pipeline of every month: golden_test.dart builds its fixtures with
+  # monthIndexOf(DateTime.now()) and the headers print that month, so the refs
+  # captured on 2026-11-24 (f103406) fail on 1 December — 12 screens, on every
+  # branch including main, with nobody having touched a widget.
+  # Fix: run the render under a frozen clock (libfaketime, LD_PRELOAD —
+  # DateTime.now() follows, wall-clock speed does not, so timers still run at
+  # real speed). Same instant for goldens and goldens:generate, so refs stay
+  # valid indefinitely and a golden fails only when a person changed something.
+  # Changing GOLDEN_FAKE_TIME invalidates every ref, by design: regenerate in
+  # the same change that moves it.
+  variables:
+    GOLDEN_FAKE_TIME: "2026-11-24 12:00:00"
+    GOLDEN_TZ: "Etc/UTC"
   rules:
     - changes:
         - app/lib/**/*
         - app/test_goldens/**/*
         - app/pubspec.lock
+        # This file IS part of the render environment (image, fonts, frozen
+        # clock), so a change here must re-verify the pixels — otherwise the
+        # push that moves GOLDEN_FAKE_TIME would not run the job that proves it.
+        - .gitlab-ci.yml
   cache:
     key:
       files:
@@ -485,17 +505,31 @@ goldens:
     paths:
       - .pub-cache/
   before_script:
-    - apt-get update -qq && apt-get install -y -qq --no-install-recommends libsqlite3-0
+    # faketime is part of the pin, not a nicety: if it cannot be installed the
+    # run would silently drift again month over month, so the absence of the
+    # tool fails the job with its name instead of rendering against real time.
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends libsqlite3-0 faketime
+    - command -v faketime >/dev/null || { echo "faketime MISSING — the golden clock pin cannot be applied; refusing to render against real time"; exit 1; }
   script:
     - |
       set -e
       cd app
+      # Two clocks printed: the real one and the shell's view of the pinned
+      # one. They prove libfaketime is installed and wraps the command; the
+      # proof that the PROCESS UNDER TEST is on that clock is the line the
+      # suite itself prints ("golden clock: Dart VM sees …"), and the suite
+      # refuses to run when it is not — golden_harness.dart requireFrozenClock.
+      echo "clock: real   $(date -u '+%Y-%m-%d %H:%M:%S %Z')"
+      echo "clock: pinned $(TZ=$GOLDEN_TZ faketime "$GOLDEN_FAKE_TIME" date '+%Y-%m-%d %H:%M:%S %Z') (GOLDEN_FAKE_TIME)"
+      # Refs are committed to the repo, so an empty refs directory is a broken
+      # checkout, not a bootstrap state. Comparing nothing used to print a
+      # green; a green must mean pixels were compared.
       if ! ls test_goldens/goldens/*.png > /dev/null 2>&1; then
-        echo "no golden refs in repo yet — play the goldens:generate job, then commit its artifacts"
-        exit 0
+        echo "no golden refs found in app/test_goldens/goldens — nothing was compared; refusing to report a pass (play goldens:generate and commit its artifacts)"
+        exit 1
       fi
       flutter pub get
-      flutter test test_goldens --reporter compact
+      TZ=$GOLDEN_TZ faketime "$GOLDEN_FAKE_TIME" flutter test test_goldens --reporter compact
   artifacts:
     when: always
     paths:
@@ -509,6 +543,11 @@ goldens:generate:
   stage: test
   when: manual
   image: ghcr.io/cirruslabs/flutter:stable
+  # Same frozen clock as the comparison job, or the refs it writes are valid
+  # for the month they were born in (see goldens above for the whole reason).
+  variables:
+    GOLDEN_FAKE_TIME: "2026-11-24 12:00:00"
+    GOLDEN_TZ: "Etc/UTC"
   tags: [SteinerRunner]
   cache:
     key:
@@ -517,13 +556,15 @@ goldens:generate:
     paths:
       - .pub-cache/
   before_script:
-    - apt-get update -qq && apt-get install -y -qq --no-install-recommends libsqlite3-0
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends libsqlite3-0 faketime
+    - command -v faketime >/dev/null || { echo "faketime MISSING — refusing to generate refs against real time"; exit 1; }
   script:
     - |
       set -e
       cd app
+      echo "clock: pinned $(TZ=$GOLDEN_TZ faketime "$GOLDEN_FAKE_TIME" date '+%Y-%m-%d %H:%M:%S %Z') (GOLDEN_FAKE_TIME)"
       flutter pub get
-      flutter test test_goldens --update-goldens --reporter compact
+      TZ=$GOLDEN_TZ faketime "$GOLDEN_FAKE_TIME" flutter test test_goldens --update-goldens --reporter compact
   artifacts:
     paths:
       - app/test_goldens/goldens
@@ -1004,9 +1045,23 @@ runner-probe:
   when: manual
   allow_failure: true
   tags: [SteinerRunner]
+  # Measure the environment the gate actually runs in. These jobs inherited the
+  # default alpine:3.22, so every "MISSING" line they printed was a true fact
+  # about a stripped Alpine container and no fact at all about the box or about
+  # packaging — under the docker executor a job cannot see the host's SDK. The
+  # version gate in package-apk-free reads $ANDROID_HOME/build-tools/*/aapt
+  # inside localbudget-e2e:latest, so that is the image this probe plays in.
+  # What it still cannot do is report host tooling; say so rather than imply it.
+  image: localbudget-e2e:latest
+  # The probe reads the environment; it does not read the repo. That image is
+  # an emulator image and is not promised a `git`, so don't let the clone be
+  # the thing that fails before the measurement is taken.
+  variables:
+    GIT_STRATEGY: none
   script: &probe-script
     - |
       echo "== identity =="; hostname; uname -a; head -2 /etc/os-release 2>/dev/null
+      echo "container image (this is what is measured, NOT the host): localbudget-e2e:latest"
       echo "== cpu-ram =="; nproc; free -h | head -2
       echo "== kvm =="; ls -l /dev/kvm 2>&1 || true; grep -cE 'vmx|svm' /proc/cpuinfo || true
       echo "== shm =="; df -h /dev/shm | tail -1
@@ -1035,6 +1090,13 @@ runner-probe-r2:
   when: manual
   allow_failure: true
   tags: [SteinerRunner2]
+  # Same image and same no-clone rule as runner-probe (localbudget-e2e is baked
+  # into runner 2's own store by bake-e2e-image-r2), so the two probes answer
+  # the same question on the two boxes instead of one measuring alpine and one
+  # measuring the packaging image.
+  image: localbudget-e2e:latest
+  variables:
+    GIT_STRATEGY: none
   script: *probe-script
 
 # One-off bake of localbudget-e2e:latest into runner 2's own image store so
