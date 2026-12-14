@@ -57,7 +57,10 @@ void main() {
     await pumpGate(tester);
     expect(find.text('Fast scanning uses Google\u2019s scanner'), findsOne);
     // Owner copy law: the decline rung names its real capability.
-    expect(find.textContaining('still reads the text on your device'), findsOne);
+    expect(
+      find.textContaining('still reads the text on your device'),
+      findsOne,
+    );
     await tester.tap(find.byKey(const Key('scanner-consent-fast')));
     await tester.pumpAndSettle();
     expect(intake.allowScanner, isTrue);

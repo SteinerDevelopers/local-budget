@@ -212,7 +212,9 @@ void main() {
       expect(result!.amount, Money(500, _usd));
     });
 
-    testWidgets('calendar pick collapses the strip like the chips do', (tester) async {
+    testWidgets('calendar pick collapses the strip like the chips do', (
+      tester,
+    ) async {
       // Bug (owner report, 2026-11-06): after a Calendar pick the row stayed
       // in strip mode, so `Add note` was unreachable — backdated entries
       // could not take a note in the same pass.

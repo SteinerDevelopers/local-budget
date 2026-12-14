@@ -75,9 +75,8 @@ void main() {
     );
   }
 
-  Future<WidgetSnapshot> build() async => decodeWidgetSnapshot(
-    utf8.encode(await service.buildSnapshot()),
-  );
+  Future<WidgetSnapshot> build() async =>
+      decodeWidgetSnapshot(utf8.encode(await service.buildSnapshot()));
 
   test('aggregates, budget frame and privacy-only keys', () async {
     final groceries = await category('Groceries');
@@ -115,10 +114,10 @@ void main() {
     expect(s.budgetSpentMinor, 7900 + 5800); // no overall target → sum of lines
     expect(s.budgetLimitMinor, 25000);
     // Tightest first — the overspent "Fun" leads, exactly like the sheet.
-    expect(
-      s.envelopes.map((e) => (e.name, e.remainingMinor)).toList(),
-      [('Fun', -800), ('Groceries', 12100)],
-    );
+    expect(s.envelopes.map((e) => (e.name, e.remainingMinor)).toList(), [
+      ('Fun', -800),
+      ('Groceries', 12100),
+    ]);
     // §4.4: the wire document holds nothing but the allow-list.
     expect(
       (jsonDecode(await service.buildSnapshot()) as Map).keys.toList(),
@@ -157,20 +156,23 @@ void main() {
     expect(s.envelopes, isEmpty);
   });
 
-  test('start publishes at once; ledger churn debounces behind the timer', () async {
-    service.start();
-    await Future<void>.delayed(const Duration(milliseconds: 50));
-    expect(published.length, 1); // cold-start write
+  test(
+    'start publishes at once; ledger churn debounces behind the timer',
+    () async {
+      service.start();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(published.length, 1); // cold-start write
 
-    final groceries = await category('Groceries');
-    await spend(catId: groceries, date: DateTime(2026, 11, 4), minor: 100);
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-    expect(published.length, 1); // still coalescing (30 s debounce)
+      final groceries = await category('Groceries');
+      await spend(catId: groceries, date: DateTime(2026, 11, 4), minor: 100);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(published.length, 1); // still coalescing (30 s debounce)
 
-    await service.flush();
-    expect(published.length, 2); // manual flush wins the race
-    service.stop();
-  });
+      await service.flush();
+      expect(published.length, 2); // manual flush wins the race
+      service.stop();
+    },
+  );
 
   test('resume re-arms the stream after the month rolls over', () async {
     var now = DateTime(2026, 11, 30, 23, 58);

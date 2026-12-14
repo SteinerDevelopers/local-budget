@@ -89,16 +89,16 @@ void main() {
   }
 
   group('detail attachment (§4, listing)', () {
-    testWidgets('a row with an original shows the thumb and opens the viewer',
-        (tester) async {
+    testWidgets('a row with an original shows the thumb and opens the viewer', (
+      tester,
+    ) async {
       final dir = Directory.systemTemp.createTempSync('attach-test');
       try {
-        final rel =
-            AttachmentStore(dir).saveOriginal(
-              png,
-              extension: 'png',
-              source: TransactionSource.cameraScan,
-            );
+        final rel = AttachmentStore(dir).saveOriginal(
+          png,
+          extension: 'png',
+          source: TransactionSource.cameraScan,
+        );
         await seed(imageRef: rel, merchant: 'Walmart');
         await pumpLedger(tester, AttachmentStore(dir));
 
@@ -141,10 +141,7 @@ void main() {
         await pumpLedger(tester, AttachmentStore(dir));
         await tester.tap(find.text('Food').first);
         await tester.pumpAndSettle();
-        expect(
-          find.byKey(const Key('detail-attachment-thumb')),
-          findsNothing,
-        );
+        expect(find.byKey(const Key('detail-attachment-thumb')), findsNothing);
         // and the sheet itself is the normal one
         expect(find.byKey(const Key('detail-delete')), findsOneWidget);
       } finally {

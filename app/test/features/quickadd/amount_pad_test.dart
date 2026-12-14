@@ -143,8 +143,9 @@ void main() {
       test('mid-typed states come back verbatim', () {
         expect((AmountPad(currency: usd)..restore('0.')).display, '0.');
         expect(
-            (AmountPad(currency: usd)..restore('12.30')).money.minorUnits,
-            1230);
+          (AmountPad(currency: usd)..restore('12.30')).money.minorUnits,
+          1230,
+        );
         expect((AmountPad(currency: usd)..restore('.5')).money.minorUnits, 50);
         expect((AmountPad(currency: usd)..restore('')).isPlaceholder, isTrue);
       });
