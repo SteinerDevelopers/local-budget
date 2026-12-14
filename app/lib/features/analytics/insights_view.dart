@@ -26,7 +26,7 @@ import 'dart:typed_data';
 
 import 'package:budget/budget.dart'
     show DayRange, RangeDelta, RecurringSuggestion;
-import 'package:core/core.dart' show Money;
+import 'package:core/core.dart' show AppClock, Money;
 import 'package:data/data.dart' show LedgerRepository, ReportWorkbook;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
@@ -86,7 +86,7 @@ class InsightsView extends StatefulWidget {
 
 class _InsightsViewState extends State<InsightsView> {
   late final AnalyticsService _service = AnalyticsService(widget.repository);
-  final DateTime _today = DateTime.now();
+  final DateTime _today = AppClock.now();
   late DayRange _range = dayRangeFor(RangePreset.thisMonth, today: _today);
   bool _compare = true;
 
@@ -166,7 +166,7 @@ class _InsightsViewState extends State<InsightsView> {
     setState(() => _exporting = true);
     try {
       final data = await _exports.build(r);
-      final now = DateTime.now();
+      final now = AppClock.now();
       final Uint8List bytes;
       final String name;
       if (choice == _ReportFormat.pdf) {

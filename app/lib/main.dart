@@ -45,6 +45,7 @@ import 'features/support/transfer.dart';
 import 'features/widgets/widget_bridge.dart';
 import 'features/widgets/widget_snapshot_service.dart';
 import 'flavor.dart';
+import 'package:core/core.dart';
 
 /// The navigator notification taps resolve against (§5: tap opens the bill).
 final appNavigatorKey = GlobalKey<NavigatorState>();
@@ -336,7 +337,7 @@ void _openWidgetRoute(LedgerRepository repository, String route) {
       showBudgetsSheet(
         context,
         repository: repository,
-        monthIndex: monthIndexOf(DateTime.now()),
+        monthIndex: monthIndexOf(AppClock.now()),
         capture: _capture,
       );
     case 'capture':
@@ -376,7 +377,7 @@ void _openBillRule(LedgerRepository repository, int ruleId) {
   showBudgetsSheet(
     context,
     repository: repository,
-    monthIndex: monthIndexOf(DateTime.now()),
+    monthIndex: monthIndexOf(AppClock.now()),
     focusBillId: ruleId,
     capture: _capture,
   );

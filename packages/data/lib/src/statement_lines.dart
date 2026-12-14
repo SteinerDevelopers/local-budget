@@ -17,7 +17,7 @@
 
 import 'dart:convert';
 
-import 'package:core/core.dart' show Currency;
+import 'package:core/core.dart' show AppClock, Currency;
 
 import 'csv_import.dart';
 
@@ -144,7 +144,7 @@ class StatementLines {
     DateTime? now,
     StatementLayout? layout,
   }) {
-    final at = _day(now ?? DateTime.now());
+    final at = _day(now ?? AppClock.now());
     final cleaned = [for (final l in lines) l.replaceAll('\u00a0', ' ').trim()]
       ..removeWhere((l) => l.isEmpty);
     if (cleaned.isEmpty) return null;

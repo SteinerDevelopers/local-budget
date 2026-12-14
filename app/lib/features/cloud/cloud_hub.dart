@@ -25,6 +25,7 @@ import 'package:data/data.dart';
 
 import 'cloud_config.dart';
 import 'secret_store.dart';
+import 'package:core/core.dart';
 
 /// Uploads [bytes] then prunes per §3.2 — the CloudTarget-shaped twin of
 /// WebdavClient.putAndPrune, so the Drive follow-up reuses this flow.
@@ -86,7 +87,7 @@ class CloudHub {
 
   /// §3.2 object name for a new upload on [d].
   String nextObjectName() =>
-      backupObjectName(profileName: profileName, now: DateTime.now());
+      backupObjectName(profileName: profileName, now: AppClock.now());
 
   Future<void> upsert(CloudDestination d, {String? password}) async {
     // load() hands out an unmodifiable view — edit a copy.

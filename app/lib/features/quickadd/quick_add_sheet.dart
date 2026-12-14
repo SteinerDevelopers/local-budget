@@ -123,7 +123,7 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
   late final AmountPad _pad;
   late EntryKind _kind = widget.initialKind;
   late int? _categoryId = widget.initialCategoryId;
-  DateTime _day = DateTime.now();
+  DateTime _day = AppClock.now();
 
   bool _dateStripOpen = false;
   bool _noteActive = false;
@@ -431,14 +431,14 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
   );
 
   Future<void> _openCalendar() async {
-    final today = DateTime.now();
+    final today = AppClock.now();
     final picked = await showDatePicker(
       context: context,
       initialDate: _day,
       firstDate: DateTime(2015),
       // Planning app: envelope budgets are written ahead of the month, and
       // the owner's approved demo table itself lands dates after "today" —
-      // DateTime.now() made tomorrow unselectable (owner-report during the
+      // AppClock.now() made tomorrow unselectable (owner-report during the
       // 2026-11-06 manual-entry pass). One year ahead; easy to veto/tune.
       lastDate: DateTime(
         today.year,
@@ -507,7 +507,7 @@ class _OptionalRow extends StatelessWidget {
     }
 
     if (stripOpen) {
-      final now = DateTime.now();
+      final now = AppClock.now();
       // FittedBox(scaleDown) per §5: at 1.3× text scale three labels exceed
       // a 360 dp sheet, so the strip shrink-wraps proportionally instead of
       // clipping or ellipsizing. (A Flexible/Spacer mix cannot do this —

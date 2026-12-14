@@ -482,12 +482,26 @@ goldens:
   # Freezing the clock here was tried (cb6bd62: libfaketime 0.9.10-2.1,
   # TZ=Etc/UTC, both golden jobs) and MEASURED to fail: `faketime … date`
   # printed the pinned instant, and the suite then sat at "loading
-  # golden_test.dart" for 22 minutes against a ~4-minute baseline, on both jobs
-  # and still when one ran alone. Reverted rather than shipped half-working; a
-  # green that depends on a tool that hangs the runner is not a green.
-  # The durable fix is a clock seam the harness sets (owner-pending). Until it
-  # lands, the suite prints the calendar it rendered on — that line is the one
-  # to read before believing a goldens pass in a month the refs have not seen.
+  # golden_test.dart" — three jobs across pipelines 1165 and 1166, the last of
+  # them producing nothing for 53 minutes before it was cancelled — against a
+  # ~4-minute baseline for the same job unfaked (12652, 12671). Reverted rather
+  # than shipped half-working; a green that depends on a tool that hangs the
+  # runner is not a green.
+  # The date is therefore pinned in code (1b969ec): golden_harness.dart pins
+  # AppClock at 2026-11-24 12:00 local and proves the pin from inside the
+  # isolate that paints, so refs stop expiring on the first of the month. That
+  # holds only while nothing reads the wall clock beside the seam, which is what
+  # tools/ci/clock-seam-guard.sh checks before a single pixel is rendered.
+  variables:
+    # The zone is an input to these pixels, not an environment detail. Measured
+    # 2026-12-14 with the clock pinned and everything else identical: the bills
+    # list rendered "Due Mon 5 Oct" at TZ=Etc/UTC and "Due Sun 4 Oct" at
+    # TZ=Asia/Kathmandu, both _testImage.png files differing by md5 — due dates
+    # round-trip through epoch-day storage, so a zone east of UTC maps the same
+    # instant onto the previous calendar day. Pin it so the job that cuts a ref
+    # and the job that compares it agree by construction; the harness prints the
+    # zone it actually rendered in, which is the per-run evidence.
+    TZ: UTC
   rules:
     - changes:
         - app/lib/**/*
@@ -510,6 +524,9 @@ goldens:
     - |
       set -e
       cd app
+      # One unswept wall-clock read is a ref that ages: check the seam before
+      # comparing pixels (it names the file and pastes the fix).
+      bash "$CI_PROJECT_DIR/tools/ci/clock-seam-guard.sh"
       # Refs are committed to the repo, so an empty refs directory is a broken
       # checkout, not a bootstrap state. Comparing nothing used to print a
       # green; a green must mean pixels were compared.
@@ -533,6 +550,10 @@ goldens:generate:
   when: manual
   image: ghcr.io/cirruslabs/flutter:stable
   tags: [SteinerRunner]
+  variables:
+    # Same reason as `goldens` above: the zone is part of a ref's identity, and
+    # a ref must be cut on the zone the comparing job will use.
+    TZ: UTC
   cache:
     key:
       files:
@@ -545,6 +566,9 @@ goldens:generate:
     - |
       set -e
       cd app
+      # Refs cut beside the seam would bake a moving date into the baseline, so
+      # the seam is checked before anything is rendered.
+      bash "$CI_PROJECT_DIR/tools/ci/clock-seam-guard.sh"
       flutter pub get
       flutter test test_goldens --update-goldens --reporter compact
   artifacts:

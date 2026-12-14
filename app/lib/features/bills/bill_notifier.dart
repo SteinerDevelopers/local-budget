@@ -21,6 +21,7 @@
 // permission — the Doze caveat ships as help text, not as a workaround.
 import 'dart:async' show TimeoutException, unawaited;
 
+import 'package:core/core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
@@ -266,7 +267,11 @@ class BillNotifier {
         9,
         30, // middle of the 08:00–10:00 inexact window
       );
-      if (!fire.isAfter(tz.TZDateTime.now(tz.local))) return;
+      // AppClock, like every other clock read in lib: TZDateTime.now(tz.local)
+      // is the same instant, and TZDateTime.from() of the seam's instant is
+      // identical to it in production (AppClock.now() is DateTime.now() when
+      // nothing pins it) while a pinned test schedules against its own calendar.
+      if (!fire.isAfter(tz.TZDateTime.from(AppClock.now(), tz.local))) return;
       await _plugin.zonedSchedule(
         id: ruleId,
         scheduledDate: fire,

@@ -43,7 +43,11 @@ class WidgetSnapshotService {
     /// §4.2 "debounced 2 s after ledger writes": one coalesced write per
     /// burst — a receipt review that fixes three fields is one snapshot.
     this.debounce = const Duration(seconds: 2),
-  }) : _clock = clock ?? DateTime.now;
+    // AppClock, not the DateTime.now tear-off: a tear-off is invisible to a
+    // `DateTime.now()` search, which is how it survived the sweep. The snapshot
+    // aggregates carry month buckets, so it must follow the seam like every
+    // other clock in lib.
+  }) : _clock = clock ?? AppClock.now;
 
   final LedgerRepository repository;
   final WidgetSnapshotSink sink;

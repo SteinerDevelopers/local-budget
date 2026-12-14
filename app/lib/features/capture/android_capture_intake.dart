@@ -24,6 +24,7 @@ import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 
 import 'capture_intake.dart';
 import 'capture_services.dart';
+import 'package:core/core.dart';
 
 /// Real-device intake (issue #28, design sections 2.2/5). Every path here is
 /// the permission-less system story: ML Kit's scanner activity, the system
@@ -172,7 +173,7 @@ class PluginShareIngest implements ShareIngest {
     // listener; delivering the identical file set twice would stack two
     // Review sheets, which decision 5 forbids in spirit.
     final signature = [for (final f in files) f.path].join(' ');
-    final now = DateTime.now();
+    final now = AppClock.now();
     if (_lastSignature == signature &&
         _lastAt != null &&
         now.difference(_lastAt!) < const Duration(seconds: 15)) {

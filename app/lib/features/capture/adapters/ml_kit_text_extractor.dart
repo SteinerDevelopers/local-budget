@@ -68,8 +68,11 @@ class MlKitTextExtractor implements TextExtractor {
     File? tmp;
     try {
       final dir = await getTemporaryDirectory();
+      // A unique temp-file name, not a calendar read: a pinned clock has no
+      // entropy, so two extractions in one test would share this path and the
+      // second would overwrite the first's image.
       tmp = File(
-        '${dir.path}/ocr-${DateTime.now().microsecondsSinceEpoch}.img',
+        '${dir.path}/ocr-${DateTime.now().microsecondsSinceEpoch}.img', // clock-seam: allow
       );
       await tmp.writeAsBytes(bytes);
       final recognizer = _recognizer ??= TextRecognizer();

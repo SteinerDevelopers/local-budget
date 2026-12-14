@@ -31,6 +31,7 @@ import 'attachment_store.dart';
 import 'backup_crypto.dart';
 import 'database.dart';
 import 'integrity.dart';
+import 'package:core/core.dart';
 
 /// Passphrase for the E6 §3 free→paid *transfer snapshot*: one pipeline, one
 /// envelope, zero plaintext special-casing. It is obfuscation, not a secret
@@ -166,7 +167,7 @@ Future<Uint8List> createBackup({
   final manifest = BackupManifest(
     appVersion: appVersion,
     schemaVersion: db.schemaVersion,
-    createdAt: (now ?? DateTime.now()).toUtc(),
+    createdAt: (now ?? AppClock.now()).toUtc(),
     attachmentCount: originals.length,
   );
 
@@ -353,7 +354,7 @@ Future<RestoreSafety> applyRestore(
   required Directory root,
   DateTime? now,
 }) async {
-  final stamp = _safetyStamp(now ?? DateTime.now());
+  final stamp = _safetyStamp(now ?? AppClock.now());
 
   // 1. Stage and validate the incoming ledger while nothing is at risk.
   final stage = File('$dbPath.lzb-stage');

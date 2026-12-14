@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+import 'package:core/core.dart';
+
 /// Day-group heading text (design §2.1). Pure and locale-independent on
 /// purpose for E1 — `Today`/`Yesterday`, else `Wed 29 Oct`. i18n of these
 /// strings is deferred (decision 1: English UI first).
@@ -26,7 +28,7 @@ abstract final class DayLabel {
   ];
 
   static String of(DateTime day, {DateTime? today}) {
-    final t = today ?? DateTime.now();
+    final t = today ?? AppClock.now();
     final d0 = _dateOnly(day);
     final t0 = _dateOnly(t);
     final diff = t0.difference(d0).inDays;

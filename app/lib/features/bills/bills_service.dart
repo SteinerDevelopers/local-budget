@@ -21,7 +21,8 @@
 import 'package:flutter/foundation.dart' show debugPrint;
 
 import 'package:budget/budget.dart' as bud;
-import 'package:core/core.dart' show Currency, Money, TransactionSource;
+import 'package:core/core.dart'
+    show AppClock, Currency, Money, TransactionSource;
 // Full import: the repository API lives in `extension … on LedgerRepository`
 // declarations, which a `show` clause would hide.
 import 'package:data/data.dart';
@@ -103,7 +104,7 @@ Future<List<BillLine>> loadBillLines(
   LedgerRepository repo, {
   DateTime? now,
 }) async {
-  final today = now ?? DateTime.now();
+  final today = now ?? AppClock.now();
   final todayEpoch = epochDayOf(today);
   final rules = await repo.rules();
   if (rules.isEmpty) return const [];
@@ -274,7 +275,7 @@ Future<MaterializeOutcome> materializeDueBills(
   }
   _materializeRunning = true;
   try {
-    final today = now ?? DateTime.now();
+    final today = now ?? AppClock.now();
     final todayEpoch = epochDayOf(today);
     final last = await repo.billsLastMaterializeMs();
     if (last != null &&
@@ -345,7 +346,7 @@ Future<void> resumeBill(
   BillLine line, {
   DateTime? now,
 }) async {
-  final today = now ?? DateTime.now();
+  final today = now ?? AppClock.now();
   final r = line.rule;
   final next = firstDueOnOrAfter(
     frequency: bud.BillFrequency.fromStorage(r.frequency),

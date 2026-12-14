@@ -19,6 +19,7 @@ import 'dart:convert' show utf8;
 import 'dart:io' show Directory;
 
 import 'package:billing/billing.dart' show TipService;
+import 'package:core/core.dart';
 import 'package:data/data.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -147,7 +148,7 @@ class _ManageScreenState extends State<ManageScreen> {
   String get _freeSubtitle {
     final snap = _freeSnap;
     if (snap == null) return 'Nothing staged yet in the free app';
-    final age = DateTime.now().difference(
+    final age = AppClock.now().difference(
       DateTime.fromMillisecondsSinceEpoch(snap.mtimeMs),
     );
     if (age.inMinutes < 2) return 'Data staged moments ago';
@@ -438,7 +439,7 @@ class _ManageScreenState extends State<ManageScreen> {
     final csv = await CsvExport(
       db,
     ).build(accountId: accountId == _allAccounts ? null : accountId);
-    final name = CsvExport.fileName(DateTime.now());
+    final name = CsvExport.fileName(AppClock.now());
     await widget.io.shareFile(bytes: utf8.encode(csv), fileName: name);
     if (!mounted) return;
     _snack('Export ready to share as $name');
@@ -497,7 +498,7 @@ class _ManageScreenState extends State<ManageScreen> {
     );
     if (!mounted) return;
     final name =
-        'localbudget-backup-${DateTime.now().toIso8601String().substring(0, 10)}.lzb';
+        'localbudget-backup-${AppClock.now().toIso8601String().substring(0, 10)}.lzb';
     // #50 (C4): the destination is the user's, not ours. The OS save
     // dialog hands them the pen; a cancelled dialog means nothing happened
     // and the app must say exactly that — the cache copy the share sheet

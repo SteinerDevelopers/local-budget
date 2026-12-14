@@ -24,7 +24,7 @@
 // swipe-close must not skip the list refresh).
 import 'dart:math' as math;
 
-import 'package:core/core.dart' show Currency, Money;
+import 'package:core/core.dart' show AppClock, Currency, Money;
 // Full import: the repository API lives in `extension … on LedgerRepository`
 // declarations, which a `show` clause would hide.
 import 'package:data/data.dart';
@@ -92,7 +92,7 @@ class _GoalDetailSheetState extends State<_GoalDetailSheet> {
     await widget.repository.addGoalTransfer(
       accountId: (await widget.repository.defaultAccount()).id,
       goalId: _line.goal.id,
-      date: DateTime.now(),
+      date: AppClock.now(),
       amount: Money(minor, _line.currency),
       isIncome: withdraw,
     );

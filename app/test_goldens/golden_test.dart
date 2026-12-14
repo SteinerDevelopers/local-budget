@@ -91,11 +91,19 @@ void main() {
     () => DynamicLibrary.open('libsqlite3.so.0'),
   );
 
-  // Which calendar these pixels were cut on, in the job log (see
-  // logRenderClock: refs are date-dependent until a clock seam lands).
-  logRenderClock();
+  // Every pixel below is cut at goldenNow (2026-11-24 12:00 UTC): the date is
+  // an input to these renders, and pinGoldenClock proves it from inside the
+  // painting isolate. See golden_harness.dart for why the pin lives in code.
+  pinGoldenClock();
 
   setUpAll(loadRoboto);
+  // Re-pin before every test, not once for the suite: the pin is one
+  // process-wide static, so a test or helper that reset or moved it would leak
+  // into its neighbours and show up as a calendar artifact two screens later.
+  // Re-registering the same instant costs nothing and makes each test's clock
+  // its own; tearDownAll still returns the process to the wall clock.
+  setUp(() => AppClock.pinForTest(goldenNow));
+  tearDownAll(AppClock.resetForTest);
 
   Money usd(int cents) => Money(cents, Currency.resolve('USD'));
 
@@ -129,7 +137,7 @@ void main() {
     showBudgetsSheet(
       tester.element(find.byType(LedgerScreen).first),
       repository: repo,
-      monthIndex: monthIndexOf(DateTime.now()),
+      monthIndex: monthIndexOf(AppClock.now()),
     );
     await tester.pumpAndSettle();
   }
@@ -465,7 +473,7 @@ void main() {
         final repo = LedgerRepository(db);
         try {
           await repo.ensureDefaults();
-          final now = DateTime.now();
+          final now = AppClock.now();
           final ym = yearMonthOf(DateTime(now.year, now.month, 15));
           final prev = DateTime(now.year, now.month - 1, 15);
           final prevYm = yearMonthOf(prev);
@@ -664,7 +672,7 @@ void main() {
         final repo = LedgerRepository(db);
         try {
           await repo.ensureDefaults();
-          final now = DateTime.now();
+          final now = AppClock.now();
           final m = DateTime(now.year, now.month - 1);
           final acc = await repo.defaultAccount();
           final food = await repo.addCategory('Food');
@@ -721,7 +729,7 @@ void main() {
         final repo = LedgerRepository(db);
         try {
           await repo.ensureDefaults();
-          final now = DateTime.now();
+          final now = AppClock.now();
           final y = now.year;
           final acc = await repo.defaultAccount();
           final food = await repo.addCategory('Food');
@@ -761,7 +769,7 @@ void main() {
         final repo = LedgerRepository(db);
         try {
           await repo.ensureDefaults();
-          final now = DateTime.now();
+          final now = AppClock.now();
           final ym = yearMonthOf(DateTime(now.year, now.month, 15));
           final prevYm = yearMonthOf(DateTime(now.year, now.month - 1, 15));
           final acc = await repo.defaultAccount();
