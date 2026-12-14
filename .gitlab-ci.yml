@@ -473,30 +473,30 @@ goldens:
   stage: test
   image: ghcr.io/cirruslabs/flutter:stable # same image as app-test: identical font rasterizer
   tags: [SteinerRunner]
-  # Goldens compare pixels, so their inputs are: the image (pinned above), the
-  # fonts (loaded explicitly from the SDK cache in golden_harness.dart), the
-  # locale, and THE DATE. The last one was unpinned and it bites on the first
-  # pipeline of every month: golden_test.dart builds its fixtures with
-  # monthIndexOf(DateTime.now()) and the headers print that month, so the refs
-  # captured on 2026-11-24 (f103406) fail on 1 December — 12 screens, on every
-  # branch including main, with nobody having touched a widget.
-  # Fix: run the render under a frozen clock (libfaketime, LD_PRELOAD —
-  # DateTime.now() follows, wall-clock speed does not, so timers still run at
-  # real speed). Same instant for goldens and goldens:generate, so refs stay
-  # valid indefinitely and a golden fails only when a person changed something.
-  # Changing GOLDEN_FAKE_TIME invalidates every ref, by design: regenerate in
-  # the same change that moves it.
-  variables:
-    GOLDEN_FAKE_TIME: "2026-11-24 12:00:00"
-    GOLDEN_TZ: "Etc/UTC"
+  # Goldens compare pixels, so their inputs are the image (pinned above), the
+  # fonts (loaded from the SDK cache in golden_harness.dart) and THE DATE. The
+  # date is the one that moves by itself: golden_test.dart builds its fixtures
+  # with monthIndexOf(DateTime.now()) and headers print that month, so the refs
+  # captured 2026-11-24 (f103406) failed every pipeline from 1 December on —
+  # 12 screens, on main as much as here, with no widget touched.
+  # Freezing the clock here was tried (cb6bd62: libfaketime 0.9.10-2.1,
+  # TZ=Etc/UTC, both golden jobs) and MEASURED to fail: `faketime … date`
+  # printed the pinned instant, and the suite then sat at "loading
+  # golden_test.dart" for 22 minutes against a ~4-minute baseline, on both jobs
+  # and still when one ran alone. Reverted rather than shipped half-working; a
+  # green that depends on a tool that hangs the runner is not a green.
+  # The durable fix is a clock seam the harness sets (owner-pending). Until it
+  # lands, the suite prints the calendar it rendered on — that line is the one
+  # to read before believing a goldens pass in a month the refs have not seen.
   rules:
     - changes:
         - app/lib/**/*
         - app/test_goldens/**/*
         - app/pubspec.lock
-        # This file IS part of the render environment (image, fonts, frozen
-        # clock), so a change here must re-verify the pixels — otherwise the
-        # push that moves GOLDEN_FAKE_TIME would not run the job that proves it.
+        # This file IS part of the render environment (image, apt step, the
+        # clock decision recorded above), so a change here must re-verify the
+        # pixels — otherwise the push that changes how goldens render would not
+        # run the job that proves it.
         - .gitlab-ci.yml
   cache:
     key:
@@ -505,22 +505,11 @@ goldens:
     paths:
       - .pub-cache/
   before_script:
-    # faketime is part of the pin, not a nicety: if it cannot be installed the
-    # run would silently drift again month over month, so the absence of the
-    # tool fails the job with its name instead of rendering against real time.
-    - apt-get update -qq && apt-get install -y -qq --no-install-recommends libsqlite3-0 faketime
-    - command -v faketime >/dev/null || { echo "faketime MISSING — the golden clock pin cannot be applied; refusing to render against real time"; exit 1; }
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends libsqlite3-0
   script:
     - |
       set -e
       cd app
-      # Two clocks printed: the real one and the shell's view of the pinned
-      # one. They prove libfaketime is installed and wraps the command; the
-      # proof that the PROCESS UNDER TEST is on that clock is the line the
-      # suite itself prints ("golden clock: Dart VM sees …"), and the suite
-      # refuses to run when it is not — golden_harness.dart requireFrozenClock.
-      echo "clock: real   $(date -u '+%Y-%m-%d %H:%M:%S %Z')"
-      echo "clock: pinned $(TZ=$GOLDEN_TZ faketime "$GOLDEN_FAKE_TIME" date '+%Y-%m-%d %H:%M:%S %Z') (GOLDEN_FAKE_TIME)"
       # Refs are committed to the repo, so an empty refs directory is a broken
       # checkout, not a bootstrap state. Comparing nothing used to print a
       # green; a green must mean pixels were compared.
@@ -529,7 +518,7 @@ goldens:
         exit 1
       fi
       flutter pub get
-      TZ=$GOLDEN_TZ faketime "$GOLDEN_FAKE_TIME" flutter test test_goldens --reporter compact
+      flutter test test_goldens --reporter compact
   artifacts:
     when: always
     paths:
@@ -543,11 +532,6 @@ goldens:generate:
   stage: test
   when: manual
   image: ghcr.io/cirruslabs/flutter:stable
-  # Same frozen clock as the comparison job, or the refs it writes are valid
-  # for the month they were born in (see goldens above for the whole reason).
-  variables:
-    GOLDEN_FAKE_TIME: "2026-11-24 12:00:00"
-    GOLDEN_TZ: "Etc/UTC"
   tags: [SteinerRunner]
   cache:
     key:
@@ -556,15 +540,13 @@ goldens:generate:
     paths:
       - .pub-cache/
   before_script:
-    - apt-get update -qq && apt-get install -y -qq --no-install-recommends libsqlite3-0 faketime
-    - command -v faketime >/dev/null || { echo "faketime MISSING — refusing to generate refs against real time"; exit 1; }
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends libsqlite3-0
   script:
     - |
       set -e
       cd app
-      echo "clock: pinned $(TZ=$GOLDEN_TZ faketime "$GOLDEN_FAKE_TIME" date '+%Y-%m-%d %H:%M:%S %Z') (GOLDEN_FAKE_TIME)"
       flutter pub get
-      TZ=$GOLDEN_TZ faketime "$GOLDEN_FAKE_TIME" flutter test test_goldens --update-goldens --reporter compact
+      flutter test test_goldens --update-goldens --reporter compact
   artifacts:
     paths:
       - app/test_goldens/goldens

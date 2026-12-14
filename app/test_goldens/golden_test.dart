@@ -91,9 +91,9 @@ void main() {
     () => DynamicLibrary.open('libsqlite3.so.0'),
   );
 
-  // Runs in the test isolate, so this is the painting process's own clock: the
-  // suite refuses to compare pixels unless it is on the CI-frozen date.
-  requireFrozenClock();
+  // Which calendar these pixels were cut on, in the job log (see
+  // logRenderClock: refs are date-dependent until a clock seam lands).
+  logRenderClock();
 
   setUpAll(loadRoboto);
 

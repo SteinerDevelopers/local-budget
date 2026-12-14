@@ -20,14 +20,13 @@
 // CI-generated on the pinned Flutter (see .gitlab-ci.yml goldens jobs);
 // rendering on the dev machine's SDK would produce false diffs.
 //
-// The image pins the rasterizer and loadRoboto() pins the glyphs; the CI jobs
-// pin the third input with libfaketime (GOLDEN_FAKE_TIME, Etc/UTC), because
-// the fixtures below are built from DateTime.now() and the headers print that
-// month. Without it the refs captured on 2026-11-24 failed every pipeline from
-// 1 December on — twelve screens, twelve month labels, no code change. So: a
-// golden fails because something was designed differently, never because a
-// month turned over. Local golden runs therefore need the same prefix:
-//   TZ=Etc/UTC faketime "2026-11-24 12:00:00" flutter test test_goldens
+// The image pins the rasterizer and loadRoboto() pins the glyphs. The third
+// input — the date the fixtures are built from — is NOT pinned: libfaketime
+// froze `date` correctly and wedged the Dart toolchain in the CI image (see
+// logRenderClock below for the measurement), so refs still carry their
+// generation month and a month rollover turns them red until a clock seam
+// lands. `goldens` prints the calendar it rendered on; read that line before
+// believing a green in a month the refs have not seen.
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -90,47 +89,34 @@ ThemeData goldTheme(Brightness brightness) {
   return theme.copyWith(textTheme: theme.textTheme.apply(fontFamily: 'Roboto'));
 }
 
-/// The CI jobs render the golden surface under a frozen wall clock (libfaketime,
-/// `GOLDEN_FAKE_TIME`), because the fixtures in `golden_test.dart` are built
-/// from `DateTime.now()` and several headers print that month: unpinned, every
-/// pipeline from the first of a month fails against last month's refs (12
-/// screens on 2026-12-01, refs captured 2026-11-24, no widget touched).
+/// Prints the calendar the pixels were rendered on, into the job log.
 ///
-/// Printing a date from the job shell only proves the wrapper ran. This proves
-/// the process that actually paints sees it — the Dart VM's own
-/// `DateTime.now()` must land on the pinned calendar day. Seconds drift, and
-/// they may: fake time advances at real speed and compilation takes some, so
-/// the DAY is the contract, which is the granularity the refs depend on.
+/// A golden pixel is a function of the image, the fonts and THE DATE: the
+/// fixtures in `golden_test.dart` are built from `DateTime.now()` and several
+/// headers print that month, so every ref carries the day it was cut. The refs
+/// committed 2026-11-24 (f103406) failed every pipeline from 1 December on —
+/// 12 screens, on `main` as much as on a feature branch, with no widget
+/// touched.
 ///
-/// A run without the variable throws instead of rendering a diff that is really
-/// a calendar — same reason the refs are CI-only in the first place.
-void requireFrozenClock() {
-  final want = Platform.environment['GOLDEN_FAKE_TIME']?.trim();
-  final now = DateTime.now();
-  final seen =
-      '${now.year.toString().padLeft(4, '0')}-'
-      '${now.month.toString().padLeft(2, '0')}-'
-      '${now.day.toString().padLeft(2, '0')}';
-  if (want == null || want.isEmpty) {
-    throw StateError(
-      'GOLDEN_FAKE_TIME is unset — goldens would render against the real '
-      'calendar and disagree with refs generated under the frozen clock. Run '
-      'them as: TZ=Etc/UTC faketime "<the pinned instant>" flutter test '
-      'test_goldens',
-    );
-  }
-  final pinned = want.length >= 10 ? want.substring(0, 10) : want;
-  if (seen != pinned) {
-    throw StateError(
-      'the golden render is not on the frozen clock: the Dart VM sees $seen, '
-      'GOLDEN_FAKE_TIME says $pinned — libfaketime reached the shell and not '
-      'the process under test.',
-    );
-  }
-  // This line, not an echoed `date` subprocess, is the acceptance record that
-  // the render was deterministic.
+/// Freezing the clock with libfaketime was tried and MEASURED to fail: both
+/// golden jobs sat at "loading golden_test.dart" for 22 minutes against a
+/// ~4-minute baseline (jobs 12595/12596, pipeline 1166, commit cb6bd62) while
+/// `faketime … date` printed the pinned instant correctly — the wrapper worked
+/// and the Dart toolchain under it stopped making progress. So the pin was
+/// reverted rather than shipped half-working, and the durable fix is a clock
+/// seam the harness can set, which is owner-pending work.
+///
+/// Until then this line is the record of which calendar a run was cut against:
+/// read it before believing a green `goldens` job in a month the refs have not
+/// seen yet.
+void logRenderClock() {
+  final now = DateTime.now().toUtc();
   // ignore: avoid_print
-  print('golden clock: Dart VM sees $seen (pinned $pinned)');
+  print(
+    'golden clock: rendered at ${now.toIso8601String()} — refs carry '
+    'their generation date; a month rollover invalidates them until the '
+    'clock seam lands',
+  );
 }
 
 /// Standalone-widget host (TransactionRow, BalanceStrip, EmptyMonth).
