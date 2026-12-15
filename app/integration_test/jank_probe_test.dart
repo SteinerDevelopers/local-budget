@@ -114,33 +114,35 @@ void main() {
     await _settle(tester);
     WidgetsBinding.instance.removeTimingsCallback(collect);
 
-    final total = timings
-        .map((t) => t.buildDuration + t.rasterDuration)
-        .toList()
-      ..sort();
+    final total =
+        timings.map((t) => t.buildDuration + t.rasterDuration).toList()..sort();
     if (total.length < 20) {
-      debugPrint('JANK ABORT: only ${total.length} frames in window — the '
-          'probe drove no real frames; treat as void, never as zero.');
+      debugPrint(
+        'JANK ABORT: only ${total.length} frames in window — the '
+        'probe drove no real frames; treat as void, never as zero.',
+      );
       return;
     }
     // Local phase split (this run only): where does the tail live?
     List<Duration> slice(int from, int to) => [
-          for (final t in timings.sublist(
-            from.clamp(0, timings.length),
-            to.clamp(0, timings.length),
-          ))
-            t.buildDuration + t.rasterDuration,
-        ]..sort();
+      for (final t in timings.sublist(
+        from.clamp(0, timings.length),
+        to.clamp(0, timings.length),
+      ))
+        t.buildDuration + t.rasterDuration,
+    ]..sort();
     for (final (name, a, b) in [
       ('SHEET', 0, sheetMark),
       ('FLING', sheetMark, timings.length),
     ]) {
       final v = slice(a, b);
       if (v.length > 4) {
-        debugPrint('JANK-$name frames=${v.length} '
-            'p90=${v[(v.length * 0.9).floor().clamp(0, v.length - 1)].inMilliseconds}ms '
-            'p99=${v[(v.length * 0.99).floor().clamp(0, v.length - 1)].inMilliseconds}ms '
-            'over16_7=${v.where((d) => d > const Duration(milliseconds: 17)).length}');
+        debugPrint(
+          'JANK-$name frames=${v.length} '
+          'p90=${v[(v.length * 0.9).floor().clamp(0, v.length - 1)].inMilliseconds}ms '
+          'p99=${v[(v.length * 0.99).floor().clamp(0, v.length - 1)].inMilliseconds}ms '
+          'over16_7=${v.where((d) => d > const Duration(milliseconds: 17)).length}',
+        );
       }
     }
     Duration at(double q) =>

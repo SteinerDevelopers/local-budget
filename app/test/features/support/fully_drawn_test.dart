@@ -65,7 +65,9 @@ void main() {
     await db.close(); // inside the body — see widget_test.dart header note
   });
 
-  testWidgets('one-shot survives a second landing page instance', (tester) async {
+  testWidgets('one-shot survives a second landing page instance', (
+    tester,
+  ) async {
     resetFullyDrawnForTest();
     final calls = <MethodCall>[];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger

@@ -412,8 +412,7 @@ void main() {
       phoneView(tester, w: 800, h: 1280, scale: 2.0); // tablet portrait
       await open(
         tester,
-        (context) =>
-            showCaptureSourceSheet(context, showScreenshotRow: true),
+        (context) => showCaptureSourceSheet(context, showScreenshotRow: true),
       );
       expect(tester.takeException(), isNull);
       final h = tester.getSize(find.byType(CaptureSourceSheet)).height;
@@ -428,8 +427,7 @@ void main() {
       phoneView(tester, w: 800, h: 1280);
       await open(
         tester,
-        (context) =>
-            showCaptureSourceSheet(context, showScreenshotRow: true),
+        (context) => showCaptureSourceSheet(context, showScreenshotRow: true),
       );
       expect(tester.takeException(), isNull);
       expect(

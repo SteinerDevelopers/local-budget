@@ -30,15 +30,16 @@ void main() {
   /// What Kotlin does on a warm tap: a platform→Dart 'route' invocation.
   /// (invokeMethod from the test would ride the *outgoing* direction and
   /// hit the mock — this is the real inbound path.)
-  Future<void> pushRoute(String route) =>
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .handlePlatformMessage(
-            channel.name,
-            const StandardMethodCodec().encodeMethodCall(
-              MethodCall('route', route),
-            ),
-            (_) {},
-          );
+  Future<void> pushRoute(String route) => TestDefaultBinaryMessengerBinding
+      .instance
+      .defaultBinaryMessenger
+      .handlePlatformMessage(
+        channel.name,
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall('route', route),
+        ),
+        (_) {},
+      );
 
   setUp(() {
     mailbox = [];
@@ -68,14 +69,10 @@ void main() {
     mailbox.clear();
   });
 
-  test('a rejected write throws so the service retry path engages',
-      () async {
+  test('a rejected write throws so the service retry path engages', () async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async => false);
-    await expectLater(
-      WidgetBridge.publish('{}'),
-      throwsA(isA<StateError>()),
-    );
+    await expectLater(WidgetBridge.publish('{}'), throwsA(isA<StateError>()));
   });
 
   test('takeRoute drains the cold-start mailbox exactly once', () async {
@@ -96,17 +93,18 @@ void main() {
     expect(calls, contains('takeRoute'));
   });
 
-  test('push with an empty mailbox (already drained) navigates nobody',
-      () async {
-    final seen = <String>[];
-    WidgetBridge.onRoute(seen.add);
-    await pushRoute('budgets');
-    await pumpEventQueue();
-    expect(seen, isEmpty);
-  });
+  test(
+    'push with an empty mailbox (already drained) navigates nobody',
+    () async {
+      final seen = <String>[];
+      WidgetBridge.onRoute(seen.add);
+      await pushRoute('budgets');
+      await pumpEventQueue();
+      expect(seen, isEmpty);
+    },
+  );
 
-  test('no platform side at all ⇒ silent null (tests/goldens boot)',
-      () async {
+  test('no platform side at all ⇒ silent null (tests/goldens boot)', () async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, null);
     expect(await WidgetBridge.takeRoute(), isNull);

@@ -81,8 +81,9 @@ void main() {
     // cold pad here. Reading it on this (reliable, first) open catches a
     // clear failure one cycle later without racing a second open — a
     // DRAFT-LEAK line in the soak log names the offender loudly.
-    final inherited =
-        tester.widget<Text>(find.byKey(const Key('amount-value'))).data;
+    final inherited = tester
+        .widget<Text>(find.byKey(const Key('amount-value')))
+        .data;
     if (inherited != '0') {
       debugPrint('DRAFT-LEAK previous cycle left amount=$inherited');
     }

@@ -135,12 +135,17 @@ void main() {
     return (db, repo);
   }
 
-  Future<FakeIo> pumpInsights(WidgetTester tester, LedgerRepository repo) async {
+  Future<FakeIo> pumpInsights(
+    WidgetTester tester,
+    LedgerRepository repo,
+  ) async {
     final io = FakeIo();
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light(),
-        home: Scaffold(body: InsightsView(repository: repo, io: io)),
+        home: Scaffold(
+          body: InsightsView(repository: repo, io: io),
+        ),
       ),
     );
     await settle(tester);
@@ -184,10 +189,7 @@ void main() {
       expect(io.shared, hasLength(1));
       final (bytes, name) = io.shared.single;
       expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
-      expect(
-        name,
-        matches(RegExp(r'^budget-report-\d{4}-\d{2}-\d{2}\.pdf$')),
-      );
+      expect(name, matches(RegExp(r'^budget-report-\d{4}-\d{2}-\d{2}\.pdf$')));
       expect(find.text('PDF report ready to share as $name'), findsOneWidget);
       await tester.pump(const Duration(seconds: 5)); // let the snack expire
       await tester.pumpAndSettle();
@@ -208,10 +210,7 @@ void main() {
       final (bytes, name) = io.shared.single;
       expect(bytes[0], 0x50); // 'P'
       expect(bytes[1], 0x4B); // 'K'
-      expect(
-        name,
-        matches(RegExp(r'^budget-report-\d{4}-\d{2}-\d{2}\.xlsx$')),
-      );
+      expect(name, matches(RegExp(r'^budget-report-\d{4}-\d{2}-\d{2}\.xlsx$')));
       expect(
         find.text('Excel workbook ready to share as $name'),
         findsOneWidget,

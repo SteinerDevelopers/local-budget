@@ -108,8 +108,9 @@ Future<void> bootLocalBudget() async {
   // surfaces as a Due row and the next open replays the pass (§5 ethos).
   MaterializeOutcome? pass;
   try {
-    pass = await materializeDueBills(repository)
-        .timeout(const Duration(seconds: 10));
+    pass = await materializeDueBills(
+      repository,
+    ).timeout(const Duration(seconds: 10));
   } catch (e) {
     debugPrint('bill materialization skipped: $e');
   }

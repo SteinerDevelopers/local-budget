@@ -73,92 +73,96 @@ void main() {
     '12/08/2026 PHOENIX PHARMACY 15.25 4,126.75',
   ];
 
-  testWidgets('photo of a statement lands on the ledger with one duplicate caught', (
-    tester,
-  ) async {
-    final docs = Directory.systemTemp.createTempSync('lzb_journey');
-    final db = AppDatabase.openFile('${docs.path}/localbudget.sqlite');
-    final repo = LedgerRepository(db);
-    await repo.ensureDefaults();
-    await repo.setSetting('scannerConsent', 'fast'); // #56 gate: seeded answer
-    final account = await repo.defaultAccount();
+  testWidgets(
+    'photo of a statement lands on the ledger with one duplicate caught',
+    (tester) async {
+      final docs = Directory.systemTemp.createTempSync('lzb_journey');
+      final db = AppDatabase.openFile('${docs.path}/localbudget.sqlite');
+      final repo = LedgerRepository(db);
+      await repo.ensureDefaults();
+      await repo.setSetting(
+        'scannerConsent',
+        'fast',
+      ); // #56 gate: seeded answer
+      final account = await repo.defaultAccount();
 
-    // The owner already typed the food-mart trip last week — QuickAdd,
-    // same day and amount. The dedupe tuple must recognise it on import.
-    await repo.addTransaction(
-      accountId: account.id,
-      date: DateTime(2026, 12, 1),
-      amount: Money(2460, Currency.resolve('USD')),
-      source: TransactionSource.manual,
-      merchant: 'Corner Food Mart',
-    );
+      // The owner already typed the food-mart trip last week — QuickAdd,
+      // same day and amount. The dedupe tuple must recognise it on import.
+      await repo.addTransaction(
+        accountId: account.id,
+        date: DateTime(2026, 12, 1),
+        amount: Money(2460, Currency.resolve('USD')),
+        source: TransactionSource.manual,
+        merchant: 'Corner Food Mart',
+      );
 
-    await tester.pumpWidget(
-      LocalBudgetApp(
-        repository: repo,
-        db: db,
-        docsDir: docs,
-        capture: CaptureServices(
-          intake: _DocIntake(),
-          extractor: _LinesExtractor(statementLines),
+      await tester.pumpWidget(
+        LocalBudgetApp(
+          repository: repo,
+          db: db,
+          docsDir: docs,
+          capture: CaptureServices(
+            intake: _DocIntake(),
+            extractor: _LinesExtractor(statementLines),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    // Ledger → Manage → Import.
-    await tester.tap(find.byKey(const Key('manage-open')));
-    await tester.pumpAndSettle();
-    final importRow = find.byKey(const Key('import-statement'));
-    await tester.scrollUntilVisible(
-      importRow,
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(importRow);
-    await tester.pumpAndSettle();
+      // Ledger → Manage → Import.
+      await tester.tap(find.byKey(const Key('manage-open')));
+      await tester.pumpAndSettle();
+      final importRow = find.byKey(const Key('import-statement'));
+      await tester.scrollUntilVisible(
+        importRow,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(importRow);
+      await tester.pumpAndSettle();
 
-    // The document row → sheet → one photo; the fake picker and OCR do
-    // the rest. No column mapping: scanned lines arrive pre-parsed.
-    await tester.tap(find.byKey(const Key('import-pick-document')));
-    await tester.pumpAndSettle();
-    expect(find.text('Scan a bill or statement'), findsOneWidget);
-    await tester.tap(find.text('Photos'));
-    await tester.pumpAndSettle();
+      // The document row → sheet → one photo; the fake picker and OCR do
+      // the rest. No column mapping: scanned lines arrive pre-parsed.
+      await tester.tap(find.byKey(const Key('import-pick-document')));
+      await tester.pumpAndSettle();
+      expect(find.text('Scan a bill or statement'), findsOneWidget);
+      await tester.tap(find.text('Photos'));
+      await tester.pumpAndSettle();
 
-    // Preview: every scanned row listed, the known one marked, the
-    // shared-row caveat shown (§5 copy).
-    expect(find.byKey(const Key('import-document-note')), findsOneWidget);
-    expect(
-      find.textContaining(
-        'Scanned rows are checked against what is already in the account.',
-      ),
-      findsOneWidget,
-    );
-    for (var i = 0; i < statementLines.length - 3; i++) {
-      expect(find.byKey(Key('import-row-$i')), findsOneWidget);
-    }
-    expect(find.textContaining('already imported'), findsOneWidget);
+      // Preview: every scanned row listed, the known one marked, the
+      // shared-row caveat shown (§5 copy).
+      expect(find.byKey(const Key('import-document-note')), findsOneWidget);
+      expect(
+        find.textContaining(
+          'Scanned rows are checked against what is already in the account.',
+        ),
+        findsOneWidget,
+      );
+      for (var i = 0; i < statementLines.length - 3; i++) {
+        expect(find.byKey(Key('import-row-$i')), findsOneWidget);
+      }
+      expect(find.textContaining('already imported'), findsOneWidget);
 
-    // The duplicate starts unchecked; the owner imports the other three.
-    expect(find.byKey(const Key('import-commit')), findsOneWidget);
-    expect(find.text('Import 3'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('import-commit')));
-    await tester.pumpAndSettle();
-    expect(find.text('Imported 3 transactions'), findsOneWidget);
+      // The duplicate starts unchecked; the owner imports the other three.
+      expect(find.byKey(const Key('import-commit')), findsOneWidget);
+      expect(find.text('Import 3'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('import-commit')));
+      await tester.pumpAndSettle();
+      expect(find.text('Imported 3 transactions'), findsOneWidget);
 
-    // Done → back out, and the ledger itself carries the new rows: three
-    // statement-import transactions in December (the dup stays one row).
-    await tester.tap(find.byKey(const Key('import-close')));
-    await tester.pumpAndSettle();
-    final december = await repo.transactionsForMonth('2026-12');
-    expect(
-      december.where((t) => t.source == TransactionSource.statementImport),
-      hasLength(3),
-    );
-    expect(december, hasLength(4));
+      // Done → back out, and the ledger itself carries the new rows: three
+      // statement-import transactions in December (the dup stays one row).
+      await tester.tap(find.byKey(const Key('import-close')));
+      await tester.pumpAndSettle();
+      final december = await repo.transactionsForMonth('2026-12');
+      expect(
+        december.where((t) => t.source == TransactionSource.statementImport),
+        hasLength(3),
+      );
+      expect(december, hasLength(4));
 
-    await db.close();
-    docs.deleteSync(recursive: true);
-  });
+      await db.close();
+      docs.deleteSync(recursive: true);
+    },
+  );
 }
