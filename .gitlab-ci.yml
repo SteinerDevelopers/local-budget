@@ -61,11 +61,35 @@ commit-lint:
       apk add --no-cache git >/dev/null
       if [ "$CI_PIPELINE_SOURCE" = "merge_request_event" ]; then
         RANGE="$CI_MERGE_REQUEST_DIFF_BASE_SHA..HEAD"
-      elif git cat-file -e "$CI_COMMIT_BEFORE_SHA" 2>/dev/null; then
-        RANGE="$CI_COMMIT_BEFORE_SHA..HEAD"
       else
-        RANGE="HEAD~1..HEAD"
+        # Branch push: lint what this branch contributes, not what it happens
+        # to sit on. $CI_COMMIT_BEFORE_SHA is the previous tip of the same ref,
+        # so a push to main sweeps in commits GitLab wrote while merging — a
+        # squash merge leaves a single-parent commit titled
+        # "Merge branch 'x' into 'main'", which --no-merges cannot filter (it
+        # has one parent) and which is not conventional. Pipeline 1183 died on
+        # exactly that while 1184 and 1188 were green at the same sha.
+        # Owner ruling 2026-12-14: the branch-push range is the merge-base
+        # with main. A push that IS main resolves to an empty range on purpose
+        # — those subjects were GitLab's, and they are not this job's work.
+        # Falls back to the old behaviour only when main is unfetchable, so a
+        # shallow clone never turns the gate off silently.
+        BASE=""
+        MAIN="origin/${CI_DEFAULT_BRANCH:-main}"
+        git cat-file -e "$MAIN^{commit}" 2>/dev/null ||
+          git fetch -q --no-tags origin \
+            "+refs/heads/${CI_DEFAULT_BRANCH:-main}:$MAIN" 2>/dev/null ||
+          true
+        BASE=$(git merge-base "$MAIN" HEAD 2>/dev/null || true)
+        if [ -n "$BASE" ]; then
+          RANGE="$BASE..HEAD"
+        elif git cat-file -e "$CI_COMMIT_BEFORE_SHA" 2>/dev/null; then
+          RANGE="$CI_COMMIT_BEFORE_SHA..HEAD"
+        else
+          RANGE="HEAD~1..HEAD"
+        fi
       fi
+      echo "lint range: $RANGE"
       git log --no-merges --pretty=%s $RANGE | while IFS= read -r subject; do
         echo "checking: $subject"
         echo "$subject" | grep -Eq '^(feat|fix|test|docs|refactor|chore|ci|perf|style|build|revert)(\([a-z0-9-]+\))?!?: .{3,}' \
