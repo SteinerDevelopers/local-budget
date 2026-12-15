@@ -285,6 +285,7 @@ void main() {
   ) async {
     target.files['localbudget/${_objHour(3, 12)}'] = Uint8List(2048);
     target.files['localbudget/notes.txt'] = Uint8List(4);
+    target.files['localbudget/sub/stray.bin'] = Uint8List(7);
     await seed(tester, _nas);
     await pumpScreen(tester);
 
@@ -296,12 +297,61 @@ void main() {
     expect(find.byKey(Key('version-${_objHour(3, 12)}')), findsOneWidget);
     expect(find.textContaining('2026-10-03 12:00 UTC'), findsOneWidget);
     expect(find.textContaining('2 kB'), findsOneWidget);
-    expect(find.textContaining('notes.txt'), findsNothing);
+    // Foreign files stay out of the restore list — but they no longer vanish
+    // silently (owner ruling 2026-12-14): the sheet names them and says why.
+    expect(find.byKey(const Key('foreign-objects')), findsOneWidget);
+    expect(
+      find.text(
+        "A file in your backup folder isn't one this app wrote — it was skipped.",
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('foreign-objects')),
+        matching: find.textContaining('notes.txt'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(Key('restore-notes.txt')), findsNothing);
+    // A deeper entry is named by its path under the folder, not by its last
+    // segment — the parser's `name` would have read just `stray.bin`.
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('foreign-objects')),
+        matching: find.textContaining('sub/stray.bin'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(Key('version-sub/stray.bin')), findsNothing);
 
     await tester.tap(find.byKey(Key('drop-${_objHour(3, 12)}')));
     await tester.pumpAndSettle();
     expect(target.files.containsKey('localbudget/${_objHour(3, 12)}'), isFalse);
     expect(find.textContaining('Deleted ${_objHour(3, 12)}'), findsOneWidget);
+  });
+
+  testWidgets('a destination holding only foreign files still says why', (
+    tester,
+  ) async {
+    target.files['localbudget/old-hand-copy.lzb'] = Uint8List(9);
+    await seed(tester, _nas);
+    await pumpScreen(tester);
+
+    await tester.tap(find.byKey(const Key('dest-nas1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('cloud-versions')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('No backups on this destination yet.'), findsOneWidget);
+    expect(find.byKey(const Key('foreign-objects')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('foreign-objects')),
+        matching: find.textContaining('old-hand-copy.lzb'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('remove destination scrubs the secret but keeps remote files', (
