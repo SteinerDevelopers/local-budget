@@ -172,6 +172,124 @@ void main() {
         99900,
       );
     });
+
+    test(
+      'a movement into a goal does not consume the category behind it',
+      () async {
+        // Owner ruling 2026-12-14 on review finding N: money moved into a goal is a
+        // transfer, so it must not eat the budget of the category it was funded
+        // from. tables.dart §3.5 promises it, watchMonth and transactionsInRange
+        // honoured it, and monthSpend* were the two readers that did not — which
+        // made the promise depend on which read a screen happened to pick.
+        final acc = await cashAccount();
+        final food = await repo.addCategory('Food');
+        final goal = await repo.addGoal(name: 'Holiday', currencyCode: 'USD');
+        Future<void> tx(
+          String raw, {
+          int? toGoal,
+          Currency? ccy,
+          bool income = false,
+        }) => repo.addTransaction(
+          accountId: acc,
+          date: DateTime(2026, 11, 10),
+          amount: Money.tryParse(raw, ccy ?? Currency.resolve('USD'))!,
+          source: TransactionSource.manual,
+          categoryId: food,
+          goalId: toGoal,
+          isIncome: income,
+        );
+        await tx('40.00'); // the only row that is spend
+        await tx('100.00', toGoal: goal); // deposit into a goal
+        await tx('150.00', toGoal: goal, income: true); // withdrawal back out
+        await tx('-20.00', toGoal: goal); // refund routed through a goal
+        await tx('10.00', toGoal: goal, ccy: Currency.resolve('EUR'));
+
+        // Goal-tagged rows are invisible to spend in either direction and in
+        // either currency. The withdrawal is the case main got wrong: an
+        // income row carrying a goalId used to land in the total as spend.
+        expect(
+          await repo.monthSpendMinor(yearMonth: '2026-11', currencyCode: 'USD'),
+          4000,
+        );
+        expect(
+          await repo.monthSpendMinor(yearMonth: '2026-11', currencyCode: 'EUR'),
+          0,
+        );
+        expect(
+          await repo.monthSpendMinor(
+            yearMonth: '2026-11',
+            currencyCode: 'USD',
+            categoryId: food,
+          ),
+          4000,
+        );
+        final base = await repo.monthSpendBaseMinor(
+          yearMonth: '2026-11',
+          baseCurrencyCode: 'USD',
+        );
+        expect(base.minor, 4000);
+        // Transfers are excluded, not counted as unpriceable: the EUR goal row
+        // has no snapshot and must not make a healthy ledger look damaged.
+        expect(base.unpricedRows, 0);
+      },
+    );
+
+    test(
+      'a foreign row without an fx snapshot is counted, not thrown over',
+      () async {
+        // monthSpendBaseMinor used to raise StateError here. That was survivable
+        // only because nothing called it: a throw inside an aggregate reaches the
+        // widget that called it, and the whole-sheet blanking already documented on
+        // watchMonth is the same failure. A caller gets a total it can label
+        // partial instead.
+        final acc = await cashAccount();
+        final eur = Currency.resolve('EUR');
+        Future<void> tx(String raw, {Currency? ccy, double? rate}) =>
+            repo.addTransaction(
+              accountId: acc,
+              date: DateTime(2026, 11, 10),
+              amount: Money.tryParse(raw, ccy ?? Currency.resolve('USD'))!,
+              source: TransactionSource.manual,
+              baseCurrencyCode: 'USD',
+              fxRate: rate,
+            );
+        await tx('12.50'); // already base: counts at face
+        await tx('10.00', ccy: eur, rate: 1.25); // priced: $12.50
+        await tx('99.00', ccy: eur); // no rate: unpriced
+
+        final total = await repo.monthSpendBaseMinor(
+          yearMonth: '2026-11',
+          baseCurrencyCode: 'USD',
+        );
+        expect(total.minor, 2500);
+        expect(total.unpricedRows, 1);
+      },
+    );
+
+    test(
+      'a month nothing can price reports zero with its count attached',
+      () async {
+        // The boundary the partial-total contract turns on: 0 is indistinguishable
+        // from "no spend this month" unless the count travels with it.
+        final acc = await cashAccount();
+        final eur = Currency.resolve('EUR');
+        for (final day in [3, 4]) {
+          await repo.addTransaction(
+            accountId: acc,
+            date: DateTime(2026, 11, day),
+            amount: Money.tryParse('10.00', eur)!,
+            source: TransactionSource.manual,
+            baseCurrencyCode: 'USD', // no rate: nothing to convert with
+          );
+        }
+        final total = await repo.monthSpendBaseMinor(
+          yearMonth: '2026-11',
+          baseCurrencyCode: 'USD',
+        );
+        expect(total.minor, 0);
+        expect(total.unpricedRows, 2);
+      },
+    );
   });
 
   group('budgets', () {

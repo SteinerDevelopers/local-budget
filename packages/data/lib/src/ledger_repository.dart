@@ -59,6 +59,32 @@ String yearMonthOf(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}';
 
 /// Thin, typed gateway over the schema — the only write path the app uses.
+/// A base-currency month total, with the honest tail attached to it.
+///
+/// [unpricedRows] counts foreign-currency rows this total could not convert
+/// because they carry no FX snapshot. Goal movements are excluded from [minor]
+/// *and* from the count — they are transfers, not spend (§3.5), and counting one
+/// as "could not price" would report a healthy ledger as damaged.
+///
+/// A non-zero count means [minor] is a **partial** total. A caller that ignores
+/// the field is the exact failure the field exists to prevent: show the count,
+/// or label the number as excluding what it could not price. There is no
+/// production caller yet — owner ruling 2026-12-14, item 2, was to defuse the
+/// aggregate before the first one arrives rather than let it inherit a throw.
+final class BaseMonthTotal {
+  const BaseMonthTotal({required this.minor, required this.unpricedRows});
+
+  /// Minor units of everything this month could price.
+  final int minor;
+
+  /// Foreign rows skipped for want of an FX snapshot. Zero on a healthy ledger.
+  final int unpricedRows;
+
+  @override
+  String toString() =>
+      'BaseMonthTotal(minor: $minor, unpricedRows: $unpricedRows)';
+}
+
 class LedgerRepository {
   LedgerRepository(this.db);
 
@@ -293,6 +319,13 @@ class LedgerRepository {
 
   /// Spend (positive amounts) for a month, in one currency — refunds (negative
   /// amounts) reduce the total. Returns minor units.
+  ///
+  /// Goal movements are excluded (owner ruling 2026-12-14 on review finding N:
+  /// money moved into a goal does NOT consume the category budget it came from).
+  /// `tables.dart` §3.5 already promises they are hidden from "ledger, balance
+  /// strip and budget sums", and [transactionsInRange] applies the same filter;
+  /// this helper was the one place that did not, which made the promise depend on
+  /// which reader a caller happened to pick.
   Future<int> monthSpendMinor({
     required String yearMonth,
     required String currencyCode,
@@ -302,6 +335,7 @@ class LedgerRepository {
     final rows = await transactionsForMonth(yearMonth, accountId: accountId);
     var sum = 0;
     for (final t in rows) {
+      if (t.goalId != null) continue; // §3.5 transfer, not spend
       if (t.currencyCode != currencyCode) continue;
       if (categoryId != null && t.categoryId != categoryId) continue;
       sum += t.amountMinor;
@@ -310,22 +344,42 @@ class LedgerRepository {
   }
 
   /// Total across *all* currencies using the FX snapshot taken at entry time
-  /// (rows already in the base currency count at face value).
-  Future<int> monthSpendBaseMinor({
+  /// (rows already in the base currency count at face value). Goal movements
+  /// are excluded for the reason given on [monthSpendMinor].
+  ///
+  /// A foreign-currency row with no snapshot is **skipped and counted**, never
+  /// thrown: this used to raise `StateError`, which was the safest thing in this
+  /// file only because nothing called it (see the `getSingleOrNull` note on
+  /// [watchMonth] — an exception thrown inside a read blanks a whole sheet).
+  /// The first real caller must not be able to crash a screen over data the app
+  /// itself wrote, and a partial total that says it is partial beats a crash.
+  ///
+  /// Known limit, deliberate for now (owner ruling 2026-12-14, item 2): the
+  /// snapshot column records the rate *at entry time* and is never re-rated, so
+  /// after a base-currency change one month can hold two eras. Nothing in the
+  /// app sums across a base change yet; when something does, that caller needs
+  /// era-stamped rows, not this aggregate.
+  Future<BaseMonthTotal> monthSpendBaseMinor({
     required String yearMonth,
     required String baseCurrencyCode,
   }) async {
     final rows = await transactionsForMonth(yearMonth);
     var sum = 0;
+    var unpriced = 0;
     for (final t in rows) {
-      sum += t.currencyCode == baseCurrencyCode
-          ? t.amountMinor
-          : (t.baseAmountMinor ??
-                (throw StateError(
-                  'transaction ${t.id} in ${t.currencyCode} lacks an fx snapshot',
-                )));
+      if (t.goalId != null) continue; // §3.5 transfer, not spend
+      if (t.currencyCode == baseCurrencyCode) {
+        sum += t.amountMinor;
+      } else {
+        final snapshot = t.baseAmountMinor;
+        if (snapshot == null) {
+          unpriced++;
+        } else {
+          sum += snapshot;
+        }
+      }
     }
-    return sum;
+    return BaseMonthTotal(minor: sum, unpricedRows: unpriced);
   }
 
   // ---- budgets ------------------------------------------------------------
