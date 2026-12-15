@@ -190,5 +190,80 @@ void main() {
       expect(second.skipped, isTrue);
       await db.close();
     });
+
+    test('the re-arm sweep selects only future-due, notify-on rules', () {
+      // Owner ruling B + A (review ledger item 1): the pass re-arms pending
+      // reminders a reboot discarded. The selection is pure — tested without
+      // bootstrapping the notifications plugin (same hermetic rule as
+      // bill_notifier_test).
+      RecurringRule rule({
+        required int id,
+        required int dueEpoch,
+        bool notify = true,
+        bool archived = false,
+      }) => RecurringRule(
+        id: id,
+        name: 'r$id',
+        amountMinor: 100,
+        currencyCode: 'USD',
+        categoryId: -1,
+        frequency: 'weekly',
+        dayOfWeek: 1,
+        startMs: DateTime.utc(
+          1970,
+        ).add(Duration(days: dueEpoch)).millisecondsSinceEpoch,
+        nextDueMs: DateTime.utc(
+          1970,
+        ).add(Duration(days: dueEpoch)).millisecondsSinceEpoch,
+        notify: notify,
+        archived: archived,
+      );
+      final today = epochDayOf(noon);
+      final selected = rulesToRearm([
+        rule(id: 1, dueEpoch: today + 5), // future → re-arm
+        rule(id: 2, dueEpoch: today - 3), // past-due → materialise loop owns it
+        rule(id: 3, dueEpoch: today + 2, notify: false), // notify off
+        rule(id: 4, dueEpoch: today + 2, archived: true), // archived
+      ], todayEpoch: today);
+      expect([for (final r in selected) r.id], [1]);
+    });
+
+    test('the sweep survives the day-gate and runs once per process', () async {
+      // Owner ruling B + A: the common reboot shape is "pass ran earlier
+      // today, phone rebooted, user reopens" — the day-gate skips
+      // materialisation, but the sweep must still re-arm. Once per process;
+      // a fresh process (resetRearmSweepLatch) sweeps again.
+      final (:db, :repo) = freshRepo();
+      addTearDown(db.close);
+      resetRearmSweepLatch();
+      final futureId = await repo.addRule(
+        name: 'Rent',
+        amountMinor: 100000,
+        currencyCode: 'USD',
+        frequency: 'monthly',
+        start: back(40),
+        nextDue: DateTime(now.year, now.month, now.day + 10),
+        dayOfMonth: 15,
+      );
+
+      // First call of this "process": materialises nothing (future rule) and
+      // sweeps the future reminder.
+      final first = await materializeDueBills(repo, now: noon);
+      expect(first.skipped, isFalse);
+      expect(first.insertedRuleIds, isEmpty);
+      expect(first.rearmedRuleIds, [futureId]);
+
+      // Second call same day: the day-gate skips materialisation…
+      final second = await materializeDueBills(repo, now: noon);
+      expect(second.skipped, isTrue);
+      // …and the sweep does not repeat in the same process.
+      expect(second.rearmedRuleIds, isEmpty);
+
+      // A fresh process — what a reboot guarantees — sweeps again.
+      resetRearmSweepLatch();
+      final third = await materializeDueBills(repo, now: noon);
+      expect(third.skipped, isTrue);
+      expect(third.rearmedRuleIds, [futureId]);
+    });
   });
 }
