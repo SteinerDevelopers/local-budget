@@ -291,11 +291,28 @@ void main() {
     nas.files['/dav/bk/holiday.jpg'] = List.filled(7, 9);
     final t = await connect();
     addTearDown(t.close);
-    await t.client.putAndPrune(
+
+    final plan = await t.client.putAndPrune(
       folder: 'bk',
       name: seed(4, 0),
       bytes: Uint8List(5),
     );
-    expect(nas.files['/dav/bk/holiday.jpg'], isNotNull);
+
+    // Foreign file appears in the plan's keep list by name.
+    expect(
+      plan.keep.map((o) => o.name),
+      contains('holiday.jpg'),
+      reason: 'foreign objects must land in RetentionPlan.keep untouched',
+    );
+
+    // No DELETE was issued against it.
+    expect(
+      nas.events.where((e) => e.contains('holiday.jpg')),
+      isEmpty,
+      reason: 'prune must not emit a DEL for a foreign file',
+    );
+
+    // The file is still on the server with its original bytes.
+    expect(nas.files['/dav/bk/holiday.jpg'], hasLength(7));
   });
 }

@@ -80,7 +80,42 @@ void main() {
     final repo = LedgerRepository(db);
     await repo.ensureDefaults();
 
+    // Seed a due rule so the pass has real work: without this, rules.isEmpty
+    // short-circuits and we only prove an empty outcome is non-null.
+    final today = DateTime.now();
+    final ruleId = await repo.addRule(
+      name: 'Rent',
+      amountMinor: 150000,
+      currencyCode: 'USD',
+      frequency: 'monthly',
+      start: DateTime(today.year, today.month - 1, 1),
+      nextDue: today,
+      dayOfMonth: today.day,
+      notify: false,
+    );
+
     final outcome = await materializeOnResume(repo);
-    expect(outcome, isNotNull);
+
+    expect(outcome, isNotNull, reason: 'healthy resume must not return null');
+    expect(
+      outcome!.skipped,
+      isFalse,
+      reason: 'fresh db has no lastMaterializeMs — day-gate must miss',
+    );
+    expect(
+      outcome.insertedRuleIds,
+      [ruleId],
+      reason: 'the due rule must be materialised as an as-if-manual insert',
+    );
+
+    // The pass writes lastMaterializeMs; a second resume on the same calendar
+    // day should hit the day-gate and skip.
+    final second = await materializeOnResume(repo);
+    expect(second, isNotNull);
+    expect(
+      second!.skipped,
+      isTrue,
+      reason: 'same-day second resume hits the day-gate',
+    );
   });
 }
