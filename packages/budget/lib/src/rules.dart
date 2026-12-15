@@ -20,6 +20,8 @@
 /// turns one into money, and it does so visibly.
 library;
 
+import 'package:core/core.dart' show epochDay;
+
 /// Mirrors the drift `recurringRules.frequency` column values. The column is
 /// a plain string, so new keys are additive: an older build reads an unknown
 /// key through `fromStorage` as `monthly` — it would bill too often, never
@@ -77,8 +79,9 @@ final class RecurringRule {
 DateTime _date(int epochDay) =>
     DateTime.utc(1970).add(Duration(days: epochDay));
 
+/// The budget layer's name for core's ruler (review 2026-12-15 SHOULD-2).
 int _epoch(int year, int month, int day) =>
-    DateTime.utc(year, month, day).difference(DateTime.utc(1970)).inDays;
+    epochDay(DateTime.utc(year, month, day));
 
 /// Clamp a day-of-month into a (year, month) that may be shorter.
 int clampDay(int year, int month, int day) {

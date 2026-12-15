@@ -23,9 +23,11 @@ import 'sql_errors.dart';
 
 /// Calendar helpers — dates are stored as epoch days (UTC midnight) so month
 /// math never drifts with device timezones.
-int epochDayOf(DateTime d) =>
-    DateTime.utc(d.year, d.month, d.day).millisecondsSinceEpoch ~/
-    Duration.millisecondsPerDay;
+/// Persistence-layer name for the one epoch-day ruler (core `epochDay`).
+/// The name stays because callers and tests across this package speak it; the
+/// arithmetic now lives in one place — review 2026-12-15 SHOULD-2 counted
+/// seven private re-derivations of this expression across the layers.
+int epochDayOf(DateTime d) => epochDay(d);
 
 DateTime dateFromEpochDay(int days) => DateTime.fromMillisecondsSinceEpoch(
   days * Duration.millisecondsPerDay,

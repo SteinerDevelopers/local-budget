@@ -16,11 +16,31 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:budget/budget.dart';
+import 'package:core/core.dart' show epochDay;
 import 'package:test/test.dart';
 
 int d(int y, int m, int day) => dayOf(DateTime.utc(y, m, day));
 
 void main() {
+  test('one ruler: the budget name answers to core\'s', () {
+    // Review 2026-12-15 SHOULD-2 collapsed seven re-derivations of this
+    // expression into core's `epochDay`. The collapse is only real while the
+    // layer's name keeps answering to that one implementation, so it is
+    // pinned — including where a wall-clock copy would drift: a negative epoch
+    // day (an imported file can carry a 1960s date) and a local DateTime at
+    // the last minute of a day.
+    for (final x in [
+      DateTime.utc(1965, 6, 15),
+      DateTime.utc(1969, 12, 31),
+      DateTime.utc(1970, 1, 1),
+      DateTime.utc(2026, 3, 29),
+      DateTime(2026, 3, 30),
+      DateTime(2026, 3, 30, 23, 59, 59),
+    ]) {
+      expect(dayOf(x), epochDay(x));
+    }
+  });
+
   group('BudgetPeriod', () {
     test('monthly bounds are the calendar month', () {
       final mar =

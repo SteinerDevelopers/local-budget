@@ -30,8 +30,12 @@ abstract final class DayLabel {
   static String of(DateTime day, {DateTime? today}) {
     final t = today ?? AppClock.now();
     final d0 = _dateOnly(day);
-    final t0 = _dateOnly(t);
-    final diff = t0.difference(d0).inDays;
+    // On the epoch-day ruler, not `Duration.inDays`: a spring-forward day is
+    // 23 hours, and `inDays` truncates it to 0 — which labelled yesterday
+    // "Today" for one morning a year (measured Europe/Berlin, 2026-03-29 → 30:
+    // elapsedH=23.0, civilDays=1). Reading calendar fields makes the device's
+    // zone irrelevant, which is the entire point of the ruler.
+    final diff = epochDay(t) - epochDay(d0);
     if (diff == 0) return 'Today';
     if (diff == 1) return 'Yesterday';
     return '${_weekdays[d0.weekday - 1]} ${d0.day} ${_months[d0.month - 1]}';
