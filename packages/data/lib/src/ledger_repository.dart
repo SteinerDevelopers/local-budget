@@ -1051,9 +1051,21 @@ extension LedgerE1 on LedgerRepository {
     // this map re-running for the WHOLE month on every write: per row it paid
     // eight readTable lookups and two DateTime rebuilds. One hoisted read and
     // one memoized day conversion; semantics identical.
-    final dayMemo = <int, DateTime>{};
-    return q.watch().map(
-      (rows) => [
+    //
+    // The memo is built INSIDE the map, one per emission, and that lifetime is
+    // the point. A local DateTime stores an instant, not a day: its Y/M/D are
+    // recomputed from the process's zone on every read, so a local-midnight
+    // value minted under one zone reports the previous calendar day once the
+    // device has moved west (measured 2026-12-15: a UTC-midnight instant reads
+    // back as 2026-11-04 18:00 in America/Chicago). Hoisting the map above the
+    // stream — which is what this used to do — caches that value for the life
+    // of the subscription, and nothing rebuilds the ledger stream when the zone
+    // changes. A month spans at most 31 distinct days, so per-emission memoizing
+    // keeps the entire win: ruling-B's cost was 460 conversions per write,
+    // not 31.
+    return q.watch().map((rows) {
+      final dayMemo = <int, DateTime>{};
+      return [
         for (final row in rows)
           () {
             final t = row.readTable(tx); // one lookup, not eight
@@ -1081,8 +1093,8 @@ extension LedgerE1 on LedgerRepository {
               imageRef: t.imageRef,
             );
           }(),
-      ],
-    );
+      ];
+    });
   }
 
   /// E5 §6: the manual-rate correction for a saved foreign row — either a
