@@ -32,6 +32,7 @@ export 'src/backup.dart';
 export 'src/backup_crypto.dart'
     show
         BackupFormatException,
+        BackupFormatTooNewException,
         BackupPassphraseException,
         backupDefaultKdfIterations,
         backupMagic,

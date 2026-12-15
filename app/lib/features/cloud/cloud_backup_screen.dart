@@ -500,6 +500,13 @@ class _CloudBackupScreenState extends State<CloudBackupScreen> {
           'That backup is from a newer Steiner Budget — update the app first.',
         );
         return;
+      } on BackupFormatTooNewException {
+        // Container format itself is newer than this build: same sentence as
+        // an inner schema drift (owner ruling 2026-12-14).
+        _snack(
+          'That backup is from a newer Steiner Budget — update the app first.',
+        );
+        return;
       } on BackupFormatException {
         _snack(
           'Could not open that file — wrong passphrase, or it is damaged.',

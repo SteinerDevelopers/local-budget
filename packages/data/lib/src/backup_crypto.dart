@@ -55,6 +55,20 @@ class BackupFormatException implements Exception {
   String toString() => 'BackupFormatException: $message';
 }
 
+/// Container written by a *newer* app than this build supports. Distinct from
+/// [BackupFormatException] so the UI can say "update the app first" instead of
+/// collapsing it into the wrong-passphrase/damage sentence; an older-than-
+/// supported version stays a plain format error (owner ruling 2026-12-14).
+class BackupFormatTooNewException implements Exception {
+  const BackupFormatTooNewException(this.found, this.supported);
+  final int found;
+  final int supported;
+  @override
+  String toString() =>
+      'BackupFormatTooNewException: backup format v$found needs a newer app '
+      '(this build supports v$supported)';
+}
+
 /// GCM tag mismatch: wrong passphrase *or* a modified file — the spec
 /// deliberately collapses both into one user-facing message.
 class BackupPassphraseException implements Exception {
@@ -118,6 +132,9 @@ Uint8List backupBuildHeader({
   }
   if (latin1.decode(bytes.sublist(0, 5)) != backupMagic) {
     throw const BackupFormatException('missing LZBK1 magic');
+  }
+  if (bytes[5] > backupFormatVersion) {
+    throw BackupFormatTooNewException(bytes[5], backupFormatVersion);
   }
   if (bytes[5] != backupFormatVersion) {
     throw const BackupFormatException('unsupported backup version');
