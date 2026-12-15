@@ -93,6 +93,18 @@ before. Listing = PROPFIND (WebDAV) / `files.list` on appDataFolder (Drive);
 no local manifest, so a fresh install can enumerate versions from the server
 alone. Version list UI: date, size, restore button, delete.
 
+That grammar is the entire identity check, so anything the app did not write —
+a hand-copied `.lzb`, a `notes.txt`, another tool's export sharing the folder —
+is never a restore candidate and never a prune candidate. It is no longer
+invisible either: the version sheet names up to eight such files (by their path
+under the folder, not their last segment) under the notice
+
+> A file in your backup folder isn't one this app wrote — it was skipped.
+
+(the owner's sentence, 2026-12-14) and does nothing else to them — nothing is
+read, rewritten, uploaded or deleted. Accepting `.lzb` on read was considered
+and rejected: it widens the restore surface for a workflow nobody asked for.
+
 ### 3.3 Schedule
 
 WorkManager periodic (24 h minimum) with constraints = network available +

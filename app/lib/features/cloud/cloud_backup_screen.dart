@@ -385,11 +385,26 @@ class _CloudBackupScreenState extends State<CloudBackupScreen> {
 
   Future<void> _versions(CloudDestination d) async {
     final List<CloudObject> objs;
+    final List<String> foreign;
     try {
       final target = await widget.hub.targetWith(d);
-      objs = (await target.list(
-        d.folder,
-      )).where((o) => isBackupObject(o.name)).toList();
+      final all = await target.list(d.folder);
+      objs = all.where((o) => isBackupObject(o.name)).toList();
+      // §3.2: the object name is the ONLY identity a cloud destination has, so
+      // a file outside the grammar is invisible to restore and to prune. That
+      // is the safe direction, but it also made a hand-copied `.lzb` vanish
+      // from this sheet without a word. Owner ruling 2026-12-14: skip it and
+      // say so — the sentence below is the owner's, not the lane's.
+      final prefix = d.folder.endsWith('/') ? d.folder : '${d.folder}/';
+      foreign = all.where((o) => !isBackupObject(o.name)).map((o) {
+        // The PROPFIND parser takes `name` as `rel.split('/').last`
+        // (webdav_client.dart:274), so show the path under the folder instead:
+        // an entry sitting deeper must not be named as though it were in the
+        // folder itself.
+        return o.path.startsWith(prefix)
+            ? o.path.substring(prefix.length)
+            : o.path;
+      }).toList();
     } on Object catch (e) {
       _snack(_friendly(e));
       return;
@@ -413,6 +428,33 @@ class _CloudBackupScreenState extends State<CloudBackupScreen> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
+          if (foreign.isNotEmpty)
+            Padding(
+              key: const Key('foreign-objects'),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    "A file in your backup folder isn't one this app wrote — "
+                    'it was skipped.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  // Names are data, not copy. They are shown while the list is
+                  // short enough to be the answer; past that the sentence alone
+                  // is honest, and a longer list would push the restore rows out
+                  // of the sheet.
+                  if (foreign.length <= 8)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        foreign.join('\n'),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                ],
+              ),
+            ),
           if (objs.isEmpty)
             const Padding(
               padding: EdgeInsets.all(16),
