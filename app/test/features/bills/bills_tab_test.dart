@@ -194,7 +194,7 @@ void main() {
       expect(r.notify, isTrue);
       // First occurrence is today: start month, day-of-month = today.
       expect(
-        dayFromEpoch(r.nextDueMs ~/ 86400000),
+        dayFromEpoch(storedEpochDay(r.nextDueMs)),
         DateTime(now.year, now.month, now.day),
       );
       await db.close();
@@ -239,7 +239,7 @@ void main() {
 
       // The cursor advanced exactly one week from the PAID occurrence.
       final r = (await repo.rules()).single;
-      expect(dayFromEpoch(r.nextDueMs ~/ 86400000), _addDays(yesterday, 7));
+      expect(dayFromEpoch(storedEpochDay(r.nextDueMs)), _addDays(yesterday, 7));
       // And the tab shows the fresh due date, no longer overdue.
       expect(find.text('Wifi'), findsOneWidget);
       expect(
@@ -533,7 +533,10 @@ void main() {
         await tapKey(tester, const Key('bill-save'));
         final r = (await repo.rules()).single;
         expect(r.name, 'Wifi Fiber');
-        expect(dayFromEpoch(r.nextDueMs ~/ 86400000), _addDays(yesterday, 7));
+        expect(
+          dayFromEpoch(storedEpochDay(r.nextDueMs)),
+          _addDays(yesterday, 7),
+        );
         await db.close();
       },
     );
@@ -600,7 +603,7 @@ void main() {
       expect(txs.where((t) => t.note == 'Bill: Wifi'), hasLength(1));
       // One payment advanced the cursor exactly one occurrence, not two.
       final r = (await repo.rules()).single;
-      expect(dayFromEpoch(r.nextDueMs ~/ 86400000), _addDays(yesterday, 7));
+      expect(dayFromEpoch(storedEpochDay(r.nextDueMs)), _addDays(yesterday, 7));
       await db.close();
     });
 

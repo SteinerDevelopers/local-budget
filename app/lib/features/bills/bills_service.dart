@@ -36,6 +36,31 @@ DateTime dayFromEpoch(int epochDay) {
   return DateTime(u.year, u.month, u.day);
 }
 
+/// The calendar day a stored cursor instant (`nextDueMs`, `startMs`) stands for
+/// — the mirror of [dayFromEpoch], and it has to be one.
+///
+/// Those columns are written from [dayFromEpoch]'s result: this file at :193,
+/// :318 and :357, the editor at bill_editor_sheet.dart:234, and `addRule`'s
+/// `start` is a `DateTime(y, m, d)` the picker built. Every one of them is a
+/// **local** midnight, which is what [dayFromEpoch]'s own doc says it returns.
+/// So the read has to convert back to local and take the fields.
+///
+/// Dividing the milliseconds by a day — `nextDueMs ~/ 86400000`, what all six
+/// sites here did until 2026-12-14 — asks the **UTC** calendar instead, and a
+/// Berlin local midnight is 23:00Z of the day before. East of Greenwich every
+/// bill therefore read one day young: the Bills tab showed a due date that had
+/// not arrived yet, `billDueState` called an overdue bill merely due-soon, and
+/// the app-open pass materialised a day late. West of Greenwich the division
+/// agrees by luck, which is why six months of UTC-pinned CI never saw it. The
+/// Berlin leg of the TZ matrix (review ledger item 7) is what caught it.
+///
+/// [epochDayOf] is zone-stable by construction — it reads Y/M/D fields and
+/// rebuilds them in UTC — so this is correct in every zone rather than merely
+/// at UTC, and it survives a DST gap where local midnight does not exist (the
+/// picker's `DateTime(y, m, d)` yields 01:00 the same day there too).
+int storedEpochDay(int storedMs) =>
+    epochDayOf(DateTime.fromMillisecondsSinceEpoch(storedMs));
+
 enum BillDueState { overdue, dueSoon, later }
 
 /// §2.3 color rules: overdue → `error`, due within 3 days → bold, else plain.
@@ -114,10 +139,10 @@ Future<List<BillLine>> loadBillLines(
       BillLine(
         rule: r,
         category: cats[r.categoryId],
-        due: dayFromEpoch(r.nextDueMs ~/ 86400000),
-        dueEpoch: r.nextDueMs ~/ 86400000,
-        state: billDueState(r.nextDueMs ~/ 86400000, todayEpoch),
-        isStale: todayEpoch - r.nextDueMs ~/ 86400000 > bud.kStaleAfterDays,
+        due: dayFromEpoch(storedEpochDay(r.nextDueMs)),
+        dueEpoch: storedEpochDay(r.nextDueMs),
+        state: billDueState(storedEpochDay(r.nextDueMs), todayEpoch),
+        isStale: todayEpoch - storedEpochDay(r.nextDueMs) > bud.kStaleAfterDays,
         amount: Money(r.amountMinor, Currency.resolve(r.currencyCode)),
       ),
   ];
@@ -132,8 +157,8 @@ bud.RecurringRule engineRule(RecurringRule r) => bud.RecurringRule(
   frequency: bud.BillFrequency.fromStorage(r.frequency),
   dayOfMonth: r.dayOfMonth,
   dayOfWeek: r.dayOfWeek,
-  startEpochDay: r.startMs ~/ 86400000,
-  nextDueEpochDay: r.nextDueMs ~/ 86400000,
+  startEpochDay: storedEpochDay(r.startMs),
+  nextDueEpochDay: storedEpochDay(r.nextDueMs),
   archived: r.archived,
 );
 

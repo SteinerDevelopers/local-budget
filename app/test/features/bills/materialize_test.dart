@@ -87,7 +87,7 @@ void main() {
 
       final r = (await repo.rules()).single;
       expect(
-        dayFromEpoch(r.nextDueMs ~/ 86400000),
+        dayFromEpoch(storedEpochDay(r.nextDueMs)),
         back(1).add(const Duration(days: 7)),
       );
       expect(await repo.billsLastMaterializeMs(), isNotNull);
@@ -110,7 +110,7 @@ void main() {
       expect(all.where((t) => t.note != null).length, 2);
       // Cursors moved exactly one step — no backfill dump of 3 occurrences.
       for (final r in await repo.rules()) {
-        expect(dayFromEpoch(r.nextDueMs ~/ 86400000), back(14));
+        expect(dayFromEpoch(storedEpochDay(r.nextDueMs)), back(14));
       }
 
       // Same calendar day: rapid resumes replay nothing.
@@ -126,7 +126,7 @@ void main() {
       all = await txsInRange(repo);
       expect(all.where((t) => t.note != null).length, 4);
       for (final r in await repo.rules()) {
-        expect(dayFromEpoch(r.nextDueMs ~/ 86400000), back(7));
+        expect(dayFromEpoch(storedEpochDay(r.nextDueMs)), back(7));
       }
       await db.close();
     });
@@ -155,7 +155,7 @@ void main() {
       expect(await txsInRange(repo), isEmpty);
       // The cursor stays where it was — answering "paused?" is the user's.
       final r = (await repo.rules()).single;
-      expect(dayFromEpoch(r.nextDueMs ~/ 86400000), back(400));
+      expect(dayFromEpoch(storedEpochDay(r.nextDueMs)), back(400));
 
       // resumeBill: first occurrence on or after today, rule kept.
       final line = (await loadBillLines(repo, now: noon)).single;
