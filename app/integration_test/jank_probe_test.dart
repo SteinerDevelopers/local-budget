@@ -131,17 +131,44 @@ void main() {
       ))
         t.buildDuration + t.rasterDuration,
     ]..sort();
+    // Phase attribution (bench ruling-B, 2026-11-12): the tail belongs to
+    // whichever half of the pipeline spends it. buildDuration is UI-isolate work
+    // (widgets/layout); rasterDuration is the raster thread. Ruling-B reads the
+    // <50 ms rule on the SUM above; choosing a fix reads this split — the memoized
+    // watchMonth map it justified is build-side, and a raster-side tail would have
+    // been the wrong thing to fix. Fields are appended, never renamed: soak
+    // parsers key off the JANK-<name> prefix and the existing fields.
+    //
+    // Read these four fields from a soak log, never from a CI e2e log: the split
+    // is only a measurement in the build mode this file's header requires
+    // (`flutter drive --profile` — soak_loop.sh:79). CI runs this file through
+    // `flutter test integration_test` (.gitlab-ci.yml:668) with no --profile,
+    // which this SDK cannot pass (header, 2026-11-10), so a JANK line pulled out
+    // of e2e.log describes the debug VM's pipeline, not the shipping one.
+    List<Duration> halfSlice(int from, int to, bool buildSide) => [
+      for (final t in timings.sublist(
+        from.clamp(0, timings.length),
+        to.clamp(0, timings.length),
+      ))
+        buildSide ? t.buildDuration : t.rasterDuration,
+    ]..sort();
     for (final (name, a, b) in [
       ('SHEET', 0, sheetMark),
       ('FLING', sheetMark, timings.length),
     ]) {
       final v = slice(a, b);
       if (v.length > 4) {
+        final bs = halfSlice(a, b, true);
+        final rs = halfSlice(a, b, false);
+        Duration q(List<Duration> l, double f) =>
+            l[(l.length * f).floor().clamp(0, l.length - 1)];
         debugPrint(
           'JANK-$name frames=${v.length} '
           'p90=${v[(v.length * 0.9).floor().clamp(0, v.length - 1)].inMilliseconds}ms '
           'p99=${v[(v.length * 0.99).floor().clamp(0, v.length - 1)].inMilliseconds}ms '
-          'over16_7=${v.where((d) => d > const Duration(milliseconds: 17)).length}',
+          'over16_7=${v.where((d) => d > const Duration(milliseconds: 17)).length} '
+          'bmed=${q(bs, 0.5).inMilliseconds}ms br99=${q(bs, 0.99).inMilliseconds}ms '
+          'rmed=${q(rs, 0.5).inMilliseconds}ms rr99=${q(rs, 0.99).inMilliseconds}ms',
         );
       }
     }
