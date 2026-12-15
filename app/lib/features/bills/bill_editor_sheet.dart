@@ -298,15 +298,18 @@ class _BillEditorSheetState extends State<_BillEditorSheet> {
   /// (TODO(review-2026-12-12): add `Future<RecurringRule?> ruleById(int id)`
   /// to `LedgerRepository` so this re-read is one indexed row instead of
   /// the whole table).
+  ///
+  /// The read is [storedEpochDay] — the one convention function for a stored
+  /// cursor — rather than a local-field conversion written out here. The two
+  /// agree for these instants, and that is exactly the point: the day this
+  /// guard compares has to be the day the writer meant, in every zone.
   Future<int?> _liveCursorEpochDay(int ruleId) async {
     try {
       final live = (await widget.repository.rules(
         includeArchived: true,
       )).where((r) => r.id == ruleId).toList();
       if (live.isEmpty) return null;
-      return epochDayOf(
-        DateTime.fromMillisecondsSinceEpoch(live.single.nextDueMs),
-      );
+      return storedEpochDay(live.single.nextDueMs);
     } on Object catch (e) {
       // The re-read is a guard, not a second source of truth: when it
       // fails, the edit falls back to the sheet's own start anchor.
