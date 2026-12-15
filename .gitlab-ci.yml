@@ -40,6 +40,17 @@ workflow:
   # someone needs to read, and the default `on_success` would throw it away.
   # Reports nest under artifacts here — this GitLab (19.5.3 CE) has no
   # job-level `reports:` key at all.
+  # Timezone pin (review 2026-12-15 SHOULD-1, owner gate G2 (a)): `dart test`
+  # inherits the runner's zone and civil-date arithmetic reads it, so a lane
+  # without TZ is not reproducible between a laptop and this box. Before this,
+  # only the golden jobs pinned a zone (`TZ: UTC` on the goldens pair). Five
+  # lanes merge this anchor — core, data, capture, budget, billing — and
+  # app-test pins it inline, because it does not use the anchor. UTC is the
+  # zone every figure in the review was measured under, so this pins the lanes
+  # to the baseline rather than moving verdicts; CI is still the one that says
+  # so. The deliberate non-UTC run is the separate report-only `tz-dst-probe`.
+  variables:
+    TZ: "UTC"
   artifacts:
     when: always
     expire_in: 1 week
@@ -283,6 +294,10 @@ app-test:
   # development uses 3.47.9. Revisit a pinned 3.47 image when E2 camera stack lands.
   image: ghcr.io/cirruslabs/flutter:stable # = 3.44.0; Docker Hub repo was retired
   tags: [SteinerRunner]
+  # Same pin as the unit lanes (`.test-junit-report`): the ledger's day labels,
+  # tile days and the capture future-guard all read the process zone.
+  variables:
+    TZ: "UTC"
   cache:
     key:
       files:
@@ -328,6 +343,67 @@ app-test:
       # instead of the suite's own — red for the wrong reason.
       dart ../ci/lcov_to_cobertura.dart coverage/lcov.info coverage/cobertura.xml \
         || echo 'COVERAGE-FAILED: no cobertura written (report-only, never the verdict)'
+      exit $TEST_RC
+
+# Report-only non-UTC lane (review 2026-12-15 SHOULD-1, owner gate G2 (b)).
+# Every other lane is UTC-shaped now, which makes them reproducible but also
+# blind: a civil-date test that is only correct where a day is always 24 hours
+# has never been run anywhere. Europe/Berlin is where the defect was measured —
+# 2026-03-29 is a 23-hour day there, and `Duration.inDays` truncates that to
+# zero, which is how yesterday read "Today".
+#
+# `allow_failure: true` is the design, not a hedge: this reports, it does not
+# gate. Escalating it to blocking is an owner call (Law 4, report-only law).
+# G2 named Asia/Kathmandu; it is +05:45 with no DST, so it cannot produce a
+# 23-hour day and cannot exhibit this class — covering that offset too is the
+# same job with one variable changed, if the owner wants both classes.
+# Measured before opening: core 174, budget 73, data 262 and app 371/~10 all
+# pass under TZ=Europe/Berlin on the fixed tree, so green here is expected —
+# the lane exists for the test that has not been written yet.
+tz-dst-probe:
+  stage: test
+  image: ghcr.io/cirruslabs/flutter:stable
+  tags: [SteinerRunner]
+  allow_failure: true
+  variables:
+    TZ: "Europe/Berlin"
+  cache:
+    key:
+      files:
+        - app/pubspec.lock
+    paths:
+      - .pub-cache/
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths:
+      # Its own filename on purpose: with one shared junit.xml, two lanes
+      # overwrite each other and a red pipeline becomes guesswork (gate G5).
+      - junit-tz-dst.xml
+      # The default `after_script` writes cf-evidence for every job; declaring
+      # `artifacts:` here replaces the default's paths rather than adding to
+      # them, so without this line that file is produced and never uploaded.
+      - cf-evidence
+    reports:
+      junit: junit-tz-dst.xml
+  script:
+    - |
+      set -e
+      cd app
+      # Say which zone the verdict was taken in; a green with no zone named is
+      # not a measurement.
+      echo "tz-dst-probe: TZ=$TZ — $(date '+%Y-%m-%d %H:%M:%S %Z%z')"
+      flutter pub get
+      # No analyze/format here: those verdicts belong to app-test, and a lane
+      # that repeats them doubles the failure modes without adding a signal.
+      # This lane asks one question — does the suite survive a 23-hour day?
+      set +e
+      flutter test --reporter json > "$CI_PROJECT_DIR/test-report-tz.json"
+      TEST_RC=$?
+      set -e
+      dart ../ci/dart_json_to_junit.dart "$CI_PROJECT_DIR/test-report-tz.json" "$CI_PROJECT_DIR/junit-tz-dst.xml" \
+        || echo 'JUNIT-FAILED: no XML produced (report-only, never the verdict)'
+      echo "tz-dst-probe suite exit: $TEST_RC (allow_failure: reported, never gating)"
       exit $TEST_RC
 
 # Pixel-comparison of the §6 golden set. Refs live in app/test_goldens/goldens/
@@ -622,6 +698,10 @@ e2e-android:
   needs: [app-test]
   variables:
     GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle-home"
+    # On-device suites drive the same widgets as app-test, so they run under
+    # the same pinned zone; an emulator's zone is otherwise whatever the
+    # instrumented run inherits.
+    TZ: "UTC"
   rules:
     - changes:
         - app/**/*
