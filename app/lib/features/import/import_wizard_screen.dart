@@ -89,6 +89,11 @@ final class _BatchDoc {
   bool committed = false;
   int committedRows = 0;
 
+  /// Rows this document's commit refused to write, each already a complete
+  /// sentence from the importer (`line 12: bank id X already imported`).
+  /// Nothing invented here — the package built these for exactly this screen.
+  List<String> refusedRows = const [];
+
   /// The shared E5 dedupe tuple, recomputed per row for cross-document
   /// flags inside one batch (the ledger only knows what is committed).
   static String tuple(CsvPreviewRow r) =>
@@ -128,6 +133,11 @@ class _ImportWizardScreenState extends State<ImportWizardScreen> {
 
   /// Done once every open document is committed (or a lone bill was saved):
   /// the batch only exits clean when nothing reviewable is left behind.
+  /// Refusals across the whole batch. The importer always had them; `commit`
+  /// collapsed them to a count, so the user reviewed N rows, saw M imported,
+  /// and nothing said why.
+  List<String> get _refused => [for (final d in _batch) ...d.refusedRows];
+
   int? get _done => (_batch.isNotEmpty && _batch.every((d) => d.committed))
       ? _batch.fold<int>(0, (s, d) => s + d.committedRows)
       : (_billDone ? 1 : null);
@@ -516,17 +526,23 @@ class _ImportWizardScreenState extends State<ImportWizardScreen> {
     try {
       // Statement-routed documents commit through the CSV branch — same
       // rows, same dedupe tuple, same source stamp (E11 §5).
-      final n = _format == ImportFormat.ofx
-          ? await OfxImport(widget.db).commit(
-              accountId: accountId,
-              currency: preview.currency,
-              rows: rows,
+      // OFX refuses to skip: its own comment says a skipped OFX row would
+      // silently corrupt balances, so it has nothing to report here. The CSV
+      // branch does skip, and those reasons were being thrown away.
+      final res = _format == ImportFormat.ofx
+          ? ImportCommit(
+              written: await OfxImport(widget.db).commit(
+                accountId: accountId,
+                currency: preview.currency,
+                rows: rows,
+              ),
             )
-          : await CsvImport(widget.db).commit(
+          : await CsvImport(widget.db).commitRows(
               accountId: accountId,
               currency: preview.currency,
               rows: rows,
             );
+      final n = res.written;
       // e12 §3: the owner's commit IS the confirmation that this parse was
       // right — only now does the derived layout get remembered, and only
       // for documents whose issuer the app actually knows.
@@ -543,6 +559,7 @@ class _ImportWizardScreenState extends State<ImportWizardScreen> {
       setState(() {
         doc.committed = true;
         doc.committedRows = n;
+        doc.refusedRows = res.skipped;
       });
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -917,7 +934,10 @@ class _ImportWizardScreenState extends State<ImportWizardScreen> {
                         TextSpan(
                           text:
                               '${_iso(row.date)} · '
-                              '${MoneyDisplay.signed(Money(row.minor, preview.currency), isExpense: !row.isIncome)}'
+                              // A mixed-currency file reviews as what it is:
+                              // the row's own currency, the same one the
+                              // importer will store.
+                              '${MoneyDisplay.signed(Money(row.minor, row.declaredCurrency ?? preview.currency), isExpense: !row.isIncome)}'
                               '${row.duplicate ? ' · already imported' : ''}',
                         ),
                         // e12 §2: an inferred category is said, not smuggled
@@ -1023,6 +1043,19 @@ class _ImportWizardScreenState extends State<ImportWizardScreen> {
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.titleMedium,
         ),
+        // Every refusal already arrived as a finished sentence from the
+        // importer; `commit` used to drop it. Same words the Preview step uses
+        // for the same event — the reasons are attached, nothing new is said.
+        if (_refused.isNotEmpty) ...[
+          const SizedBox(height: Tokens.space3),
+          Text(
+            '${_refused.length} ${_refused.length == 1 ? 'row' : 'rows'} '
+            'skipped — ${_refused.join('; ')}',
+            key: const Key('import-refused'),
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+        ],
         if (_format == ImportFormat.csv && !_profileSaved && _file != null) ...[
           const SizedBox(height: Tokens.space5),
           TextField(
@@ -1064,6 +1097,7 @@ class _ImportWizardScreenState extends State<ImportWizardScreen> {
     ImportRole.credit => 'Credit',
     ImportRole.category => 'Category',
     ImportRole.note => 'Note',
+    ImportRole.currency => 'Currency',
     ImportRole.ignore => 'Ignore',
   };
 }

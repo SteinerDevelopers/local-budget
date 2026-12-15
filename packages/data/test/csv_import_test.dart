@@ -394,5 +394,169 @@ void main() {
         expect(rows.firstWhere((r) => r.note == null).categoryId, isNotNull);
       },
     );
+
+    test('own export re-imports at the declared currency', () async {
+      // The exporter writes a `currency` column (§3.1). Nothing could read it
+      // back: every row came home in the *target account's* currency at face
+      // value, so €12.34 became $12.34 and ¥1234 became $1,234.00 (a
+      // zero-minor-unit number parsed with two decimals — 100×), and base
+      // stayed null, which erases the ledger's "No rate" warning. A wrong
+      // number that looks right is the worst failure this app can have.
+      final eur = Currency.resolve('EUR');
+      final jpy = Currency.resolve('JPY');
+      await repo.addTransaction(
+        accountId: accountId,
+        date: DateTime(2026, 11, 2),
+        amount: Money(1234, eur),
+        source: TransactionSource.manual,
+        merchant: 'Berlin bread',
+      );
+      await repo.addTransaction(
+        accountId: accountId,
+        date: DateTime(2026, 11, 3),
+        amount: Money(1234, jpy),
+        source: TransactionSource.manual,
+        merchant: 'Tokyo train',
+      );
+      final text = await CsvExport(db).build();
+
+      // A second database: the same one would dedupe these rows away and the
+      // assertions below would pass for the wrong reason.
+      final back = AppDatabase.inMemory();
+      addTearDown(back.close);
+      final backRepo = LedgerRepository(back);
+      final target = await backRepo.createAccount(
+        name: 'Home',
+        currencyCode: 'USD',
+      );
+
+      final file = CsvFileData(text);
+      final mapping = imp.autoMap(file);
+      expect(
+        [for (final r in mapping.roles) r.wireName],
+        contains('currency'),
+        reason: "the exporter's currency header must map to a role",
+      );
+
+      final preview = await CsvImport(
+        back,
+      ).buildPreview(file: file, mapping: mapping, accountId: target);
+      expect(preview.errors, isEmpty);
+      expect(preview.rows, hasLength(2));
+      final bread = preview.rows.firstWhere(
+        (r) => r.description == 'Berlin bread',
+      );
+      final train = preview.rows.firstWhere(
+        (r) => r.description == 'Tokyo train',
+      );
+      expect(bread.currencyCode, 'EUR');
+      expect(bread.minor, 1234);
+      expect(train.currencyCode, 'JPY');
+      expect(train.minor, 1234, reason: 'JPY has zero minor units');
+
+      final commit = await CsvImport(
+        back,
+      ).commitRows(accountId: target, currency: usd, rows: preview.rows);
+      expect(commit.written, 2);
+      expect(commit.skipped, isEmpty);
+
+      final stored = await backRepo.transactionsForMonth(
+        '2026-11',
+        accountId: target,
+      );
+      expect(
+        {for (final t in stored) '${t.currencyCode}:${t.amountMinor}'},
+        // Both halves of the bug in one assertion: the old code stored
+        // {'USD:1234', 'USD:123400'} — wrong currency, inflated JPY, and no
+        // amber "No rate" flag anywhere to tell the user.
+        {'EUR:1234', 'JPY:1234'},
+      );
+    });
+
+    test('an unreadable currency code skips the row and names it', () async {
+      // Guessing the account currency here is the bug being fixed: the
+      // minor-unit count is unknown, so the digits cannot be trusted.
+      final file = CsvFileData(
+        'date,description,amount,currency\n'
+        '2026-11-02,Typo bank,12.34,EURR\n',
+      );
+      final preview = await imp.buildPreview(
+        file: file,
+        mapping: imp.autoMap(file),
+        accountId: accountId,
+      );
+      expect(preview.rows, isEmpty);
+      expect(preview.errors.map((e) => e.reason), ['unknown currency "EURR"']);
+    });
+
+    test('currency headers reach the role, behind the specific ones', () {
+      expect(guessRole('Currency'), ImportRole.currency);
+      expect(guessRole('Währung'), ImportRole.currency);
+      expect(guessRole('CCY'), ImportRole.currency);
+      expect(guessRole('amount currency'), ImportRole.currency);
+      // The match is a substring test, so a header naming something more
+      // specific first keeps it: `date currency` must not become a currency
+      // column and leave the whole file without a date.
+      expect(guessRole('date currency'), ImportRole.date);
+      expect(guessRole('Current balance'), isNot(ImportRole.currency));
+    });
+
+    test('item lines carry the row currency, not the account\'s', () async {
+      // A statement line under a declared currency used to be stored in the
+      // account's, so an item list and its own transaction disagreed about
+      // what currency the money was in — the same mistake, one table down.
+      final row = CsvPreviewRow(
+        rowIndex: 0,
+        date: DateTime.utc(2026, 11, 2),
+        minor: 5000,
+        isIncome: false,
+        description: 'Supermarket',
+        currencyCode: 'JPY',
+        items: const [ItemLine(name: 'Rice', unitPriceMinor: 5000)],
+      );
+      final commit = await imp.commitRows(
+        accountId: accountId,
+        currency: usd,
+        rows: [row],
+      );
+      expect(commit.written, 1);
+      final items = await db.select(db.lineItems).get();
+      expect(items, hasLength(1));
+      expect(items.single.currencyCode, 'JPY');
+      expect(items.single.unitPriceMinor, 5000);
+    });
+
+    test('a refusal arrives as a sentence, not a quiet count', () async {
+      // Reachability, measured: `tx_account_external` is UNIQUE(account_id,
+      // external_id) and SQL NULLs are distinct, so plain CSV rows (no bank
+      // id) never collide here — re-importing the same CSV WRITES duplicates
+      // and the preview's duplicate badge is the only guard. The channel this
+      // pins is the bank-id path, where `commit` collapsed the sentence to a
+      // count and the Done screen said nothing about the missing row.
+      CsvPreviewRow row(String id, int minor) => CsvPreviewRow(
+        rowIndex: 0,
+        date: DateTime.utc(2026, 11, 2),
+        minor: minor,
+        isIncome: false,
+        description: 'Banked',
+        externalId: id,
+      );
+
+      final first = await imp.commitRows(
+        accountId: accountId,
+        currency: usd,
+        rows: [row('X1', 1234), row('X2', 2000)],
+      );
+      expect(first.written, 2);
+      expect(first.skipped, isEmpty);
+
+      final again = await imp.commitRows(
+        accountId: accountId,
+        currency: usd,
+        rows: [row('X1', 1234), row('X3', 3000)],
+      );
+      expect(again.written, 1);
+      expect(again.skipped, ['line 1: bank id X1 already imported']);
+    });
   });
 }
