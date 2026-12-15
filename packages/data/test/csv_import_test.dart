@@ -527,12 +527,15 @@ void main() {
     });
 
     test('a refusal arrives as a sentence, not a quiet count', () async {
-      // Reachability, measured: `tx_account_external` is UNIQUE(account_id,
-      // external_id) and SQL NULLs are distinct, so plain CSV rows (no bank
-      // id) never collide here — re-importing the same CSV WRITES duplicates
-      // and the preview's duplicate badge is the only guard. The channel this
-      // pins is the bank-id path, where `commit` collapsed the sentence to a
-      // count and the Done screen said nothing about the missing row.
+      // Reachability, measured — and narrower than the review claimed:
+      // `ImportRole` has no external-id value and `buildPreview` never sets one
+      // (`csv_import.dart:803`: "externalId stays null"), so every CSV row
+      // reaches `commitRows` with a NULL bank id. `tx_account_external` is
+      // UNIQUE(account_id, external_id) and SQL NULLs are distinct, so no CSV
+      // row ever collides there — re-importing a file WRITES duplicates and the
+      // preview's badge is the only guard. What this pins is the package
+      // contract for a source that does carry bank ids (the statement path),
+      // not a screen a user can reach with a CSV today.
       CsvPreviewRow row(String id, int minor) => CsvPreviewRow(
         rowIndex: 0,
         date: DateTime.utc(2026, 11, 2),
