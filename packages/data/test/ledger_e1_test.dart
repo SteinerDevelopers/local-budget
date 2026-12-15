@@ -165,6 +165,63 @@ void main() {
       await sub.cancel();
       expect(values.last, 1);
     });
+
+    test('day values are re-derived per emission, never cached across it', () async {
+      // The month projection memoizes the epochDay -> local-midnight conversion
+      // (ruling-B: 460 rows re-mapped on every write). That memo must not
+      // outlive the emission that built it. A local DateTime stores an INSTANT
+      // and recomputes its Y/M/D from the process's zone at read time —
+      // measured 2026-12-15: an instant minted as midnight in UTC reads back as
+      // 2026-11-04 18:00 under America/Chicago. A day value cached when the
+      // subscription opened therefore shows the wrong calendar day to a device
+      // whose zone moved west while the month page stayed open, and nothing in
+      // app/lib rebuilds this stream when the zone changes.
+      // The SDK offers tests no zone hook (setLocalTimeHint is absent from Dart
+      // 3.13.7, and dart:io exports no reset), so instance identity is the
+      // observable proxy for "derived for this emission". Proxy, and this
+      // comment is its scope: it pins the lifetime, not the zone arithmetic.
+      await repo.ensureDefaults();
+      final cat = (await repo.categories()).first;
+      Future<void> add(int day) => repo.addEntry(
+        date: DateTime(2026, 11, day),
+        amount: Money(day * 100, Currency.resolve('USD')),
+        isIncome: false,
+        categoryId: cat.id,
+      );
+      for (final d in [1, 2, 3]) {
+        await add(d);
+      }
+
+      final stream = repo.watchMonth('2026-11');
+      final first = await stream.first;
+      final emissions = <List<LedgerEntryData>>[];
+      final sub = stream.listen(emissions.add);
+      await add(4);
+      for (var i = 0; i < 200 && emissions.length < 2; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      await sub.cancel();
+
+      final second = emissions.last;
+      expect(second, hasLength(4));
+      final mintedFirst = {for (final e in first) e.id: e.day};
+      final carried = second.where((e) => mintedFirst.containsKey(e.id));
+      expect(carried, isNotEmpty, reason: 'no row survived both emissions');
+      // Every carried row is checked, not just the first: an `expect` inside a
+      // loop aborts on the first hit, which is why the pre-fix run named only
+      // row 3. The set of stale rows is the evidence, not the first name.
+      final stale = [
+        for (final e in carried)
+          if (identical(e.day, mintedFirst[e.id])) e.id,
+      ];
+      expect(
+        stale,
+        isEmpty,
+        reason:
+            'rows $stale reused a day DateTime minted by an earlier emission: '
+            'the memo lives past the emission that built it',
+      );
+    });
   });
 
   group('deleteEntry + restoreEntry (undo, zero dialogs)', () {
