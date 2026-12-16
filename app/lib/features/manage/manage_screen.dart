@@ -341,6 +341,27 @@ class _ManageScreenState extends State<ManageScreen> {
               value: _liveFx,
               onChanged: _setLiveFx,
             ),
+          // Review 2026-12-15 SHOULD-3, owner ruling G1 (c): the exclusion is
+          // stated where the rate decision is made, not as a banner above the
+          // user's totals. It is a fact about this build, not a promise: all
+          // three aggregators skip a row whose base amount is still null
+          // (`budgets_service.dart:184`, `reports_service.dart:175`,
+          // `ledger_screen.dart:185`), and the only writers of that amount are
+          // this fetch, the save-time stamp (`ledger_repository.dart:280`), and
+          // `setManualRate` (`ledger_repository.dart:1106`, reached from the
+          // entry's detail sheet at `transaction_detail_sheet.dart:362`).
+          if (widget.fx != null && widget.liveFxVisible)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Text(
+                'An entry in another currency is left out of totals, budget '
+                'progress and reports until a rate exists for it — fetched '
+                'here, or typed on the entry. The entry itself always keeps '
+                'its own amount.',
+                key: const Key('fx-exclusion-note'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
           // E6 §5: Support — the only monetization surface in the app.
           const Divider(height: 1),
           Padding(

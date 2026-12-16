@@ -1053,6 +1053,40 @@ void _main() {
     }
   });
 
+  testWidgets('the rate screen says what a missing rate costs (G1 (c))', (
+    tester,
+  ) async {
+    final r = await liveDb();
+    final fx = FxService(
+      r.db,
+      client: MockClient((_) async => http.Response('no', 500)),
+    );
+    try {
+      await pumpManage(
+        tester,
+        repo: r.repo,
+        db: r.db,
+        docs: r.docs,
+        fx: fx,
+        liveFxVisible: true,
+      );
+      await revealRow(tester, 'live-fx');
+      // Owner ruling G1 (c), 2026-12-15: the exclusion is documented where the
+      // rate decision is made, not above the totals. The whole sentence is
+      // matched, not a fragment — this is the only place the app states the
+      // rule and the words are the owner's, so any edit must fail here first.
+      expect(find.byKey(const Key('fx-exclusion-note')), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('fx-exclusion-note'))).data,
+        'An entry in another currency is left out of totals, budget progress '
+        'and reports until a rate exists for it — fetched here, or typed on '
+        'the entry. The entry itself always keeps its own amount.',
+      );
+    } finally {
+      await r.db.close();
+    }
+  });
+
   testWidgets('free builds do not offer a fetch they can never make (V-D26)', (
     tester,
   ) async {
@@ -1067,6 +1101,8 @@ void _main() {
       // builds: the service is still wired (offline twin, stored rates),
       // but the toggle — and its promise — are not shown.
       expect(find.byKey(const Key('live-fx')), findsNothing);
+      // The explanation belongs to the toggle: no toggle, no note.
+      expect(find.byKey(const Key('fx-exclusion-note')), findsNothing);
     } finally {
       await r.db.close();
     }
