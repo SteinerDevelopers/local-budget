@@ -246,14 +246,25 @@ void main() {
         await tester.pumpAndSettle();
       });
 
-  Future<void> waitReal(WidgetTester tester, Future<bool> Function() done) =>
-      tester.runAsync(() async {
-        for (var i = 0; i < 100; i++) {
-          await tester.pump(const Duration(milliseconds: 10));
-          await Future<void>.delayed(const Duration(milliseconds: 5));
-          if (await done()) return;
-        }
-      });
+  /// Poll until [done] — loud on timeout. On a contended CI runner the
+  /// enrol writes can outlast the ~1.5 s budget; a silent return would
+  /// surface as a confusing failure in a later expect, so exhaust the
+  /// ticks and fail here instead. [what] names the step in the message.
+  Future<void> waitReal(
+    WidgetTester tester,
+    Future<bool> Function() done, {
+    String? what,
+  }) => tester.runAsync(() async {
+    for (var i = 0; i < 100; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      if (await done()) return;
+    }
+    fail(
+      'waitReal timed out after 100 ticks (~1.5 s): the condition was never '
+      'met${what == null ? '' : ' — step: $what'}.',
+    );
+  });
 
   testWidgets('enrol: passphrase sheet → key stored, tile shows auto daily', (
     tester,
@@ -270,7 +281,18 @@ void main() {
       'dkey',
     );
     await tapReal(tester, find.byKey(const Key('passphrase-next')));
-    await waitReal(tester, () async => dest().autoBackup);
+    // Wait for all post-conditions the test asserts below — key in store,
+    // scheduler synced, tile redrawn — not just the flag flip. On a
+    // contended CI runner the writes land late and a flag-only wait made
+    // the later expects flake.
+    await waitReal(
+      tester,
+      () async =>
+          dest().autoBackup &&
+          (await store.get('cloud-autokey-nas1')) != null &&
+          scheduler.syncs.isNotEmpty,
+      what: 'enrol: key stored + schedule synced',
+    );
 
     expect(await store.get('cloud-autokey-nas1'), 'dkey'); // §3.3 enrol once
     expect(scheduler.syncs.last, ['nas1']);
