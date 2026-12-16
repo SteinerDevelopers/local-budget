@@ -135,7 +135,8 @@ core-test:
       dart format --output=none --set-exit-if-changed .
       # JUnit for the pipeline's test widget: JSON in, XML out. The compact
       # reporter goes away on purpose — the converter prints its own JUNIT:
-      # verdict line plus every failing test with its first error line, so the
+      # verdict line plus every failing test with its clipped error body and
+      # its top stack frames (#66), so the
       # trace stays readable while GitLab gets a machine-readable copy of the
       # SAME run. Report-only tier: the converter exits 0 even when tests
       # failed. The job's verdict stays the test command's own exit code,
@@ -177,7 +178,8 @@ data-test:
       dart format --output=none --set-exit-if-changed .
       # JUnit for the pipeline's test widget: JSON in, XML out. The compact
       # reporter goes away on purpose — the converter prints its own JUNIT:
-      # verdict line plus every failing test with its first error line, so the
+      # verdict line plus every failing test with its clipped error body and
+      # its top stack frames (#66), so the
       # trace stays readable while GitLab gets a machine-readable copy of the
       # SAME run. Report-only tier: the converter exits 0 even when tests
       # failed. The job's verdict stays the test command's own exit code,
@@ -298,7 +300,8 @@ capture-test:
       dart format --output=none --set-exit-if-changed .
       # JUnit for the pipeline's test widget: JSON in, XML out. The compact
       # reporter goes away on purpose — the converter prints its own JUNIT:
-      # verdict line plus every failing test with its first error line, so the
+      # verdict line plus every failing test with its clipped error body and
+      # its top stack frames (#66), so the
       # trace stays readable while GitLab gets a machine-readable copy of the
       # SAME run. Report-only tier: the converter exits 0 even when tests
       # failed. The job's verdict stays the test command's own exit code,
@@ -331,7 +334,8 @@ budget-test:
       dart format --output=none --set-exit-if-changed .
       # JUnit for the pipeline's test widget: JSON in, XML out. The compact
       # reporter goes away on purpose — the converter prints its own JUNIT:
-      # verdict line plus every failing test with its first error line, so the
+      # verdict line plus every failing test with its clipped error body and
+      # its top stack frames (#66), so the
       # trace stays readable while GitLab gets a machine-readable copy of the
       # SAME run. Report-only tier: the converter exits 0 even when tests
       # failed. The job's verdict stays the test command's own exit code,
@@ -364,7 +368,8 @@ billing-test:
       dart format --output=none --set-exit-if-changed .
       # JUnit for the pipeline's test widget: JSON in, XML out. The compact
       # reporter goes away on purpose — the converter prints its own JUNIT:
-      # verdict line plus every failing test with its first error line, so the
+      # verdict line plus every failing test with its clipped error body and
+      # its top stack frames (#66), so the
       # trace stays readable while GitLab gets a machine-readable copy of the
       # SAME run. Report-only tier: the converter exits 0 even when tests
       # failed. The job's verdict stays the test command's own exit code,
@@ -423,7 +428,8 @@ app-test:
       done
       # JUnit for the pipeline's test widget: JSON in, XML out. The compact
       # reporter goes away on purpose — the converter prints its own JUNIT:
-      # verdict line plus every failing test with its first error line, so the
+      # verdict line plus every failing test with its clipped error body and
+      # its top stack frames (#66), so the
       # trace stays readable while GitLab gets a machine-readable copy of the
       # SAME run. Report-only tier: the converter exits 0 even when tests
       # failed. The job's verdict stays the test command's own exit code,
