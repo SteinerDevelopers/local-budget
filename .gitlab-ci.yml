@@ -33,6 +33,40 @@ workflow:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH
 
+# Tripwire (#68, owner ruling 2026-12-16): prove that GitLab created ANY jobs
+# at all. A push-to-`main` pipeline here can be created, marked `failed`, and
+# contain ZERO jobs — no trace, no artifact, no name. Observed three times on
+# this instance (1211/bdcbb20, 1226/f8451ac, 1294/a023ce0) with config bytes
+# that had produced full 30-job sets minutes earlier, so it is a creation race
+# (playbook ci-cd.md, 2026-11-16 strikes 938/944/983), not a config verdict.
+# The race is harmless only if it is visible; today it is visible as a red
+# square that carries no information, which on a repo where CI is the sole
+# verdict is worse than a red that names a culprit — it reads like the tree
+# failed when in fact nothing ran.
+# This job deliberately has NO rules, NO needs and NO changes: it exists on
+# every pipeline, so its ABSENCE is the signal — no jobs means no tripwire, and
+# that is the fact worth seeing. It is `allow_failure: true` for two reasons.
+# Law 3: a new gate does not get to be blocking without the owner escalating
+# one, and what was ruled here is a tripwire, not a door. And practically: its
+# only realistic failure is an image-pull or runner-tag fault of exactly the
+# kind that reddened history-scan on a DNS blip the same morning — a blocking
+# tripwire would turn that blip into a pipeline-wide red for a reason nobody
+# wanted, which is a worse noise signal than the one it detects. Detection does
+# not need blocking: presence and absence are read off the job list either way.
+# Remedy when a `main` pipeline shows no tripwire: `POST /projects/10/pipeline?ref=<ref>`
+# — SINGULAR, "retry pipeline creation" — recreates the whole job set (proven on
+# 1294 → 1296, 30 jobs). The plural `/pipelines` and the job-level
+# `/pipelines/:id/retry` do NOT: the first is 404 for this token, the second
+# answers 201 and recreates nothing, because there are no jobs to retry.
+pipeline-tripwire:
+  stage: .pre
+  image: alpine
+  tags: [SteinerRunner]
+  needs: []
+  allow_failure: true            # a detector, not a door — see the note above
+  script:
+    - echo "TRIPWIRE ok pipeline=$CI_PIPELINE_ID source=$CI_PIPELINE_SOURCE ref=$CI_COMMIT_REF_NAME sha=$CI_COMMIT_SHORT_SHA — jobs are being created"
+
 .test-junit-report: &test-junit
   # Every test lane writes its JUnit XML to the same path at the project root,
   # so one anchor carries the upload config for all of them. `when: always` is
@@ -902,12 +936,62 @@ e2e-android:
       # manifest merger before the smoke test ever ran. The smoke test
       # exercises the shipping build, which is free.
       set +e
-      timeout -s QUIT 1500 flutter test integration_test --flavor free --reporter compact -d emulator-5554 > /tmp/e2e.log 2>&1
+      # `-k 30` is the part this watchdog was missing (#67, owner ruling A
+      # 2026-12-16): SIGQUIT alone does not terminate `flutter test` — the Dart
+      # VM answers it with a thread dump and keeps running — so `timeout` sent
+      # its signal, waited for a child that never died, and returned 124 at the
+      # job's own mercy. KILL 30 s later is the ceiling that actually holds.
+      timeout -s QUIT -k 30 1500 flutter test integration_test --flavor free --reporter compact -d emulator-5554 > /tmp/e2e.log 2>&1
       rc=$?
       set -e
       tail -n 40 /tmp/e2e.log
+      # The verdict is the suite's own result line, not rc (#67 defect 2,
+      # proven by job 14499: the log ended `31:54 +2: All tests passed!` and
+      # the job reported 124). `timeout` returns 124 whenever it had to signal,
+      # even if the child then exits 0 — so rc alone called a PASSING suite red
+      # and the red was only dismissible by downloading artifacts by hand.
+      # The reporter's own result line, read off the source of the reporter
+      # rather than guessed at (test_core 0.6.21, lib/src/runner/reporter/
+      # compact.dart): the line is `\r<MM:SS> +<passed>[ ~<skipped>][ -<failed>]:
+      # <message>` (:420-433), the elapsed field is MM:SS with NO hours term
+      # (:457-461, so a 74-minute run reads `74:21`), and there are THREE terminal
+      # messages — `All tests passed!` (:348), `All tests skipped.` (:345) and
+      # `Some tests failed.` (:342). Two reasons for reading the tail instead of
+      # grepping the file: a test's own stdout can echo the phrase, and the
+      # reporter repaints one physical line with `\r`, hence tr '\r'. ANSI is
+      # stripped because the counters are colour-wrapped when the writer is a
+      # terminal, which would otherwise break the anchor.
+      # `(:[0-9]{2})+` also matches a hypothetical `H:MM:SS` if a future reporter
+      # grows an hours term — free insurance, not a fix for a present gap.
+      verdict=$(tail -n 8 /tmp/e2e.log | tr '\r' '\n' \
+        | sed -e 's/\x1b\[[0-9;]*m//g' \
+        | grep -E '^[0-9]+(:[0-9]{2})+ \+[0-9]+( ~[0-9]+)?( -[0-9]+)?: ' | tail -n 1)
+      case "$verdict" in
+        *'All tests passed!'*)
+          if [ "$rc" -ne 0 ]; then
+            echo "SLOW-RUN NOTICE: suite reported All tests passed! but the process outlived its 1500 s bound (rc=$rc)."
+            echo "SLOW-RUN NOTICE: green here is the suite's verdict; the overrun is runner performance, tracked on #67, not a test failure."
+          fi
+          exit 0
+          ;;
+        *'All tests skipped.'*)
+          # Vacuous: the run verified nothing, so it is not allowed to be green.
+          echo "VERDICT VACUOUS: every integration test skipped ('$verdict') — a suite that ran nothing cannot certify the app."
+          [ "$rc" -eq 0 ] && rc=1
+          ;;
+        *'Some tests failed.'*)
+          # The reporter's failure line ends with a period; only
+          # `All tests passed!` carries an exclamation mark (:342 vs :348).
+          [ "$rc" -eq 0 ] && rc=1
+          ;;
+        *)
+          # Fail closed: no recognised verdict line means no evidence either way.
+          echo "VERDICT UNKNOWN: no reporter result line in the log tail (flutter rc=$rc, last line was '$verdict') — treating as failure rather than guessing."
+          [ "$rc" -eq 0 ] && rc=1
+          ;;
+      esac
       if [ "$rc" -ne 0 ]; then
-        echo "== diagnostics (rc=$rc; 124 = timeout) =="
+        echo "== diagnostics (rc=$rc; 124 = timeout, 137 = SIGKILL after -k 30) =="
         adb devices -l
         timeout 30 adb logcat -d -b crash -t 200 2>/dev/null || true
         timeout 30 adb logcat -d -t 250 2>/dev/null | tail -n 150 || true
@@ -923,7 +1007,14 @@ e2e-android:
     - cp /tmp/emu.log emu.log 2> /dev/null || true
     - cp /tmp/e2e.log e2e.log 2> /dev/null || true
   artifacts:
-    when: on_failure
+    # `always`, not `on_failure`, and #67 is why: the slow-but-passing run is
+    # now GREEN, so an on_failure rule would keep these two logs for every
+    # failure and for NONE of the slow runs — which are precisely the runs whose
+    # `emu.log` answers "why did VM2 take 34 minutes". Job 14499 was diagnosed
+    # from these artifacts; under on_failure plus a green verdict they would not
+    # exist. Two text logs, one-week expiry: the cost is negligible next to
+    # losing the only evidence.
+    when: always
     paths:
       - emu.log
       - e2e.log
