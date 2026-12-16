@@ -146,7 +146,7 @@ void main() {
     // is the pinned (yesterday) instant; a preview taking its own clock
     // would have counted it as past and said nothing about later entries.
     expect(
-      find.textContaining('1 entry dated later are deleted.'),
+      find.textContaining('1 entry dated later is deleted.'),
       findsOneWidget,
     );
     await tester.tap(find.byKey(const Key('category-delete-go')));
@@ -180,13 +180,13 @@ void main() {
     expect(find.text('Delete “Groceries”?'), findsOneWidget);
     expect(
       find.textContaining(
-        '1 entry dated today or earlier keep their amounts and move '
+        '1 entry dated today or earlier keeps its amount and moves '
         'to General.',
       ),
       findsOneWidget,
     );
     expect(
-      find.textContaining('1 entry dated later are deleted.'),
+      find.textContaining('1 entry dated later is deleted.'),
       findsOneWidget,
     );
     expect(
@@ -196,6 +196,66 @@ void main() {
       ),
       findsOneWidget,
     );
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await db.close();
+  });
+
+  testWidgets('every sentence agrees with a count of one (#71)', (
+    tester,
+  ) async {
+    // Before #71 no fixture ever reached the rule or budget line in the
+    // singular, and the two singular pins that did exist asserted the
+    // dialog's own grammar mistake — so agreement had no test at all.
+    final groceries = await seedLedger(kept: 1, future: 1);
+    await repo.addRule(
+      name: 'Groceries top-up',
+      amountMinor: 5000,
+      currencyCode: 'USD',
+      frequency: 'weekly',
+      start: DateTime(2099, 1, 1),
+      nextDue: DateTime(2099, 1, 8),
+      dayOfWeek: 3,
+      categoryId: groceries.id,
+    );
+    await repo.setBudget(
+      categoryId: groceries.id,
+      yearMonth: '2099-01',
+      limitMinor: 100,
+      currencyCode: 'USD',
+    );
+    await openSheet(tester, groceries);
+    await openDeleteDialog(tester);
+
+    expect(
+      find.textContaining(
+        '1 entry dated today or earlier keeps its amount and moves '
+        'to General.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('1 entry dated later is deleted.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('1 recurring rule is deleted.'), findsOneWidget);
+    expect(
+      find.textContaining(
+        '1 budget for this category is deleted, along with any amount it '
+        'carries over into later months.',
+      ),
+      findsOneWidget,
+    );
+    // The four plural leftovers. A count of one must not borrow any of them.
+    for (final stale in [
+      ' are deleted',
+      'keep their amounts',
+      'they carry over',
+      'rules recurring',
+    ]) {
+      expect(find.textContaining(stale), findsNothing, reason: stale);
+    }
+
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     await db.close();

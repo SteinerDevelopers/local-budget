@@ -362,29 +362,41 @@ class _CategoryEditState extends State<_CategoryEdit> {
 /// sentence is always there, each casualty sentence only when non-zero,
 /// and "This cannot be undone." closes unless nothing was destroyed.
 String _confirmBody(CategoryDeleteImpact i) {
-  final first = i.keptPast == 0
+  // #71: `_plural` agreed the noun and left every verb speaking about some
+  // other number, so one casualty read "1 entry … keep their amounts and
+  // move to General". Each inflected word now hangs off the same count —
+  // noun, verb, pronoun, and the plural of "amount" too.
+  final k = i.keptPast;
+  final first = k == 0
       ? 'No entries dated today or earlier are affected.'
-      : '${i.keptPast} ${_plural(i.keptPast, 'entry', 'entries')} dated '
-            'today or earlier keep their amounts and move to '
-            '${i.generalName}.';
+      : '$k ${_plural(k, 'entry', 'entries')} dated today or earlier '
+            '${_plural(k, 'keeps', 'keep')} ${_plural(k, 'its', 'their')} '
+            '${_plural(k, 'amount', 'amounts')} and '
+            '${_plural(k, 'moves', 'move')} to ${i.generalName}.';
   final lines = [first];
   if (i.removedFuture > 0) {
+    final f = i.removedFuture;
     lines.add(
-      '${i.removedFuture} ${_plural(i.removedFuture, 'entry', 'entries')} '
-      'dated later are deleted.',
+      '$f ${_plural(f, 'entry', 'entries')} dated later '
+      '${_plural(f, 'is', 'are')} deleted.',
     );
   }
   if (i.removedRules > 0) {
+    final r = i.removedRules;
+    // "2 rules recurring stop and are deleted" was awkward at any count:
+    // the modifier sat behind the noun and one verb phrase carried two
+    // jobs. The modifier moves in front, and the verb agrees.
     lines.add(
-      '${i.removedRules} ${_plural(i.removedRules, 'rule', 'rules')} '
-      'recurring stop and are deleted.',
+      '$r ${_plural(r, 'recurring rule', 'recurring rules')} '
+      '${_plural(r, 'is', 'are')} deleted.',
     );
   }
   if (i.removedBudgets > 0) {
+    final b = i.removedBudgets;
     lines.add(
-      '${i.removedBudgets} ${_plural(i.removedBudgets, 'budget', 'budgets')} '
-      'for this category are deleted, along with any amount they carry '
-      'over into later months.',
+      '$b ${_plural(b, 'budget', 'budgets')} for this category '
+      '${_plural(b, 'is', 'are')} deleted, along with any amount '
+      '${_plural(b, 'it carries', 'they carry')} over into later months.',
     );
   }
   if (!i.movedOnly) lines.add('This cannot be undone.');
@@ -411,6 +423,8 @@ String _snackBody(CategoryDeleteImpact i) {
   ].join(' ');
 }
 
+/// One word chosen by count. #71: this picks verbs and pronouns as well as
+/// nouns — a sentence may not put a count of one next to a plural verb.
 String _plural(int n, String one, String many) => n == 1 ? one : many;
 
 class _IconCell extends StatelessWidget {
