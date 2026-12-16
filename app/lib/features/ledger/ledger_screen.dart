@@ -742,15 +742,62 @@ class _LedgerScreenState extends State<LedgerScreen> {
     final restored = image == null
         ? removed
         : removed.copyWith(imageRef: const Value(null));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        key: const Key('entry-deleted'),
-        duration: undoWindow,
-        content: const Text('Deleted'),
-        action: SnackBarAction(
-          label: 'Undo',
-          onPressed: () => widget.repository.restoreEntry(restored),
-        ),
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(_undoBar(restored, messenger));
+  }
+
+  /// The "Deleted / Undo" bar for one row, plus the offer's own survival plan.
+  ///
+  /// `restoreEntry` is one insert reusing the row id, so a throw means the row
+  /// is still deleted. Tapping Undo dismisses the bar, so a silent failure
+  /// would leave the user out of seconds and out of buttons because the store
+  /// was busy for a moment. A real failure therefore says the sentence the app
+  /// already uses for exactly this situation (`account_edit_sheet.dart`) and
+  /// puts the offer back — the re-offer shape `category_edit_sheet.dart`
+  /// established, with words added because a row has no second route home the
+  /// way a category has Manage.
+  ///
+  /// A UNIQUE conflict never reaches this catch, and that is what makes the
+  /// sentence safe to say: `restoreEntry` classifies the conflict itself and
+  /// absorbs it (`ledger_repository.dart:1688-1696`), because a row whose bank id
+  /// was re-imported between the delete and the undo is already present in the
+  /// form the import wrote. Whatever else throws left the row deleted, which is
+  /// the one claim the bar is allowed to make. The widget does not run a second
+  /// classifier — a branch that cannot fire would only advertise a protection
+  /// the layer below already provides.
+  ///
+  /// The open half of #75 stays open on purpose: no SnackBar can speak once its
+  /// messenger is gone, so until that changes the app's answer to a store that
+  /// keeps failing is to keep offering the action, not to claim silence.
+  SnackBar _undoBar(Transaction restored, ScaffoldMessengerState messenger) {
+    Future<void> undo() async {
+      try {
+        await widget.repository.restoreEntry(restored);
+      } catch (_) {
+        if (!messenger.mounted) return;
+        messenger.showSnackBar(
+          SnackBar(
+            key: const Key('entry-restore-failed'),
+            duration: undoWindow,
+            content: const Text('Could not undo — nothing was restored.'),
+            action: SnackBarAction(
+              key: const Key('entry-restore-retry'),
+              label: 'Undo',
+              onPressed: undo,
+            ),
+          ),
+        );
+      }
+    }
+
+    return SnackBar(
+      key: const Key('entry-deleted'),
+      duration: undoWindow,
+      content: const Text('Deleted'),
+      action: SnackBarAction(
+        key: const Key('entry-undo'),
+        label: 'Undo',
+        onPressed: undo,
       ),
     );
   }

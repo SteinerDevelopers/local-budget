@@ -188,6 +188,99 @@ void main() {
     }
   });
 
+  testWidgets('a failed Undo says so and puts the offer back (#72, #75)', (
+    tester,
+  ) async {
+    final (db: db, repo: repo) = freshRepo();
+    try {
+      await repo.ensureDefaults();
+      await pumpApp(tester, repo);
+      await quickAdd(tester, repo, '6.40', 'Transport');
+      await tester.timedDrag(
+        find.byType(TransactionRow),
+        const Offset(-600, 0),
+        const Duration(milliseconds: 100),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Deleted'), findsOneWidget);
+
+      // A store that will not take the write. `PRAGMA query_only` makes every
+      // INSERT on this connection fail the way SQLite says it does, which is
+      // the real shape of "busy store" rather than an error the test composes;
+      // `restoreEntry` is an extension method, so no subclass could stand in
+      // for it even if one wanted to. The tap dismissed the bar: this is the
+      // moment the row would vanish with no word and no button if the callback
+      // just returned a failed future nobody awaited.
+      await db.customStatement('PRAGMA query_only = ON');
+      await tester.tap(find.byKey(const Key('entry-undo')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Could not undo — nothing was restored.'),
+        findsOneWidget,
+      );
+      expect(find.text('Deleted'), findsNothing);
+      expect(
+        tester
+            .widget<SnackBar>(find.byKey(const Key('entry-restore-failed')))
+            .duration,
+        undoWindow,
+      );
+
+      // The point of re-offering: a second tap on a store that recovered
+      // lands, and the row is home again.
+      await db.customStatement('PRAGMA query_only = OFF');
+      await tester.tap(find.byKey(const Key('entry-restore-retry')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TransactionRow), findsOneWidget);
+      expect(find.text('Could not undo — nothing was restored.'), findsNothing);
+    } finally {
+      await db.close();
+    }
+  });
+
+  testWidgets('a raced second tap is not called a failure (#75)', (
+    tester,
+  ) async {
+    final (db: db, repo: repo) = freshRepo();
+    try {
+      await repo.ensureDefaults();
+      await pumpApp(tester, repo);
+      await quickAdd(tester, repo, '6.40', 'Transport');
+      final row = (await db.select(db.transactions).get()).single;
+      await tester.timedDrag(
+        find.byType(TransactionRow),
+        const Offset(-600, 0),
+        const Duration(milliseconds: 100),
+      );
+      await tester.pumpAndSettle();
+
+      // The row is home by the time the tap's insert runs — the state a second
+      // tap races the first one's insert into, produced here by landing the
+      // restore for real so SQLite raises its OWN conflict rather than an error
+      // composed for the test. The repository classifies that conflict one
+      // layer below (`ledger_repository.dart:1695`) and absorbs it, so the UI
+      // has to stay silent: "nothing was restored" about a row on the screen is
+      // a false statement about someone's money. This pins the contract from
+      // the user's side. It does not exercise a branch in the widget, because
+      // the widget has none — an earlier draft of this MR added one, and it was
+      // dead code wearing a protection.
+      await repo.restoreEntry(row);
+      await tester.tap(find.byKey(const Key('entry-undo')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TransactionRow), findsOneWidget);
+      expect(find.text('Could not undo — nothing was restored.'), findsNothing);
+      expect(find.byKey(const Key('entry-restore-failed')), findsNothing);
+      // The conflict neither duplicated the row nor disarmed anything: one copy,
+      // bank id included.
+      expect((await db.select(db.transactions).get()).length, 1);
+    } finally {
+      await db.close();
+    }
+  });
+
   testWidgets('income entries sum apart from expenses (§2.1 strip)', (
     tester,
   ) async {

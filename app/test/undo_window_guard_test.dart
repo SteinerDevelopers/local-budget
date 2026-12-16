@@ -84,7 +84,11 @@ void main() {
     }
   });
 
-  test('the four undo bars read the constant; none hard-codes a window', () {
+  // The count lives in the assertion below and in its reason string, not in
+  // this name: a number here rots the moment a fifth bar is added and someone
+  // updates the count ten lines away (it did). The scan is the measurement;
+  // the name only promises the measurement happens.
+  test('every undo bar reads the constant; none hard-codes a window', () {
     // flutter test runs from the app/ package root; a wrong cwd is a hard
     // failure here, never a silently empty scan.
     final lib = Directory('lib');
@@ -125,15 +129,16 @@ void main() {
           'an Undo bar carries its own number instead of undoWindow:\n'
           '${offenders.join('\n')}',
     );
-    // ledger swipe · account archive · account delete · category delete.
-    // A fifth bar is welcome: add it to this count and pin its duration in
-    // the widget test that opens it — that pairing is what makes the
-    // standard real rather than merely declared.
+    // ledger swipe · the ledger bar's own re-offer after a failed restore ·
+    // account archive · account delete · category delete. A further bar is
+    // welcome: add it to this count and pin its duration in the widget test
+    // that opens it — that pairing is what makes the standard real rather
+    // than merely declared.
     expect(
       shared,
-      4,
+      5,
       reason:
-          'expected exactly the four undo bars to read undoWindow; the scan '
+          'expected exactly the five undo bars to read undoWindow; the scan '
           'counted $shared.',
     );
   });
