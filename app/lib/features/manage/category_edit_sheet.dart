@@ -162,7 +162,7 @@ class _CategoryEditState extends State<_CategoryEdit> {
     // Only a real confirm closes the sheet; from here on only the captures
     // above are usable — `context` is gone with the sheet.
     nav.pop();
-    CategoryDeleteImpact? done;
+    CategoryDeleteResult? done;
     try {
       done = await widget.repository.deleteCategory(existing.id, now: now);
     } on ReservedCategoryException catch (e) {
@@ -171,8 +171,68 @@ class _CategoryEditState extends State<_CategoryEdit> {
       );
       return;
     }
+    final fallen = done;
+    // Nine seconds and an Undo, the same shape the ledger swipe and the
+    // account row use (§2.1: a delete the user can take back beats a dialog
+    // that asks them to be sure). The category list is a drift stream over
+    // `watchCategories()`, so both the delete and the Undo repaint the list
+    // on their own — nothing to reload by hand here.
+    //
+    // A delete that found the row already gone (`fallen == null`) took
+    // nothing, so it offers nothing to put back; the count sentence still
+    // comes from the preview it was promised.
     messenger.showSnackBar(
-      SnackBar(content: Text(_snackBody(done ?? target))),
+      fallen == null
+          ? SnackBar(content: Text(_snackBody(target)))
+          : _undoableBar(fallen, messenger),
+    );
+  }
+
+  /// The bar for a delete the user can take back — a method rather than a
+  /// literal, because a failed tap has to put the offer back on screen.
+  ///
+  /// The framework closes a snack bar the moment its action is pressed:
+  /// `SnackBarAction` calls `onPressed()` and then `hideCurrentSnackBar`
+  /// without waiting for anything (framework `snack_bar.dart:153`), and
+  /// `onPressed` is a `VoidCallback`, so no caller can hold it open. If the
+  /// restore throws — a locked or busy store — the bar would otherwise have
+  /// vanished having done nothing: category still gone, user out of seconds
+  /// and out of buttons. Putting it back is truthful, because the restore is
+  /// one transaction and a failure left the ledger exactly as deleted, and a
+  /// second tap on a busy store usually lands.
+  ///
+  /// What to say when the undo fails *for good* is a user-facing sentence,
+  /// which is the owner's gate (Law 4) and filed as an open question rather
+  /// than improvised here; the app's answer until then is to keep offering
+  /// the action instead of claiming silence.
+  SnackBar _undoableBar(
+    CategoryDeleteResult fallen,
+    ScaffoldMessengerState messenger,
+  ) {
+    Future<void> undo() async {
+      try {
+        await widget.repository.restoreCategory(fallen.undo);
+      } catch (_) {
+        // The messenger can be gone by now: nine seconds is long enough to
+        // leave the screen, and a defunct `ScaffoldMessenger` throws — from
+        // inside a `VoidCallback`, where nothing can catch it. Asking
+        // `mounted` first is the honest form of "the offer goes away when
+        // there is nowhere left to put it".
+        if (messenger.mounted) {
+          messenger.showSnackBar(_undoableBar(fallen, messenger));
+        }
+      }
+    }
+
+    return SnackBar(
+      key: const Key('category-deleted'),
+      duration: const Duration(seconds: 9),
+      content: Text(_snackBody(fallen.impact)),
+      action: SnackBarAction(
+        key: const Key('category-delete-undo'),
+        label: 'Undo',
+        onPressed: undo,
+      ),
     );
   }
 

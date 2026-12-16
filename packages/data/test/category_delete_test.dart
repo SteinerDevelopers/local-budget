@@ -56,6 +56,41 @@ void main() {
     categoryId: categoryId,
   );
 
+  /// The counts a delete reported. The write now returns its Undo payload
+  /// alongside the impact; these tests read the promise, and the group at the
+  /// bottom exercises the payload through the real return value.
+  Future<CategoryDeleteImpact?> deleteImpact(int id, {DateTime? now}) async {
+    final result = await repo.deleteCategory(id, now: now);
+    return result?.impact;
+  }
+
+  // Every row of every table an undo touches, as the store holds it. Values
+  // rather than ids: a run that duplicated a budget, dropped an item line or
+  // rewrote an amount would be counted as unchanged by an id comparison, and
+  // it is not unchanged.
+  final _tables = [
+    'transactions',
+    'categories',
+    'budgets',
+    'recurring_rules',
+    'line_items',
+  ];
+  Future<List<Object?>> _allRows(String table) async {
+    final rows = await db
+        .customSelect(
+          'SELECT * FROM $table ORDER BY id',
+          readsFrom: {
+            db.transactions,
+            db.categories,
+            db.budgets,
+            db.recurringRules,
+            db.lineItems,
+          },
+        )
+        .get();
+    return rows.map((row) => row.data).toList();
+  }
+
   Future<List<int>> categoryIdsOf(int categoryId) async =>
       (await (db.select(
             db.transactions,
@@ -116,7 +151,7 @@ void main() {
         // A preview that changes nothing is the only kind a dialog can show.
         expect(await categoryIdsOf(fun), hasLength(3));
 
-        final impact = await repo.deleteCategory(fun, now: today);
+        final impact = await deleteImpact(fun, now: today);
         expect(impact!.category, 'Fun');
         expect(impact.keptPast, preview.keptPast);
         expect(impact.removedFuture, preview.removedFuture);
@@ -175,10 +210,7 @@ void main() {
           categoryId: side,
           isIncome: true,
         );
-        final impact = await repo.deleteCategory(
-          side,
-          now: DateTime(2026, 6, 15),
-        );
+        final impact = await deleteImpact(side, now: DateTime(2026, 6, 15));
         expect(impact!.generalName, 'General income');
         final general = await repo.generalCategory(isIncome: true);
         expect(general.isIncome, isTrue);
@@ -196,7 +228,7 @@ void main() {
       await repo.ensureDefaults();
       final fun = await category('Fun');
       await entry(date: DateTime(2026, 6, 10), categoryId: fun);
-      final impact = await repo.deleteCategory(fun, now: DateTime(2026, 6, 15));
+      final impact = await deleteImpact(fun, now: DateTime(2026, 6, 15));
       expect(impact!.movedOnly, isTrue);
       expect(impact.removedFuture, 0);
     });
@@ -239,8 +271,8 @@ void main() {
       final b = await category('B');
       await entry(date: DateTime(2026, 6, 1), categoryId: a);
       await entry(date: DateTime(2026, 6, 2), categoryId: b);
-      await repo.deleteCategory(a, now: DateTime(2026, 6, 15));
-      final impact = await repo.deleteCategory(b, now: DateTime(2026, 6, 15));
+      await deleteImpact(a, now: DateTime(2026, 6, 15));
+      final impact = await deleteImpact(b, now: DateTime(2026, 6, 15));
       expect(impact!.generalName, 'General');
       expect(
         (await repo.categories()).where((c) => c.name == 'General'),
@@ -268,10 +300,7 @@ void main() {
         date: DateTime(2026, 3, 30, 0, 5),
         categoryId: fun,
       );
-      final impact = await repo.deleteCategory(
-        fun,
-        now: DateTime(2026, 3, 29, 12),
-      );
+      final impact = await deleteImpact(fun, now: DateTime(2026, 3, 29, 12));
       expect(impact!.keptPast, 2);
       expect(impact.removedFuture, 1);
       final keptIds = (await (db.select(
@@ -284,8 +313,8 @@ void main() {
     test('deleting a category that is already gone is a no-op', () async {
       await repo.ensureDefaults();
       final fun = await category('Fun');
-      await repo.deleteCategory(fun, now: DateTime(2026, 6, 15));
-      expect(await repo.deleteCategory(fun), isNull);
+      await deleteImpact(fun, now: DateTime(2026, 6, 15));
+      expect(await deleteImpact(fun), isNull);
       expect(await repo.previewCategoryDelete(fun), isNull);
     });
 
@@ -300,7 +329,7 @@ void main() {
         categoryId: food,
         minor: 4300,
       );
-      await repo.deleteCategory(fun, now: DateTime(2026, 6, 15));
+      await deleteImpact(fun, now: DateTime(2026, 6, 15));
       final row = await (db.select(
         db.transactions,
       )..where((t) => t.id.equals(foodId))).getSingle();
@@ -350,7 +379,7 @@ void main() {
         db.transactions,
       )..where((t) => t.id.equals(id))).getSingle();
 
-      await repo.deleteCategory(fun, now: DateTime(2026, 6, 15));
+      await deleteImpact(fun, now: DateTime(2026, 6, 15));
 
       final after = await (db.select(
         db.transactions,
@@ -368,7 +397,7 @@ void main() {
       final fun = await category('Fun');
       await entry(date: DateTime(2026, 6, 1), categoryId: fun, minor: 1100);
       await entry(date: DateTime(2026, 7, 1), categoryId: fun, minor: 700);
-      await repo.deleteCategory(fun, now: DateTime(2026, 6, 15));
+      await deleteImpact(fun, now: DateTime(2026, 6, 15));
       final rows = await db.select(db.transactions).get();
       expect(rows.map((t) => t.amountMinor), isNot(contains(700)));
       expect(rows.fold<int>(0, (sum, t) => sum + t.amountMinor), 1100);
@@ -380,11 +409,8 @@ void main() {
       final future = await category('Trip');
       await entry(date: DateTime(2026, 6, 1), categoryId: past);
       await entry(date: DateTime(2026, 7, 1), categoryId: future);
-      final moved = await repo.deleteCategory(past, now: DateTime(2026, 6, 15));
-      final destroyed = await repo.deleteCategory(
-        future,
-        now: DateTime(2026, 6, 15),
-      );
+      final moved = await deleteImpact(past, now: DateTime(2026, 6, 15));
+      final destroyed = await deleteImpact(future, now: DateTime(2026, 6, 15));
       // The snackbar branches on this: "moved" over a row that was deleted
       // is the UI lying about a loss (ux-ruleset B2).
       expect(moved!.movedOnly, isTrue);
@@ -398,7 +424,7 @@ void main() {
       final fun = await category('Fun');
       await entry(date: DateTime(2026, 6, 2), categoryId: fun, minor: 800);
 
-      final impact = await repo.deleteCategory(fun, now: DateTime(2026, 6, 15));
+      final impact = await deleteImpact(fun, now: DateTime(2026, 6, 15));
 
       expect(impact!.generalName, 'general');
       expect(await categoryIdsOf(mine), hasLength(2));
@@ -420,10 +446,7 @@ void main() {
       final mine = await category('general');
       await entry(date: DateTime(2026, 6, 1), categoryId: mine, minor: 900);
 
-      final impact = await repo.deleteCategory(
-        mine,
-        now: DateTime(2026, 6, 15),
-      );
+      final impact = await deleteImpact(mine, now: DateTime(2026, 6, 15));
 
       expect(impact, isNotNull);
       expect(impact!.generalName, LedgerE1.generalCategoryName);
@@ -448,11 +471,197 @@ void main() {
       // dialog said one, the ledger did two" un-writable by accident — the
       // sheet reads one AppClock.now() for both calls, and this pins the
       // contract from the other side.
-      final impact = await repo.deleteCategory(fun, now: preview!.cutAt);
+      final impact = await deleteImpact(fun, now: preview!.cutAt);
 
       expect(impact!.cutAt, preview.cutAt);
       expect(impact.keptPast, preview.keptPast);
       expect(impact.removedFuture, preview.removedFuture);
+    });
+  });
+
+  group('undoing a category delete (owner ruling #64, 2026-12-16)', () {
+    // The owner's ruling: keep the destructive default, make it reversible.
+    // So this group does not ask whether the delete behaved — the group above
+    // owns that — it asks whether Undo put back every row the delete took,
+    // with the identity it had. A restored entry under a new id is a
+    // different row to any CSV the user already wrote out (§2.1).
+    //
+    // One ledger holding every shape the write touches: a past entry (moved
+    // to General), a future entry (removed) carrying an item line, a budget,
+    // and a rule.
+    Future<({int id, CategoryDeleteImpact impact, CategoryDeletion undo})>
+    deleted() async {
+      await repo.ensureDefaults();
+      final fun = await category('Fun');
+      await entry(date: DateTime(2026, 6, 10), categoryId: fun);
+      final futureId = await entry(
+        date: DateTime(2026, 6, 20),
+        categoryId: fun,
+        minor: 700,
+      );
+      await db
+          .into(db.lineItems)
+          .insert(
+            LineItemsCompanion.insert(
+              transactionId: futureId,
+              name: 'Concert ticket',
+              position: const Value(0),
+              currencyCode: 'USD',
+            ),
+          );
+      await repo.setBudget(
+        categoryId: fun,
+        yearMonth: '2026-06',
+        limitMinor: 5000,
+        currencyCode: 'USD',
+      );
+      await repo.addRule(
+        name: 'Subscription',
+        amountMinor: 900,
+        currencyCode: 'USD',
+        frequency: 'monthly',
+        start: DateTime(2026, 6, 1),
+        nextDue: DateTime(2026, 7, 1),
+        categoryId: fun,
+      );
+      final result = await repo.deleteCategory(fun, now: DateTime(2026, 6, 15));
+      expect(result, isNotNull);
+      return (id: fun, impact: result!.impact, undo: result.undo);
+    }
+
+    Future<Transaction?> rowOf(int id) async =>
+        (await db.select(db.transactions)
+              ..where((t) => t.id.equals(id)))
+            .getSingleOrNull();
+
+    test('the payload agrees with the promise the user was given', () async {
+      // The dialog reads one, the bar undoes the other; they are only honest
+      // if they were built from the same reads.
+      final d = await deleted();
+      expect(d.undo.removedTransactions.length, d.impact.removedFuture);
+      expect(d.undo.movedTransactionIds.length, d.impact.keptPast);
+      expect(d.undo.removedBudgets.length, d.impact.removedBudgets);
+      expect(d.undo.removedRules.length, d.impact.removedRules);
+    });
+
+    test('Undo puts the category back under the id it had', () async {
+      final d = await deleted();
+      await repo.restoreCategory(d.undo);
+      final back = await (db.select(
+        db.categories,
+      )..where((t) => t.id.equals(d.id))).getSingle();
+      expect(back, d.undo.category);
+    });
+
+    test(
+      'the removed entry and its item line come back, column for column',
+      () async {
+        final d = await deleted();
+        final gone = d.undo.removedTransactions.single.id;
+        expect(
+          await rowOf(gone),
+          isNull,
+          reason: 'the delete must have taken it first',
+        );
+        await repo.restoreCategory(d.undo);
+        // Row equality, not a column spot-check: drift's generated `==`
+        // compares every field, so this fails on a drifted `baseAmountMinor`,
+        // `fxRate`, `note`, `imageRef`, `externalId` or sign just as loudly as
+        // on the amount. An undo that restores most of a row is worse than one
+        // that fails, because the ledger then only looks whole.
+        expect(await rowOf(gone), d.undo.removedTransactions.single);
+        final items = await (db.select(
+          db.lineItems,
+        )..where((li) => li.transactionId.equals(gone))).get();
+        expect(items, hasLength(1));
+        expect(items.single, d.undo.removedLineItems.single);
+      },
+    );
+
+    test('the moved entries come back off General', () async {
+      final d = await deleted();
+      final moved = d.undo.movedTransactionIds.single;
+      await repo.restoreCategory(d.undo);
+      expect((await rowOf(moved))!.categoryId, d.id);
+    });
+
+    test(
+      'an entry the user recategorised during the window is left alone',
+      () async {
+        // Nine seconds is a live ledger, not a frozen one. An entry the user
+        // moved somewhere else after the delete is the newer decision; undo
+        // restores a delete, it does not re-edit someone's month.
+        final d = await deleted();
+        final moved = d.undo.movedTransactionIds.single;
+        final other = await category('Utilities');
+        await (db.update(db.transactions)..where((t) => t.id.equals(moved)))
+            .write(TransactionsCompanion(categoryId: Value(other)));
+        await repo.restoreCategory(d.undo);
+        expect(
+          (await rowOf(moved))!.categoryId,
+          other,
+          reason: 'Undo restores; it does not overrule',
+        );
+        expect(
+          (await db.select(db.categories).get()).map((c) => c.id),
+          contains(d.id),
+          reason: 'the rest of the undo still happened',
+        );
+      },
+    );
+
+    test('the budget and the rule come back', () async {
+      final d = await deleted();
+      await repo.restoreCategory(d.undo);
+      final budgets = await (db.select(
+        db.budgets,
+      )..where((t) => t.categoryId.equals(d.id))).get();
+      final rules = await (db.select(
+        db.recurringRules,
+      )..where((t) => t.categoryId.equals(d.id))).get();
+      expect(budgets, hasLength(1));
+      expect(budgets.single, d.undo.removedBudgets.single);
+      expect(rules, hasLength(1));
+      expect(rules.single, d.undo.removedRules.single);
+    });
+
+    test('Undo twice is the same ledger as Undo once', () async {
+      final d = await deleted();
+      await repo.restoreCategory(d.undo);
+      final afterRows = {
+        for (final table in _tables) table: await _allRows(table),
+      };
+      await repo.restoreCategory(d.undo); // the impatient second tap
+      for (final table in _tables) {
+        expect(
+          await _allRows(table),
+          afterRows[table],
+          reason: 'a second tap changed $table',
+        );
+      }
+    });
+
+    test('the General row the delete created is left alone', () async {
+      // Undo must not pull a reserved row out from under something the user
+      // filed in the meantime.
+      final d = await deleted();
+      final general = await (db.select(
+        db.categories,
+      )..where((t) => t.name.equals('General'))).getSingle();
+      final fresh = await entry(
+        date: DateTime(2026, 6, 12),
+        categoryId: general.id,
+      );
+      await repo.restoreCategory(d.undo);
+      expect(
+        await rowOf(fresh),
+        isNotNull,
+        reason: 'an entry filed after the delete survives',
+      );
+      expect(
+        (await db.select(db.categories).get()).where((c) => c.id == general.id),
+        hasLength(1),
+      );
     });
   });
 }
