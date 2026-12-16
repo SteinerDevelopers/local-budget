@@ -971,6 +971,226 @@ extension LedgerE1 on LedgerRepository {
     );
   }
 
+  /// Owner ruling 2026-12-16 (issue #64): deleting a category must never
+  /// take the ledger with it. Entries dated today or earlier keep their own
+  /// amounts and move to a reserved category; entries dated later are
+  /// removed, along with the recurring rules and the budgets that would
+  /// have produced future entries.
+  ///
+  /// Two reserved names, because `isIncome` decides which side of every
+  /// aggregate an entry lands on: repointing a salary into an expense
+  /// category would move real money between report sections. Mirrors the
+  /// seed pair 'Other' / 'Other income' above.
+  ///
+  /// Reserved rows are found-or-created by name — the same idiom as
+  /// [defaultAccount] — rather than an `is_reserved` column at v8: a new
+  /// column means regenerating `database.g.dart`, whose formatting comes
+  /// from whatever Dart is installed here, against CI's pinned
+  /// `dart:stable` format gate. That is a red lane no local run can
+  /// reproduce. Stated tradeoff: a category a user names "General" itself
+  /// inherits this protection (rename it first).
+  static const generalCategoryName = 'General';
+  static const generalIncomeCategoryName = 'General income';
+
+  /// The reserved row for this income flag, if one exists. Matched on a
+  /// normalised name (trim + case) so a user's own `general`, or a `General `
+  /// typed with a trailing space, is *reused* rather than having a near
+  /// duplicate seeded beside it — two categories called "General" in a list
+  /// is exactly the confusion this feature is trying to avoid. The comparison
+  /// is done in Dart because drift's `equals` is byte-exact.
+  ///
+  /// Reads only: this is what the confirm dialog calls, and opening a dialog
+  /// must not write to the ledger.
+  ///
+  /// [excludeId] is not cosmetic: called from a delete, the doomed row is
+  /// itself a normalised match for "General", and repointing history onto
+  /// the row about to be deleted would orphan every entry in it.
+  Future<Category?> findGeneralCategory({
+    required bool isIncome,
+    int? excludeId,
+  }) async {
+    final want = (isIncome ? generalIncomeCategoryName : generalCategoryName)
+        .toLowerCase();
+    final rows = await (db.select(
+      db.categories,
+    )..where((t) => t.isIncome.equals(isIncome))).get();
+    for (final c in rows) {
+      if (c.id == excludeId) continue;
+      if (c.name.trim().toLowerCase() == want) return c;
+    }
+    return null;
+  }
+
+  /// The reserved row, created when nothing matches — the same find-or-create
+  /// idiom as [defaultAccount]. Call it **inside** `db.transaction`: the
+  /// check-then-insert is not atomic by itself and `categories.name` carries
+  /// no unique index, so two deletes running concurrently could otherwise
+  /// seed two "General" rows and split the history between them (review
+  /// lane, BLOCKER). If the created row is somehow not found afterwards,
+  /// that is a broken store and it throws rather than repointing entries at
+  /// nothing.
+  Future<Category> generalCategory({
+    required bool isIncome,
+    int? excludeId,
+  }) async {
+    final found = await findGeneralCategory(
+      isIncome: isIncome,
+      excludeId: excludeId,
+    );
+    if (found != null) return found;
+    final name = isIncome ? generalIncomeCategoryName : generalCategoryName;
+    await addCategory(name, icon: 'label_outline', isIncome: isIncome);
+    final created = await findGeneralCategory(
+      isIncome: isIncome,
+      excludeId: excludeId,
+    );
+    if (created == null) {
+      throw StateError('reserved category $name vanished after creation');
+    }
+    return created;
+  }
+
+  /// The name entries will answer to for this income flag, reserved row or
+  /// not — the dialog can say the name before the row exists.
+  static String generalNameFor({required bool isIncome}) =>
+      isIncome ? generalIncomeCategoryName : generalCategoryName;
+
+  /// The counts [deleteCategory] will produce, computed **without touching a
+  /// row** — including not creating the reserved one, because a confirm
+  /// dialog the user might cancel has no business writing to the ledger.
+  /// The confirm dialog reads its sentence from here: "the exact consequence
+  /// named" (ux-ruleset C1) cannot be written after the fact, and a dialog
+  /// that guesses at numbers is worse than one that says nothing. Same ruler
+  /// and same reserved-name rule as the delete, so the two cannot disagree
+  /// about what counts as future — and callers that show both must pass the
+  /// **same** `now`, or a dialog opened at 23:59:59 can promise a different
+  /// split than the delete performs one second later.
+  Future<CategoryDeleteImpact?> previewCategoryDelete(
+    int id, {
+    DateTime? now,
+  }) async {
+    final row = await (db.select(
+      db.categories,
+    )..where((t) => t.id.equals(id))).getSingleOrNull();
+    if (row == null) return null;
+    if (row.name == generalCategoryName ||
+        row.name == generalIncomeCategoryName) {
+      throw ReservedCategoryException(row.name);
+    }
+    final cutAt = now ?? DateTime.now();
+    final today = epochDay(cutAt);
+    final general = await findGeneralCategory(
+      isIncome: row.isIncome,
+      excludeId: id,
+    );
+    final entries = await (db.select(
+      db.transactions,
+    )..where((t) => t.categoryId.equals(id))).get();
+    final future = entries.where((t) => t.dateDays > today).length;
+    final rules = await (db.select(
+      db.recurringRules,
+    )..where((t) => t.categoryId.equals(id))).get();
+    final budgets = await (db.select(
+      db.budgets,
+    )..where((t) => t.categoryId.equals(id))).get();
+    return CategoryDeleteImpact(
+      category: row.name,
+      keptPast: entries.length - future,
+      removedFuture: future,
+      removedRules: rules.length,
+      removedBudgets: budgets.length,
+      generalName: general?.name ?? generalNameFor(isIncome: row.isIncome),
+      cutAt: cutAt,
+    );
+  }
+
+  /// Deletes a category under the 2026-12-16 ruling. Returns what it did so
+  /// the confirm dialog can name the casualties before they fall and the
+  /// caller can say the same numbers afterwards.
+  ///
+  /// Throws [ReservedCategoryException] rather than repointing a reserved
+  /// row into itself; returns null when the id is already gone.
+  Future<CategoryDeleteImpact?> deleteCategory(int id, {DateTime? now}) async {
+    final row = await (db.select(
+      db.categories,
+    )..where((t) => t.id.equals(id))).getSingleOrNull();
+    if (row == null) return null;
+    if (row.name == generalCategoryName ||
+        row.name == generalIncomeCategoryName) {
+      throw ReservedCategoryException(row.name);
+    }
+    // The ruler is core's, not a local `~/ 86400000` (see epoch-ruler
+    // guard): "future" must mean the same civil day the ledger headings use
+    // — including the morning after a spring-forward.
+    final cutAt = now ?? DateTime.now();
+    final today = epochDay(cutAt);
+    return db.transaction(() async {
+      // The reserved row is found-or-created **inside** this transaction
+      // (review lane, BLOCKER): outside it, a create would commit even when
+      // the delete below rolls back, leaving a "General" no entry answers
+      // to. Stated limit of this mitigation — it serialises the check-and-
+      // insert *within one connection*. Two writers on separate connections
+      // could still both miss the row and seed two "General"s, because
+      // `categories.name` has no unique index to refuse the second; the real
+      // fix is a schema v8 index, rejected for the recorded reason above.
+      // The app writes from one isolate, so the residual risk is named here
+      // rather than paid for in a migration.
+      final general = await generalCategory(
+        isIncome: row.isIncome,
+        excludeId: id,
+      );
+      final all = await (db.select(
+        db.transactions,
+      )..where((t) => t.categoryId.equals(id))).get();
+      final future = all.where((t) => t.dateDays > today).toList();
+      final futureIds = future.map((t) => t.id).toList();
+      // Nothing cascades (drift declares no foreign keys), so the item
+      // lines of the removed rows go first — the same order `deleteEntry`
+      // learned the hard way, and the same damage the v7 sweep repaired.
+      if (futureIds.isNotEmpty) {
+        await (db.delete(
+          db.lineItems,
+        )..where((li) => li.transactionId.isIn(futureIds))).go();
+        await (db.delete(
+          db.transactions,
+        )..where((t) => t.id.isIn(futureIds))).go();
+      }
+      final kept = all
+          .where((t) => t.dateDays <= today)
+          .map((t) => t.id)
+          .toList();
+      if (kept.isNotEmpty) {
+        // By id list, not a `dateDays <=` predicate: the counts the dialog
+        // read came from this same in-memory partition, so the write cannot
+        // disagree with the promise (and drift's column API has no
+        // `lowerThanOrEqual` to get subtly wrong here).
+        await (db.update(db.transactions)..where((t) => t.id.isIn(kept))).write(
+          TransactionsCompanion(categoryId: Value(general.id)),
+        );
+      }
+      final rules = await (db.select(
+        db.recurringRules,
+      )..where((t) => t.categoryId.equals(id))).get();
+      await (db.delete(
+        db.recurringRules,
+      )..where((t) => t.categoryId.equals(id))).go();
+      final budgets = await (db.select(
+        db.budgets,
+      )..where((t) => t.categoryId.equals(id))).get();
+      await (db.delete(db.budgets)..where((t) => t.categoryId.equals(id))).go();
+      await (db.delete(db.categories)..where((t) => t.id.equals(id))).go();
+      return CategoryDeleteImpact(
+        category: row.name,
+        keptPast: kept.length,
+        removedFuture: future.length,
+        removedRules: rules.length,
+        removedBudgets: budgets.length,
+        generalName: general.name,
+        cutAt: cutAt,
+      );
+    });
+  }
+
   /// Persists one section's new drag order (§2.4): sortOrder = list index.
   Future<void> reorderCategories({
     required bool income,
@@ -1184,4 +1404,59 @@ extension LedgerE1 on LedgerRepository {
       if (!isUniqueConflict(e)) throw e;
     }
   }
+}
+
+/// What a category delete did (owner ruling 2026-12-16, issue #64). The
+/// confirm dialog builds its sentence from these counts *before* the call,
+/// the snackbar repeats them after, and a test asserts them: "the exact
+/// consequence named" (ux-ruleset C1) is only exact if the numbers are real.
+class CategoryDeleteImpact {
+  const CategoryDeleteImpact({
+    required this.category,
+    required this.keptPast,
+    required this.removedFuture,
+    required this.removedRules,
+    required this.removedBudgets,
+    required this.generalName,
+    required this.cutAt,
+  });
+
+  /// The category the user deleted, for the message.
+  final String category;
+
+  /// Entries that stayed, and moved to [generalName]. Their amounts are
+  /// untouched — the ruling's whole point is that history survives.
+  final int keptPast;
+  final int removedFuture;
+  final int removedRules;
+  final int removedBudgets;
+
+  /// Which reserved row the kept entries answered to ('General' or
+  /// 'General income', by the deleted category's income flag).
+  final String generalName;
+
+  /// The instant this measurement's past/future cut was taken — the ruler,
+  /// carried with the numbers. A caller that showed a preview must hand it
+  /// back (`deleteCategory(id, now: preview.cutAt)`) instead of taking a
+  /// fresh clock: a dialog opened at 23:59:59 and confirmed after midnight
+  /// would otherwise perform a different split than the one it named
+  /// (review lane, 2026-12-16).
+  final DateTime cutAt;
+
+  /// True when the delete only moved rows: nothing was destroyed, so the
+  /// UI says "moved" rather than implying a loss (ux B2: confirmation
+  /// reflects reality).
+  bool get movedOnly =>
+      removedFuture == 0 && removedRules == 0 && removedBudgets == 0;
+}
+
+/// Thrown when the caller asks to delete a reserved category. Not an
+/// [ArgumentError]: the UI catches this one specifically to explain the
+/// rule instead of showing a generic failure.
+class ReservedCategoryException implements Exception {
+  const ReservedCategoryException(this.name);
+  final String name;
+
+  @override
+  String toString() => 'ReservedCategoryException: $name is reserved';
 }
