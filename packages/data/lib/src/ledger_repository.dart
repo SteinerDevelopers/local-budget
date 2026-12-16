@@ -1077,7 +1077,7 @@ extension LedgerE1 on LedgerRepository {
         row.name == generalIncomeCategoryName) {
       throw ReservedCategoryException(row.name);
     }
-    final cutAt = now ?? DateTime.now();
+    final cutAt = now ?? AppClock.now();
     final today = epochDay(cutAt);
     final general = await findGeneralCategory(
       isIncome: row.isIncome,
@@ -1122,7 +1122,7 @@ extension LedgerE1 on LedgerRepository {
     // The ruler is core's, not a local `~/ 86400000` (see epoch-ruler
     // guard): "future" must mean the same civil day the ledger headings use
     // — including the morning after a spring-forward.
-    final cutAt = now ?? DateTime.now();
+    final cutAt = now ?? AppClock.now();
     final today = epochDay(cutAt);
     return db.transaction(() async {
       // The reserved row is found-or-created **inside** this transaction
