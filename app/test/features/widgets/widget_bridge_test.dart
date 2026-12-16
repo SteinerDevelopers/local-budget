@@ -65,8 +65,24 @@ void main() {
   });
 
   test('publish round-trips the JSON and honours the verdict', () async {
-    await WidgetBridge.publish('{}'); // ok=true ⇒ no throw
-    mailbox.clear();
+    String? capturedJson;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'publish') {
+            final args = call.arguments as Map<dynamic, dynamic>;
+            capturedJson = args['json'] as String?;
+            return true;
+          }
+          return null;
+        });
+
+    await WidgetBridge.publish('{"balance":42}');
+
+    expect(
+      capturedJson,
+      '{"balance":42}',
+      reason: 'publish must forward the exact JSON to Kotlin',
+    );
   });
 
   test('a rejected write throws so the service retry path engages', () async {

@@ -100,7 +100,31 @@ void main() {
     () async {
       final t = _StageThrows();
       await touchWalNewerThan(t.metaMs);
+
+      // restageIfStale must complete without throwing despite stage()
+      // blowing up.
       await expectLater(make(t).restageIfStale(), completes);
+
+      // The old snapshot is untouched: pull() still returns the original bytes.
+      final served = await t.pull();
+      expect(
+        served,
+        isNotNull,
+        reason: 'old snapshot must survive a failed re-stage',
+      );
+      expect(
+        served,
+        [1, 2, 3],
+        reason: 'exact original bytes, not a partial write',
+      );
+
+      // staged was never assigned (stage threw before the assignment in
+      // FakeFreeTransfer).
+      expect(
+        t.staged,
+        isNull,
+        reason: 'failed stage must not leave a half-written envelope behind',
+      );
     },
   );
 
