@@ -1277,7 +1277,7 @@ extension LedgerE1 on LedgerRepository {
   ///
   /// Throws [ReservedCategoryException] rather than repointing a reserved
   /// row into itself; returns null when the id is already gone.
-  Future<CategoryDeleteImpact?> deleteCategory(int id, {DateTime? now}) async {
+  Future<CategoryDeleteResult?> deleteCategory(int id, {DateTime? now}) async {
     final row = await (db.select(
       db.categories,
     )..where((t) => t.id.equals(id))).getSingleOrNull();
@@ -1311,10 +1311,18 @@ extension LedgerE1 on LedgerRepository {
       )..where((t) => t.categoryId.equals(id))).get();
       final future = all.where((t) => t.dateDays > today).toList();
       final futureIds = future.map((t) => t.id).toList();
+      List<LineItemRow> futureItems = const [];
       // Nothing cascades (drift declares no foreign keys), so the item
       // lines of the removed rows go first — the same order `deleteEntry`
       // learned the hard way, and the same damage the v7 sweep repaired.
       if (futureIds.isNotEmpty) {
+        // Read before removing: Undo needs the item lines themselves, and the
+        // rows this select returns are the same rows the delete below takes —
+        // one id list deciding both, so a restore cannot put back a set that
+        // was never removed.
+        futureItems = await (db.select(
+          db.lineItems,
+        )..where((li) => li.transactionId.isIn(futureIds))).get();
         await (db.delete(
           db.lineItems,
         )..where((li) => li.transactionId.isIn(futureIds))).go();
@@ -1346,17 +1354,133 @@ extension LedgerE1 on LedgerRepository {
       )..where((t) => t.categoryId.equals(id))).get();
       await (db.delete(db.budgets)..where((t) => t.categoryId.equals(id))).go();
       await (db.delete(db.categories)..where((t) => t.id.equals(id))).go();
-      return CategoryDeleteImpact(
-        category: row.name,
-        keptPast: kept.length,
-        removedFuture: future.length,
-        removedRules: rules.length,
-        removedBudgets: budgets.length,
-        generalName: general.name,
-        cutAt: cutAt,
+      return CategoryDeleteResult(
+        impact: CategoryDeleteImpact(
+          category: row.name,
+          keptPast: kept.length,
+          removedFuture: future.length,
+          removedRules: rules.length,
+          removedBudgets: budgets.length,
+          generalName: general.name,
+          cutAt: cutAt,
+        ),
+        // The rows themselves, not just their counts: the snack bar's Undo
+        // restores exactly what this transaction removed (owner ruling on #64,
+        // 2026-12-16 — reversibility rather than a gentler default).
+        undo: CategoryDeletion(
+          category: row,
+          removedTransactions: future,
+          removedLineItems: futureItems,
+          movedTransactionIds: kept,
+          removedRules: rules,
+          removedBudgets: budgets,
+          generalId: general.id,
+        ),
       );
     });
   }
+
+  /// The id count a single drift `isIn` may bind. SQLite refuses a statement
+  /// over its compiled variable limit: 999 before 3.32, 32766 from 3.32 on,
+  /// and a build can be configured below either. 500 is under every ceiling
+  /// this store can be shipped with, so Undo walks its ids in slices instead
+  /// of binding them all and finding out which build this is on a user's
+  /// phone — a category with a long history is the only shape that reaches
+  /// past the modern number, and it is exactly the one worth not betting on.
+  static const int _undoIdChunk = 500;
+
+  /// Puts a deleted category back the way [deleteCategory] found it: the row,
+  /// the future entries it removed and their item lines, the rules and
+  /// budgets that hung off it, and the past entries that were moved to
+  /// General moved back.
+  ///
+  /// The owner's ruling of 2026-12-16 on #64 chose **reversibility over a
+  /// different delete rule**: the destructive default stays, because every
+  /// alternative measured worse (`category_id = NULL` is not "unset" — it is
+  /// the total-budget row, so falling back to it would promote a category
+  /// budget into the total; a tombstone needs a migration and an engine
+  /// filter for rows no screen shows today). What makes the default
+  /// affordable is that it can be undone while the session is open.
+  ///
+  /// Idempotent by three mechanisms, because "a second tap does nothing"
+  /// must not be bought by swallowing something real. Rows that were **removed** (the category, its rules and budgets,
+  /// the future entries and their item lines) come back under their original
+  /// ids; these tables are `AUTOINCREMENT`, so nothing created during the
+  /// snack's window can hold one of those ids, and for them the only
+  /// reachable conflict is the primary key — which *is* the already-restored
+  /// case. Rows that were only **moved** are rewritten, never inserted, and
+  /// only while they still answer to General.
+  ///
+  /// Transactions are the exception worth code: they carry a second unique
+  /// key a user can collide with inside the nine seconds, so they are
+  /// restored by looking first rather than by ignoring whatever goes wrong.
+  ///
+  /// Drift declares no foreign keys, so order is load-bearing here as it is
+  /// in the delete: category first, then entries, then their item lines, all
+  /// in this one transaction. The General row this delete found-or-created
+  /// stays where it is — it is a reserved row like any other, and pulling it
+  /// out could orphan an entry the user filed since.
+  Future<void> restoreCategory(CategoryDeletion d) => db.transaction(() async {
+    // The four tables below declare no unique key a user could collide with
+    // while the bar is up: `budgets` is unique on (category_id, year_month,
+    // period_type) and a deleted category cannot be chosen until it is back;
+    // `recurring_rules`, `line_items` and `categories` carry no non-primary
+    // unique constraint at all (measured against tables.dart and the raw
+    // index statements in database.dart). For these, an ignored conflict can
+    // only be this same undo arriving twice.
+    await db
+        .into(db.categories)
+        .insert(d.category.toCompanion(false), mode: InsertMode.insertOrIgnore);
+    for (final rule in d.removedRules) {
+      await db
+          .into(db.recurringRules)
+          .insert(rule.toCompanion(false), mode: InsertMode.insertOrIgnore);
+    }
+    for (final budget in d.removedBudgets) {
+      await db
+          .into(db.budgets)
+          .insert(budget.toCompanion(false), mode: InsertMode.insertOrIgnore);
+    }
+    // Not `insertOrIgnore`: OR IGNORE cannot tell the two conflicts apart.
+    // One is the primary key, which is the second tap and must be skipped.
+    // The other is `tx_account_external` — the partial unique index on
+    // (account_id, external_id), database.dart:68 — and a bank re-import
+    // during the window can create it: same account, same OFX FITID, a
+    // *different* row. Ignoring that one would lose the entry and still let
+    /// the app report a successful undo (lane-rul4). So: present by id means
+    /// it is my own row from an earlier tap, skip it; anything else inserts
+    /// plainly, and a real collision raises, rolling this whole transaction
+    /// back so the ledger stays exactly as deleted rather than half-restored
+    /// and lying about it.
+    for (var i = 0; i < d.removedTransactions.length; i += _undoIdChunk) {
+      final slice = d.removedTransactions.sublist(
+        i,
+        (i + _undoIdChunk).clamp(0, d.removedTransactions.length),
+      );
+      final alreadyHome = await (db.select(
+        db.transactions,
+      )..where((t) => t.id.isIn(slice.map((t) => t.id)))).get();
+      final homeIds = alreadyHome.map((t) => t.id).toSet();
+      for (final entry in slice) {
+        if (homeIds.contains(entry.id)) continue;
+        await db.into(db.transactions).insert(entry.toCompanion(false));
+      }
+    }
+    for (final item in d.removedLineItems) {
+      await db
+          .into(db.lineItems)
+          .insert(item.toCompanion(false), mode: InsertMode.insertOrIgnore);
+    }
+    for (var i = 0; i < d.movedTransactionIds.length; i += _undoIdChunk) {
+      final slice = d.movedTransactionIds.sublist(
+        i,
+        (i + _undoIdChunk).clamp(0, d.movedTransactionIds.length),
+      );
+      await (db.update(db.transactions)
+            ..where((t) => t.id.isIn(slice) & t.categoryId.equals(d.generalId)))
+          .write(TransactionsCompanion(categoryId: Value(d.category.id)));
+    }
+  });
 
   /// Persists one section's new drag order (§2.4): sortOrder = list index.
   Future<void> reorderCategories({
@@ -1604,6 +1728,57 @@ class LastActiveAccountException implements Exception {
   @override
   String toString() =>
       'LastActiveAccountException: at least one account must stay active';
+}
+
+/// Everything one [deleteCategory] removed, kept in hand so the snack bar's
+/// Undo can put it back verbatim (owner ruling on #64, 2026-12-16: the answer
+/// to a destructive default is reversibility, not a different rule).
+///
+/// Rows, not counts: [CategoryDeleteImpact] is what the user was told and this
+/// is what was taken, both built inside the same transaction from the same
+/// reads, so an Undo cannot restore a set the delete never removed.
+class CategoryDeletion {
+  const CategoryDeletion({
+    required this.category,
+    required this.removedTransactions,
+    required this.removedLineItems,
+    required this.movedTransactionIds,
+    required this.removedRules,
+    required this.removedBudgets,
+    required this.generalId,
+  });
+
+  final Category category;
+
+  /// The reserved row the kept entries were moved to. Undo needs it because
+  /// those entries are not restored, they are moved back — and only an entry
+  /// that still answers to this row is moved. If the user recategorised one
+  /// during the snack's window, that is the newer decision and Undo leaves it
+  /// where they put it (§2.1: restore, do not clobber).
+  final int generalId;
+
+  /// Entries dated after the cut: the delete removed these outright.
+  final List<Transaction> removedTransactions;
+
+  /// Their item lines, taken first because nothing cascades here.
+  final List<LineItemRow> removedLineItems;
+
+  /// Entries dated on or before the cut. These were never destroyed — their
+  /// `categoryId` was rewritten to the reserved General row — so Undo
+  /// rewrites them back instead of inserting anything.
+  final List<int> movedTransactionIds;
+
+  final List<RecurringRule> removedRules;
+  final List<Budget> removedBudgets;
+}
+
+/// One delete's promise and its Undo payload, returned together so a caller
+/// cannot show counts read from one query and undo a different write.
+class CategoryDeleteResult {
+  const CategoryDeleteResult({required this.impact, required this.undo});
+
+  final CategoryDeleteImpact impact;
+  final CategoryDeletion undo;
 }
 
 /// What a category delete did (owner ruling 2026-12-16, issue #64). The

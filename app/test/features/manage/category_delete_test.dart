@@ -227,7 +227,10 @@ void main() {
     await openDeleteDialog(tester);
     await tester.tap(find.byKey(const Key('category-delete-go')));
     await tester.pumpAndSettle();
-    expect((await repo.categories()).map((c) => c.name), isNot(contains('Groceries')));
+    expect(
+      (await repo.categories()).map((c) => c.name),
+      isNot(contains('Groceries')),
+    );
     expect(find.text('Groceries'), findsNothing); // the stream rebuilt
     expect(find.text('General'), findsOneWidget); // and is still right
     final rows = await db.select(db.transactions).get();
@@ -236,12 +239,57 @@ void main() {
     await db.close();
   });
 
+  testWidgets('the bar offers Undo inside its window, and Undo brings the '
+      'category and both entries back (#64 ruling 4)', (tester) async {
+    // The ruling's whole point: the destructive default stays, so the bar
+    // must offer the way back — and the offer has to be real, which means
+    // asserting the rows, not just the widget.
+    await seedLedger(kept: 1, future: 1);
+    await tester.pumpWidget(
+      MaterialApp(home: CategoryListScreen(repository: repo)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Groceries'));
+    await tester.pumpAndSettle();
+    await openDeleteDialog(tester);
+    await tester.tap(find.byKey(const Key('category-delete-go')));
+    await tester.pumpAndSettle();
+    expect(find.text('Groceries'), findsNothing);
+    expect(find.byKey(const Key('category-deleted')), findsOneWidget);
+    expect(find.byKey(const Key('category-delete-undo')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('category-delete-undo')));
+    // The tap returns while the restore is still in flight: `SnackBarAction`
+    // hides the bar the instant it is pressed and `onPressed` is a
+    // `VoidCallback`, so nothing here awaits the write. Asserting on the next
+    // frame would race real SQLite and pass by luck, so the test waits on the
+    // store — the arbiter of what "back" means — and pumps between looks so
+    // the pending write gets the event loop it needs.
+    var restored = 0;
+    for (var i = 0; i < 60 && restored < 2; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+      final back = (await repo.categories())
+          .where((c) => c.name == 'Groceries')
+          .toList();
+      if (back.isNotEmpty) {
+        final rows = await db.select(db.transactions).get();
+        restored = rows.where((t) => t.categoryId == back.single.id).length;
+      }
+    }
+    expect(restored, 2, reason: 'both entries are back on the category');
+    await tester.pumpAndSettle();
+    expect(find.text('Groceries'), findsOneWidget); // the stream rebuilt
+    await dismissSnack(tester);
+    await db.close();
+  });
+
   testWidgets('the reserved General row renders no delete affordance (#64)', (
     tester,
   ) async {
     await repo.generalCategory(isIncome: false);
-    final general = (await repo.categories())
-        .firstWhere((c) => c.name == LedgerE1.generalCategoryName);
+    final general = (await repo.categories()).firstWhere(
+      (c) => c.name == LedgerE1.generalCategoryName,
+    );
     await openSheet(tester, general);
     expect(find.byKey(const Key('category-delete')), findsNothing);
     expect(find.text('Save'), findsOneWidget);
