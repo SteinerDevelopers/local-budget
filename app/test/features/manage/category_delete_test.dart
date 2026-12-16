@@ -42,6 +42,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_budget/features/manage/category_edit_sheet.dart';
 import 'package:local_budget/features/manage/category_list_screen.dart';
+import 'package:local_budget/undo_window.dart';
 import 'package:sqlite3/open.dart' as sqlite3_open;
 
 void main() {
@@ -128,10 +129,11 @@ void main() {
     expect(find.byKey(const Key('category-delete-confirm')), findsOneWidget);
   }
 
-  /// The confirm snackbar carries a 4s dismiss timer; pump past it so no
-  /// timer is pending at teardown.
+  /// The confirm snackbar is the shared undo window (#72): pump past
+  /// `undoWindow` itself. This helper pumped five seconds while arguing
+  /// about a 4s timer, which expired nothing on a nine-second bar.
   Future<void> dismissSnack(WidgetTester tester) async {
-    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(undoWindow + const Duration(seconds: 1));
     await tester.pumpAndSettle();
   }
 
@@ -257,6 +259,12 @@ void main() {
     expect(find.text('Groceries'), findsNothing);
     expect(find.byKey(const Key('category-deleted')), findsOneWidget);
     expect(find.byKey(const Key('category-delete-undo')), findsOneWidget);
+    expect(
+      tester
+          .widget<SnackBar>(find.byKey(const Key('category-deleted')))
+          .duration,
+      undoWindow,
+    );
 
     await tester.tap(find.byKey(const Key('category-delete-undo')));
     // The tap returns while the restore is still in flight: `SnackBarAction`

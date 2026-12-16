@@ -19,6 +19,7 @@ import 'package:core/core.dart' show AppClock;
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 
+import '../../undo_window.dart';
 import 'icon_registry.dart';
 
 /// Spec §2.4: tapping a category opens a rename sheet; the add button opens
@@ -213,7 +214,7 @@ class _CategoryEditState extends State<_CategoryEdit> {
       try {
         await widget.repository.restoreCategory(fallen.undo);
       } catch (_) {
-        // The messenger can be gone by now: nine seconds is long enough to
+        // The messenger can be gone by now: the window is long enough to
         // leave the screen, and a defunct `ScaffoldMessenger` throws — from
         // inside a `VoidCallback`, where nothing can catch it. Asking
         // `mounted` first is the honest form of "the offer goes away when
@@ -226,7 +227,7 @@ class _CategoryEditState extends State<_CategoryEdit> {
 
     return SnackBar(
       key: const Key('category-deleted'),
-      duration: const Duration(seconds: 9),
+      duration: undoWindow,
       content: Text(_snackBody(fallen.impact)),
       action: SnackBarAction(
         key: const Key('category-delete-undo'),

@@ -28,6 +28,7 @@ import 'package:flutter/material.dart';
 import '../../design/panel_add_bar.dart';
 import '../../design/tokens.dart';
 import '../../flavor.dart';
+import '../../undo_window.dart';
 import '../budgets/home_panel.dart';
 import '../capture/capture_intake.dart';
 import '../capture/capture_services.dart';
@@ -743,7 +744,8 @@ class _LedgerScreenState extends State<LedgerScreen> {
         : removed.copyWith(imageRef: const Value(null));
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        duration: const Duration(seconds: 5),
+        key: const Key('entry-deleted'),
+        duration: undoWindow,
         content: const Text('Deleted'),
         action: SnackBarAction(
           label: 'Undo',
