@@ -188,7 +188,95 @@ data-test:
       set -e
       dart ../../ci/dart_json_to_junit.dart "$CI_PROJECT_DIR/test-report.json" "$CI_PROJECT_DIR/junit.xml" \
         || echo 'JUNIT-FAILED: no XML produced (report-only, never the verdict)'
+      # The money-path line used to be asked HERE, and printed "unavailable"
+      # on every pipeline since it was wired; it now lives in `data-coverage`
+      # below, with the reason and the measurement.
       exit $TEST_RC
+
+# Money-path scope (owner ruling 2026-12-14), measured in the one lane whose
+# sources the ruled files belong to. The files — ledger_repository, backup,
+# backup_crypto, restore_gate, integrity — compile in packages/data, not in
+# app: `flutter test --coverage` instruments the app package, so app's lcov
+# holds nothing but `lib/**`. Measured 2026-12-16 on the artifact of job
+# 13952: 6 866 lcov lines, every `SF:` beginning `lib/`, zero matches for any
+# ruled path. The guard has therefore never printed a number in its life; a
+# measurement that cannot exist is decoration, not a report.
+#
+# It is its own job rather than more lines inside `data-test`, and that is a
+# deliberate cost: the suite runs twice. `--coverage` instruments every
+# isolate, and on the host a full instrumented run of this package stopped
+# for minutes after its last test had passed (141/141 green in 2 s, process
+# still spinning at 104 % CPU when it was killed at 13 min — the same
+# collection on a two-file subset finished in 4 s). A report-only number has
+# no business standing in the path of a verdict, and `data-test`'s verdict is
+# its own suite's exit code. So the risk is taken here, where it can only
+# ever yellow the lane.
+data-coverage:
+  stage: test
+  image: dart:stable
+  tags: [SteinerRunner]
+  variables:
+    # Same civil-date zone pin as the verdict lanes: a scope figure measured
+    # in the runner's default zone is not comparable with the same suite's
+    # numbers under UTC (review lane on this MR).
+    TZ: "UTC"
+  allow_failure: true
+  timeout: 25m
+  cache:
+    key:
+      files:
+        - packages/data/pubspec.lock
+    paths:
+      - .pub-cache/
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends libsqlite3-0
+  script:
+    - |
+      set -e
+      cd packages/data
+      dart pub get
+      bash "$CI_PROJECT_DIR/tools/ci/sqlite-loader-stanza.sh"
+      # No new dependency: package:coverage arrives with `dart test`. The run
+      # is capped and its output kept because this job must not be able to
+      # eat a whole pipeline slot; the tail goes to the trace either way.
+      set +e
+      timeout 1200 dart test --coverage=coverage --reporter expanded \
+        > "$CI_PROJECT_DIR/coverage-run.log" 2>&1
+      RUN_RC=$?
+      set -e
+      echo "coverage run exit=$RUN_RC (never this job's verdict — allow_failure)"
+      if [ "$RUN_RC" -ne 0 ]; then
+        # Silence never reads clean, and neither does a partial figure that
+        # looks like a full one: say what the number is not.
+        echo "PARTIAL-FIGURE WARNING: the instrumented run ended at rc=$RUN_RC (124 = its own timeout). The money-path line below is measured on the coverage collected so far, not on the whole suite."
+      fi
+      tail -2 "$CI_PROJECT_DIR/coverage-run.log"
+      dart run coverage:format_coverage --lcov --in=coverage \
+        --out="$CI_PROJECT_DIR/lcov-data.info" \
+        --packages=.dart_tool/package_config.json --report-on=lib \
+        || echo 'COVERAGE-FAILED: no data lcov (report-only, never the verdict)'
+      dart ../../ci/lcov_to_cobertura.dart "$CI_PROJECT_DIR/lcov-data.info" \
+        "$CI_PROJECT_DIR/cobertura-data.xml" --money-only \
+        > "$CI_PROJECT_DIR/money-path-line.txt" 2>&1 \
+        || echo 'COVERAGE-FAILED: money-path line unavailable (report-only)'
+      cat "$CI_PROJECT_DIR/money-path-line.txt"
+      # The failure this whole lane exists to catch is a permanent
+      # "unavailable" — the exact state the guard lived in for two weeks.
+      # If the ruled paths ever move, that must be a banner in the trace and
+      # not a line nobody scrolls to.
+      if grep -q 'not measured here' "$CI_PROJECT_DIR/money-path-line.txt"; then
+        echo 'MONEY-PATHS-NOT-MEASURED: no ruled file appeared in the data lcov. Either the ruled files moved or the collection broke; the figure is not a measurement of the money path.'
+      fi
+      # Always 0: this lane reports a scope figure. Escalating it to a gate
+      # is the owner's call, not a line in a YAML file (report-only law).
+      exit 0
+  artifacts:
+    when: always
+    paths:
+      - cobertura-data.xml
+      - lcov-data.info
+      - coverage-run.log
+      - money-path-line.txt
 
 capture-test:
   <<: *test-junit

@@ -20,11 +20,23 @@
 // plugin, testable on the host: the converter is a program, not a
 // prayer. Also prints the house's COVERAGE TOTAL line — the job's
 // `coverage:` regex reads exactly that.
+//
+// `--money-only` (data lane): parse and print ONLY the ruled money-path
+// line; this branch writes no XML and prints no COVERAGE TOTAL (the default
+// branch above still does both — that is what the app lane's `coverage:`
+// regex reads). The money scope cannot be answered by
+// the app lane — `flutter test --coverage` instruments the app package, so
+// its lcov contains nothing but `lib/**` and the ruled files live in
+// packages/data. Measured 2026-12-16: every `SF:` line of the app lane's
+// artifact began with `lib/`, and the money line printed "unavailable" on
+// every pipeline since it was wired (owner ruling 2026-12-14). A number that
+// can never exist is not a report; it is decoration.
 import 'dart:io';
 
 void main(List<String> args) {
   final input = File(args.isNotEmpty ? args[0] : 'coverage/lcov.info');
   final output = File(args.length > 1 ? args[1] : 'coverage/cobertura.xml');
+  final moneyOnly = args.contains('--money-only');
   if (!input.existsSync()) {
     stderr.writeln('no lcov at ${input.path}');
     exit(2);
@@ -86,26 +98,37 @@ void main(List<String> args) {
     ..writeln('    </package>')
     ..writeln('  </packages>')
     ..writeln('</coverage>');
-  output.parent.createSync(recursive: true);
-  output.writeAsStringSync(sb.toString());
-  stdout.writeln('COVERAGE TOTAL: ${(rate * 100).toStringAsFixed(1)}%');
+  if (!moneyOnly) {
+    output.parent.createSync(recursive: true);
+    output.writeAsStringSync(sb.toString());
+    stdout.writeln('COVERAGE TOTAL: ${(rate * 100).toStringAsFixed(1)}%');
+  }
 
   // Report-only money-path line (owner ruling 2026-12-14): same lcov data,
   // filtered to the ledger/backup/integrity paths. Never a verdict — no
-  // threshold, and an empty filter prints "unavailable" and moves on.
-  const moneyPaths = [
-    'packages/data/lib/src/ledger_repository.dart',
-    'packages/data/lib/src/backup.dart',
-    'packages/data/lib/src/backup_crypto.dart',
-    'packages/data/lib/src/restore_gate.dart',
+  // threshold. Matched by suffix because the SF: prefix depends on the lane
+  // that produced the file (the app lane reads `lib/...`, the data lane
+  // reads `lib/src/...` once its own directory is stripped): an exact-match
+  // filter is how this line silently became a permanent "unavailable".
+  const moneySuffixes = [
+    'lib/src/ledger_repository.dart',
+    'lib/src/backup.dart',
+    'lib/src/backup_crypto.dart',
+    'lib/src/restore_gate.dart',
   ];
   final matched = fileTotals.keys.where((p) {
-    if (moneyPaths.contains(p)) return true;
-    return p.startsWith('packages/data/lib/src/') && p.contains('integrity');
-  }).toList();
+    if (moneySuffixes.any((s) => p.endsWith(s))) return true;
+    // Ruled file, ruled tail: `integrity.dart` in a `lib/src/`, not any path
+    // that happens to contain the word — a scope that widens itself is a
+    // scope nobody ruled (review lane NIT).
+    return p.contains('lib/src/') && p.endsWith('integrity.dart');
+  }).toList()..sort();
   if (matched.isEmpty) {
     stdout.writeln(
-      'COVERAGE MONEY-PATHS: unavailable (no matching lcov entries)',
+      'COVERAGE MONEY-PATHS: not measured here — none of the ruled files '
+      'appear in this lcov (${fileTotals.length} files scanned). They are '
+      'compiled in packages/data; the data lane answers this with '
+      '--money-only.',
     );
   } else {
     var mlf = 0, mlh = 0;
@@ -114,10 +137,18 @@ void main(List<String> args) {
       mlh += fileTotals[p]![1];
     }
     final mrate = mlf == 0 ? 0.0 : mlh / mlf;
+    // The source file rides on the line: a scope number whose lane nobody
+    // can name is a number that can be quoted out of context (measurement
+    // law — scope travels with the figure).
     stdout.writeln(
       'COVERAGE MONEY-PATHS: ${(mrate * 100).toStringAsFixed(1)}% '
-      '(files: ${matched.length}, lines: $mlh/$mlf)',
+      '(files: ${matched.length}, lines: $mlh/$mlf, from ${input.path})',
     );
+    // Name them: a scope number nobody can inspect is not evidence.
+    for (final p in matched) {
+      final t = fileTotals[p]!;
+      stdout.writeln('  · ${p.split('/').last} ${t[1]}/${t[0]}');
+    }
   }
 }
 
