@@ -58,6 +58,26 @@ void main() {
       expect(DayLabel.of(today, today: today), 'Today');
       expect(DayLabel.of(DateTime(2026, 11, 1), today: today), 'Yesterday');
     });
+    test('a 23-hour spring-forward day is still one day', () {
+      // Europe/Berlin, 2026-03-29 → 30: that civil day is 23 hours long, and
+      // `Duration.inDays` truncated it to 0, so yesterday read "Today" for one
+      // morning a year at every call site. The epoch-day ruler reads calendar
+      // fields, so the span never enters the comparison.
+      //
+      // Reach, said plainly: a 23-hour day exists only where a DST
+      // spring-forward runs, so this pair only *fails* under such a zone —
+      // measured TZ=Europe/Berlin on the pre-fix code: Expected 'Yesterday',
+      // Actual 'Today'. Under a UTC process zone the old arithmetic agrees too,
+      // so a lane that pins no zone (test lanes do; only the golden jobs set
+      // TZ) proves nothing about it here. The standing guard is a non-UTC lane
+      // — owner gate G2 — not this file.
+      final springToday = DateTime(2026, 3, 30);
+      expect(
+        DayLabel.of(DateTime(2026, 3, 29), today: springToday),
+        'Yesterday',
+      );
+      expect(DayLabel.of(springToday, today: springToday), 'Today');
+    });
     test('older day = Wed 29 Oct form (2026 calendar: a Thursday)', () {
       expect(DayLabel.of(DateTime(2026, 10, 29), today: today), 'Thu 29 Oct');
     });

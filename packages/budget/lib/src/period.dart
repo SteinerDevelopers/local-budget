@@ -19,7 +19,7 @@
 /// engine never juggles time zones; the app converts with [dayOf].
 library;
 
-import 'package:core/core.dart' show Currency, Money;
+import 'package:core/core.dart' show Currency, Money, epochDay;
 
 /// How often a budget limit renews. Mirrors the drift `periodType` column.
 enum BudgetPeriodType {
@@ -37,10 +37,9 @@ enum BudgetPeriodType {
 }
 
 /// Epoch days since 1970-01-01 of a calendar date (time-of-day dropped).
-int dayOf(DateTime date) {
-  final d = DateTime.utc(date.year, date.month, date.day);
-  return d.difference(DateTime.utc(1970)).inDays;
-}
+/// The budget layer's name for core's ruler: one implementation, several
+/// names (review 2026-12-15 SHOULD-2).
+int dayOf(DateTime date) => epochDay(date);
 
 DateTime _dateFromDay(int epochDay) =>
     DateTime.utc(1970).add(Duration(days: epochDay));
