@@ -35,6 +35,13 @@ enum ImportRole {
   credit('credit'),
   category('category'),
   note('note'),
+
+  /// The exporter declares a currency column (§3.1). With no role for it the
+  /// header matched nothing and fell through to [ignore], so re-importing our
+  /// own file rewrote every foreign amount into the target account's currency
+  /// at face value. Appended, never renamed: wire names live in saved
+  /// mapping profiles.
+  currency('currency'),
   ignore('ignore');
 
   const ImportRole(this.wireName);
@@ -122,6 +129,11 @@ ImportRole guessRole(String header) {
   if (has(['date', 'posted', 'datum'])) return ImportRole.date;
   if (h.contains('debit') || h.contains('withdraw')) return ImportRole.debit;
   if (h.contains('credit') || h.contains('deposit')) return ImportRole.credit;
+  // Behind the specific branches, ahead of the generic amount one: `amount
+  // currency` and `Betrag/Währung` declare a currency, which the amount branch
+  // would otherwise claim and then mis-parse. The match is a substring test,
+  // so a header naming both a date and a currency keeps naming the date.
+  if (has(['currency', 'währung', 'ccy'])) return ImportRole.currency;
   if (has(['amount', 'amt', 'value', 'total', 'betrag'])) {
     return ImportRole.amount;
   }
@@ -237,6 +249,7 @@ class CsvPreviewRow {
     this.categoryName,
     this.categoryConfidence,
     this.note,
+    this.currencyCode,
     this.externalId,
     this.items,
     this.duplicate = false,
@@ -255,6 +268,16 @@ class CsvPreviewRow {
   /// came from the file itself.
   final FieldConfidence? categoryConfidence;
   final String? note;
+
+  /// The currency [minor] is expressed in, when the file declared one
+  /// (`currency` column, §3.1). Null means the file declared nothing and the
+  /// row takes the target account's currency — the pre-existing behaviour for
+  /// bank files, which really do carry no declaration.
+  final String? currencyCode;
+
+  /// [currencyCode] resolved, when it names a currency this build knows.
+  Currency? get declaredCurrency =>
+      currencyCode == null ? null : Currency.find(currencyCode!);
 
   /// OFX FITID when the row came from a statement import (E5 §5); CSV
   /// rows leave it null, where dedupe uses the tuple key instead.
@@ -277,6 +300,7 @@ class CsvPreviewRow {
     categoryName: categoryName,
     categoryConfidence: categoryConfidence,
     note: note,
+    currencyCode: currencyCode,
     externalId: externalId,
     items: items,
     duplicate: duplicate ?? this.duplicate,
@@ -539,6 +563,7 @@ class CsvImport {
     final descAt = mapping.indexOf(ImportRole.description);
     final catAt = mapping.indexOf(ImportRole.category);
     final noteAt = mapping.indexOf(ImportRole.note);
+    final curAt = mapping.indexOf(ImportRole.currency);
     final amountAt = mapping.indexOf(ImportRole.amount);
     final debitAt = mapping.indexOf(ImportRole.debit);
     final creditAt = mapping.indexOf(ImportRole.credit);
@@ -578,7 +603,25 @@ class CsvImport {
         errors.add(CsvImportError(i, 'unreadable date'));
         continue;
       }
-      final amount = _amountFrom(row, mapping, currency);
+      // §3.1: a declared currency is read BEFORE the amount, because the
+      // digits mean different things per currency — `1234` in a zero-minor-unit
+      // currency (JPY) parsed under a 2-decimal currency is a 100× error. An
+      // unreadable code skips the row and names it: the minor-unit count is
+      // unknown, so guessing the account currency here is exactly the mistake
+      // this fixes.
+      final rawCur = cell(curAt)?.trim();
+      Currency rowCur;
+      if (rawCur == null || rawCur.isEmpty) {
+        rowCur = currency;
+      } else {
+        final declared = Currency.find(rawCur);
+        if (declared == null) {
+          errors.add(CsvImportError(i, 'unknown currency "$rawCur"'));
+          continue;
+        }
+        rowCur = declared;
+      }
+      final amount = _amountFrom(row, mapping, rowCur);
       if (amount == null) {
         errors.add(CsvImportError(i, 'unreadable amount'));
         continue;
@@ -600,6 +643,7 @@ class CsvImport {
         categoryName: rawCat?.isNotEmpty == true ? rawCat : hint?.$1,
         categoryConfidence: hint?.$2,
         note: (rawNote == null || rawNote.isEmpty) ? null : rawNote,
+        currencyCode: rowCur.code,
       );
       rows.add(
         row2.copyWith(
@@ -705,6 +749,12 @@ class CsvImport {
     });
   }
 
+  /// The currency this row's minor units belong to: the file's declaration
+  /// when it carried a known code, the target account's otherwise (bank CSVs
+  /// and OFX rows declare nothing and keep the old behaviour).
+  Currency _rowCurrency(CsvPreviewRow r, Currency fallback) =>
+      r.declaredCurrency ?? fallback;
+
   /// One reviewed row plus its item lines. Its own savepoint (drift nests
   /// `transaction` as SAVEPOINT), so a refused row cannot poison the batch.
   Future<void> _insertOne(
@@ -716,7 +766,7 @@ class CsvImport {
     final txId = await _repo.addTransaction(
       accountId: accountId,
       date: r.date,
-      amount: Money(r.minor, currency),
+      amount: Money(r.minor, _rowCurrency(r, currency)),
       source: source,
       categoryId: r.categoryId,
       merchant: r.description,
@@ -739,7 +789,7 @@ class CsvImport {
                 name: it.name,
                 quantity: Value(it.quantity?.toDouble()),
                 unitPriceMinor: Value(it.unitPriceMinor),
-                currencyCode: currency.code,
+                currencyCode: _rowCurrency(r, currency).code,
               ),
             );
       }
