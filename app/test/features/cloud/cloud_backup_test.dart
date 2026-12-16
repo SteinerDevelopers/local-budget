@@ -130,14 +130,24 @@ void main() {
 
   /// Poll until [done]: pump (fake) flushes the widget-side continuations,
   /// the real delay lets file IO land — neither alone is enough here.
-  Future<void> waitReal(WidgetTester tester, Future<bool> Function() done) =>
-      tester.runAsync(() async {
-        for (var i = 0; i < 100; i++) {
-          await tester.pump(const Duration(milliseconds: 10));
-          await Future<void>.delayed(const Duration(milliseconds: 5));
-          if (await done()) return;
-        }
-      });
+  /// Loud on timeout: a contended CI runner can outlast the ~1.5 s budget;
+  /// a silent return would surface as a confusing later expect failure, so
+  /// exhaust the ticks and fail here instead. [what] names the step.
+  Future<void> waitReal(
+    WidgetTester tester,
+    Future<bool> Function() done, {
+    String? what,
+  }) => tester.runAsync(() async {
+    for (var i = 0; i < 100; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      if (await done()) return;
+    }
+    fail(
+      'waitReal timed out after 100 ticks (~1.5 s): the condition was never '
+      'met${what == null ? '' : ' — step: $what'}.',
+    );
+  });
 
   Future<void> pumpScreen(WidgetTester tester) => tester
       .pumpWidget(
