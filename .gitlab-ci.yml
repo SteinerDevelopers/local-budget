@@ -381,7 +381,16 @@ app-test:
   stage: test
   # cirrus GHCR pins stop at Flutter 3.44 (Dart 3.12) — app supports this floor;
   # development uses 3.47.9. Revisit a pinned 3.47 image when E2 camera stack lands.
-  image: ghcr.io/cirruslabs/flutter:stable # = 3.44.0; Docker Hub repo was retired
+  # Named, not floating. Measured 2026-12-16 against ghcr: the index digest behind
+  # `stable` and behind `3.44.0` is the SAME image (sha256:0a9de3b70b5b7b921a346eb2793e363dc22280849a4fd690d9dde99ce1c2b1b8,
+  # config FLUTTER_VERSION=3.44.0, created 2026-05-20); `latest` is a separate build
+  # of that same version (sha256:8b539f44…), and `3.47.0` is a 404 upstream — cirrus
+  # stops at 3.44, which is why TOOLING.md calls this the floor. Naming the version
+  # costs nothing today and buys the thing the golden law needs: a ref is only valid
+  # against the renderer that cut it (playbook docs/flutter-test-laws.md), so the
+  # floor may move when a human moves this number — never because a vendor retagged
+  # `stable` the week after 57 refs were cut. Docker Hub repo was retired.
+  image: ghcr.io/cirruslabs/flutter:3.44.0
   tags: [SteinerRunner]
   # Same pin as the unit lanes (`.test-junit-report`): the ledger's day labels,
   # tile days and the capture future-guard all read the process zone.
@@ -452,7 +461,7 @@ app-test:
 # expected green — and CI, not that sentence, is what says so.
 tz-dst-probe:
   stage: test
-  image: ghcr.io/cirruslabs/flutter:stable
+  image: ghcr.io/cirruslabs/flutter:3.44.0
   tags: [SteinerRunner]
   variables:
     TZ: "Europe/Berlin"
@@ -712,7 +721,7 @@ secret-scan:
 
 goldens:
   stage: test
-  image: ghcr.io/cirruslabs/flutter:stable # same image as app-test: identical font rasterizer
+  image: ghcr.io/cirruslabs/flutter:3.44.0 # same image as app-test: identical font rasterizer
   tags: [SteinerRunner]
   # Goldens compare pixels, so their inputs are the image (pinned above), the
   # fonts (loaded from the SDK cache in golden_harness.dart) and THE DATE. The
@@ -765,6 +774,10 @@ goldens:
     - |
       set -e
       cd app
+      # Which tool painted the pixels is part of a ref's identity — a ref decodes
+      # only against the renderer that cut it — so the lane names its own SDK in
+      # the trace instead of leaving it to be inferred from an image tag.
+      flutter --version
       # One unswept wall-clock read is a ref that ages: check the seam before
       # comparing pixels (it names the file and pastes the fix).
       bash "$CI_PROJECT_DIR/tools/ci/clock-seam-guard.sh"
@@ -789,7 +802,7 @@ goldens:
 goldens:generate:
   stage: test
   when: manual
-  image: ghcr.io/cirruslabs/flutter:stable
+  image: ghcr.io/cirruslabs/flutter:3.44.0
   tags: [SteinerRunner]
   variables:
     # Same reason as `goldens` above: the zone is part of a ref's identity, and
@@ -807,6 +820,9 @@ goldens:generate:
     - |
       set -e
       cd app
+      # The ref's renderer identity, printed for the record: whoever commits
+      # these artifacts can quote the SDK that painted them from the job log.
+      flutter --version
       # Refs cut beside the seam would bake a moving date into the baseline, so
       # the seam is checked before anything is rendered.
       bash "$CI_PROJECT_DIR/tools/ci/clock-seam-guard.sh"
