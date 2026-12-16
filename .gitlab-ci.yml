@@ -33,6 +33,40 @@ workflow:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH
 
+# Tripwire (#68, owner ruling 2026-12-16): prove that GitLab created ANY jobs
+# at all. A push-to-`main` pipeline here can be created, marked `failed`, and
+# contain ZERO jobs — no trace, no artifact, no name. Observed three times on
+# this instance (1211/bdcbb20, 1226/f8451ac, 1294/a023ce0) with config bytes
+# that had produced full 30-job sets minutes earlier, so it is a creation race
+# (playbook ci-cd.md, 2026-11-16 strikes 938/944/983), not a config verdict.
+# The race is harmless only if it is visible; today it is visible as a red
+# square that carries no information, which on a repo where CI is the sole
+# verdict is worse than a red that names a culprit — it reads like the tree
+# failed when in fact nothing ran.
+# This job deliberately has NO rules, NO needs and NO changes: it exists on
+# every pipeline, so its ABSENCE is the signal — no jobs means no tripwire, and
+# that is the fact worth seeing. It is `allow_failure: true` for two reasons.
+# Law 3: a new gate does not get to be blocking without the owner escalating
+# one, and what was ruled here is a tripwire, not a door. And practically: its
+# only realistic failure is an image-pull or runner-tag fault of exactly the
+# kind that reddened history-scan on a DNS blip the same morning — a blocking
+# tripwire would turn that blip into a pipeline-wide red for a reason nobody
+# wanted, which is a worse noise signal than the one it detects. Detection does
+# not need blocking: presence and absence are read off the job list either way.
+# Remedy when a `main` pipeline shows no tripwire: `POST /projects/10/pipeline?ref=<ref>`
+# — SINGULAR, "retry pipeline creation" — recreates the whole job set (proven on
+# 1294 → 1296, 30 jobs). The plural `/pipelines` and the job-level
+# `/pipelines/:id/retry` do NOT: the first is 404 for this token, the second
+# answers 201 and recreates nothing, because there are no jobs to retry.
+pipeline-tripwire:
+  stage: .pre
+  image: alpine
+  tags: [SteinerRunner]
+  needs: []
+  allow_failure: true            # a detector, not a door — see the note above
+  script:
+    - echo "TRIPWIRE ok pipeline=$CI_PIPELINE_ID source=$CI_PIPELINE_SOURCE ref=$CI_COMMIT_REF_NAME sha=$CI_COMMIT_SHORT_SHA — jobs are being created"
+
 .test-junit-report: &test-junit
   # Every test lane writes its JUnit XML to the same path at the project root,
   # so one anchor carries the upload config for all of them. `when: always` is
