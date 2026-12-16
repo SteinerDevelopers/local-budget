@@ -46,6 +46,7 @@ export 'src/export_csv.dart';
 export 'src/fx_service.dart';
 export 'src/integrity.dart';
 export 'src/ledger_repository.dart';
+export 'src/sql_errors.dart' show isUniqueConflict;
 export 'src/ofx_import.dart';
 export 'src/report_workbook.dart';
 export 'src/restore_gate.dart';
