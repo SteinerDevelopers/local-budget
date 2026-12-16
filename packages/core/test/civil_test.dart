@@ -89,4 +89,48 @@ void main() {
           '2027-01-01');
     });
   });
+
+  group('daysInMonth', () {
+    test('every month of a common year', () {
+      expect(
+        [for (var m = 1; m <= 12; m++) daysInMonth(2026, m)],
+        [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31],
+      );
+    });
+
+    test('February follows the Gregorian rule, not the %4 shortcut', () {
+      expect(daysInMonth(2024, 2), 29);
+      expect(daysInMonth(2026, 2), 28);
+      expect(daysInMonth(2000, 2), 29);
+      // The two the shortcut gets wrong: divisible by 4, and not leap.
+      expect(daysInMonth(1900, 2), 28);
+      expect(daysInMonth(2100, 2), 28);
+    });
+
+    test('a month outside the calendar is a caller bug, said loudly', () {
+      expect(() => daysInMonth(2026, 0), throwsArgumentError);
+      expect(() => daysInMonth(2026, 13), throwsArgumentError);
+    });
+
+    test('a day-31 monthly bill clamps to the short month, then returns', () {
+      // The rule that anchors on the 31st is the reason this exists: a
+      // schedule that kept "31" must land on the 28th in a common February
+      // and the 29th in a leap one, and be back on the 31st in March.
+      final anchor = 31;
+      expect(
+        [1, 2, 3]
+            .map((m) =>
+                anchor > daysInMonth(2026, m) ? daysInMonth(2026, m) : anchor)
+            .toList(),
+        [31, 28, 31],
+      );
+      expect(
+        [1, 2, 3]
+            .map((m) =>
+                anchor > daysInMonth(2024, m) ? daysInMonth(2024, m) : anchor)
+            .toList(),
+        [31, 29, 31],
+      );
+    });
+  });
 }

@@ -514,6 +514,58 @@ tz-dst-probe:
         coverage_format: cobertura
         path: app/coverage/cobertura.xml
   coverage: '/COVERAGE TOTAL: (\d+(?:\.\d+)?)%/'
+
+# The epoch ruler has one home (packages/core/lib/src/civil.dart) and copies
+# of its job stay collapsed. Why this class of bug is gated twice: a
+# `Duration.inDays` truncates a 23-hour spring-forward day to 0, which labelled
+# yesterday "Today" for one morning a year — found in review, fixed across the
+# layers in dfd2ae8, and gated at runtime by the tz-dst-probe lane above (the
+# owner escalated that lane to blocking on 2026-12-16). This job is the static
+# half of the same ruling: it keeps new copies from being written, which is the
+# only reason the runtime probe never has to catch one in a user's hands.
+#
+# Rule: no file under app/lib or packages/*/lib carries `86400000` or `.inDays`
+# except the ruler's own home. Comments are exempt **by rule** (first
+# non-whitespace character is `//`, `///`, `/*` or `*`), never by filename, so
+# this file and clampDay's note can explain the ban using the banned tokens and
+# still pass — the exemption is exercised on every pipeline, not assumed.
+# Blocking rather than report-only: this fails only when a banned expression
+# exists in the tree, so it cannot go yellow on an unrelated change; the
+# report-only law concerns measured figures, not source facts.
+# An empty scan is a failure, not a pass: a moved directory must not read clean.
+# Scope is production code (`lib`), and tests are outside it on purpose: three
+# fixtures (`app/test/features/bills/materialize_test.dart:165`,
+# `bills_tab_test.dart:246` and `:348`) divide by `86400000` to turn a stored
+# epoch-millis into a day number, which is the correct tool when the arithmetic
+# under test *is* the storage format. Widening the scan would either grandfather
+# those three by name or push the tests into a worse idiom to please a grep.
+epoch-ruler-guard:
+  stage: test
+  image: alpine
+  tags: [SteinerRunner]
+  script:
+    - |
+      set -e
+      ruler=packages/core/lib/src/civil.dart
+      test -f "$ruler" || { echo "the ruler's home $ruler is missing — guard would pass blind"; exit 1; }
+      files=$(find app/lib packages/*/lib -type f -name '*.dart' | sort)
+      n=$(printf '%s\n' "$files" | grep -c . || true)
+      [ "$n" -gt 0 ] || { echo "no .dart files found under app/lib or packages/*/lib — guard would pass blind"; exit 1; }
+      # The file list comes from `find` rather than `grep --include`: no
+      # existing alpine job in this file uses that option, so the find-list
+      # shape is the one this runner has proven. The ruler's own home is
+      # dropped before the scan and every other .dart file is scanned by name.
+      hits=$(printf '%s\n' "$files" | grep -v "^$ruler\$" | tr '\n' '\0' \
+        | xargs -0 grep -HnE '86400000|\.inDays' 2>/dev/null \
+        | awk -F: '{ line = $0; sub(/^[^:]*:[^:]*:/, "", line); gsub(/^[[:space:]]+/, "", line); if (line !~ /^(\/\/|\/\*\*?|\*)/) print }' \
+        || true)
+      if [ -n "$hits" ]; then
+        echo "epoch-ruler-guard violations — civil days come from core's epochDay; Duration.inDays truncates a 23-hour DST day:"
+        echo "$hits"
+        exit 1
+      fi
+      echo "epoch-ruler-guard: OK ($n files scanned)"
+
 manifest-guard:
   stage: test
   image: alpine
