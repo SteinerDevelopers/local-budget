@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+import 'package:core/core.dart' show AppClock;
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 
@@ -111,6 +112,77 @@ class _CategoryEditState extends State<_CategoryEdit> {
     if (mounted) Navigator.of(context).pop();
   }
 
+  /// Issue #64 delete affordance. Reserved rows offer no way to delete
+  /// themselves — the sheet simply has no button for them.
+  Future<void> _delete() async {
+    final existing = widget.existing!;
+    // One clock for both calls: a sheet opened at 23:59:59 and confirmed a
+    // second later must not name one split in the dialog and perform
+    // another. The app's clock seam (manage_screen uses it too), so a
+    // pinned test instant reaches both calls identically.
+    final now = AppClock.now();
+    CategoryDeleteImpact? impact;
+    try {
+      impact = await widget.repository.previewCategoryDelete(
+        existing.id,
+        now: now,
+      );
+    } on ReservedCategoryException catch (e) {
+      _snack('${e.name} is a reserved category.');
+      return;
+    }
+    if (!mounted || impact == null) return; // row vanished under us
+    final target = impact; // non-null past the guard, for the closures
+    // Capture the route controller and the app-level messenger while the
+    // sheet is still mounted. Once the confirm path pops the sheet this
+    // State is gone and `context` is defunct, but both outlive it — which
+    // is what the post-confirm path needs to finish the job.
+    final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('category-delete-confirm'),
+        title: Text('Delete “${target.category}”?'),
+        content: Text(_confirmBody(target)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('category-delete-go'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (go != true) return; // cancel changes nothing; the sheet stays open
+    // Only a real confirm closes the sheet; from here on only the captures
+    // above are usable — `context` is gone with the sheet.
+    nav.pop();
+    CategoryDeleteImpact? done;
+    try {
+      done = await widget.repository.deleteCategory(existing.id, now: now);
+    } on ReservedCategoryException catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('${e.name} is a reserved category.')),
+      );
+      return;
+    }
+    messenger.showSnackBar(
+      SnackBar(content: Text(_snackBody(done ?? target))),
+    );
+  }
+
+  void _snack(String message) {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -192,16 +264,94 @@ class _CategoryEditState extends State<_CategoryEdit> {
               ),
             ),
             const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _name.text.trim().isEmpty ? null : _save,
-              child: Text(widget.existing == null ? 'Add' : 'Save'),
+            Row(
+              children: [
+                if (_deletable)
+                  TextButton(
+                    key: const Key('category-delete'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: theme.colorScheme.error,
+                    ),
+                    onPressed: _saving ? null : _delete,
+                    child: const Text('Delete category'),
+                  ),
+                const Spacer(),
+                FilledButton(
+                  onPressed: _name.text.trim().isEmpty ? null : _save,
+                  child: Text(widget.existing == null ? 'Add' : 'Save'),
+                ),
+              ],
             ),
           ],
         ),
       ),
     );
   }
+
+  /// Reserved rows offer no way to delete themselves (issue #64): the
+  /// sheet simply has no button. Add mode never deletes.
+  bool get _deletable {
+    final name = widget.existing?.name;
+    return name != null &&
+        name != LedgerE1.generalCategoryName &&
+        name != LedgerE1.generalIncomeCategoryName;
+  }
 }
+
+/// The confirm body, verbatim owner-facing copy (issue #64): the first
+/// sentence is always there, each casualty sentence only when non-zero,
+/// and "This cannot be undone." closes unless nothing was destroyed.
+String _confirmBody(CategoryDeleteImpact i) {
+  final first = i.keptPast == 0
+      ? 'No entries dated today or earlier are affected.'
+      : '${i.keptPast} ${_plural(i.keptPast, 'entry', 'entries')} dated '
+            'today or earlier keep their amounts and move to '
+            '${i.generalName}.';
+  final lines = [first];
+  if (i.removedFuture > 0) {
+    lines.add(
+      '${i.removedFuture} ${_plural(i.removedFuture, 'entry', 'entries')} '
+      'dated later are deleted.',
+    );
+  }
+  if (i.removedRules > 0) {
+    lines.add(
+      '${i.removedRules} ${_plural(i.removedRules, 'rule', 'rules')} '
+      'recurring stop and are deleted.',
+    );
+  }
+  if (i.removedBudgets > 0) {
+    lines.add(
+      '${i.removedBudgets} ${_plural(i.removedBudgets, 'budget', 'budgets')} '
+      'for this category are deleted, along with any amount they carry '
+      'over into later months.',
+    );
+  }
+  if (!i.movedOnly) lines.add('This cannot be undone.');
+  return lines.join('\n');
+}
+
+/// The snackbar repeats the same numbers after the fact: what moved, and
+/// when something was destroyed, what fell.
+String _snackBody(CategoryDeleteImpact i) {
+  final destroyed = <String>[
+    if (i.removedFuture > 0)
+      '${i.removedFuture} later ${_plural(i.removedFuture, 'entry', 'entries')}',
+    if (i.removedRules > 0)
+      '${i.removedRules} ${_plural(i.removedRules, 'rule', 'rules')}',
+    if (i.removedBudgets > 0)
+      '${i.removedBudgets} ${_plural(i.removedBudgets, 'budget', 'budgets')}',
+  ];
+  return [
+    '${i.category} deleted.',
+    if (i.keptPast > 0)
+      '${i.keptPast} ${_plural(i.keptPast, 'entry', 'entries')} moved to '
+          '${i.generalName}.',
+    if (destroyed.isNotEmpty) '${destroyed.join(' and ')} deleted.',
+  ].join(' ');
+}
+
+String _plural(int n, String one, String many) => n == 1 ? one : many;
 
 class _IconCell extends StatelessWidget {
   const _IconCell({
