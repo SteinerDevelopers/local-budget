@@ -129,6 +129,133 @@ class LedgerRepository {
     return q.get();
   }
 
+  /// How many ledger entries each account holds, in one grouped query.
+  ///
+  /// The management screen puts the number next to the name so *archive* and
+  /// *delete* are chosen with the count visible rather than guessed, and the
+  /// delete guard below re-reads the same thing the preview measured.
+  Future<Map<int, int>> accountEntryCounts() async {
+    final rows = await db
+        .customSelect(
+          'SELECT account_id AS accountId, COUNT(*) AS n FROM transactions '
+          'GROUP BY account_id',
+        )
+        .get();
+    return {for (final r in rows) r.read<int>('accountId'): r.read<int>('n')};
+  }
+
+  /// Renames an account. One column is written, on purpose: id, currency and
+  /// `createdAtMs` cannot move, so a rename cannot smuggle an amount into a
+  /// different currency or reorder the account list.
+  ///
+  /// Names are not unique and never were — `accounts.name` has no unique index
+  /// and [createAccount] checks nothing — so renaming onto a name another
+  /// account already holds is allowed, and the two stay distinct by id.
+  Future<void> renameAccount(int id, String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError.value(name, 'name', 'an account needs a name');
+    }
+    await (db.update(db.accounts)..where((t) => t.id.equals(id))).write(
+      AccountsCompanion(name: Value(trimmed)),
+    );
+  }
+
+  /// Hides or restores an account without touching one entry.
+  ///
+  /// This is what `isArchived` was created for and what the app never
+  /// exposed: [accounts] has filtered on the column since the first
+  /// migration while nothing in the codebase could ever set it, so an account
+  /// the user stopped using had no honest ending short of deleting it — and
+  /// for an account with history, deletion is exactly the operation issue #64
+  /// has not ruled on (which currency a General fallback account would
+  /// carry). Archiving answers the same user need with no money semantics at
+  /// all, which is why it lands first.
+  ///
+  /// The last *active* account is refused: every entry needs an account, and
+  /// with none left the next [defaultAccount] call would silently invent one
+  /// in the base currency instead of asking. Refusing is also reversible,
+  /// which a silent seed is not.
+  Future<void> setAccountArchived(int id, {required bool archived}) async {
+    if (!archived) {
+      await (db.update(db.accounts)..where((t) => t.id.equals(id))).write(
+        AccountsCompanion(isArchived: const Value(false)),
+      );
+      return;
+    }
+    final active = await (db.select(
+      db.accounts,
+    )..where((t) => t.isArchived.equals(false))).get();
+    if (active.length == 1 && active.single.id == id) {
+      throw const LastActiveAccountException();
+    }
+    await (db.update(db.accounts)..where((t) => t.id.equals(id))).write(
+      AccountsCompanion(isArchived: const Value(true)),
+    );
+  }
+
+  /// What deleting [id] would mean. The count decides what the screen may
+  /// offer, and it is stated before anything falls (ux-ruleset C1).
+  Future<AccountDeletePreview?> previewAccountDelete(int id) async {
+    final row = await (db.select(
+      db.accounts,
+    )..where((t) => t.id.equals(id))).getSingleOrNull();
+    if (row == null) return null;
+    return AccountDeletePreview(
+      account: row.name,
+      entryCount: await _accountEntryCount(id),
+      isArchived: row.isArchived,
+    );
+  }
+
+  /// Deletes an account **only while it holds no entries**, and refuses out
+  /// loud when it does.
+  ///
+  /// Deliberately narrower than category deletion. An entry's money lives on
+  /// the entry (`amountMinor`, `currencyCode`, `fxRate`, `baseAmountMinor`),
+  /// so repointing history into a General account would put amounts inside an
+  /// account whose declared currency contradicts them — and issue #64 has not
+  /// ruled which currency that account would carry. [setAccountArchived]
+  /// covers the user need meanwhile; when the owner rules, the repoint is an
+  /// addition here rather than something that has to be undone first.
+  ///
+  /// The count is re-read inside the transaction so the number the user was
+  /// shown is never the only thing between an account and deletion. What that
+  /// buys is bounded, and stated without padding (review lane, BLOCKER): the
+  /// first read **opens** the transaction, so SQLite serialises this against
+  /// any other writer — a competing import blocks or aborts with SQLITE_BUSY
+  /// instead of slipping a row in mid-check. Within the app there is exactly
+  /// one connection, so nothing races it at all; across connections the
+  /// transaction proceeds on its own snapshot or fails, and never half-writes.
+  /// It is **not** a promise to see a commit that landed after the first read.
+  Future<bool> deleteAccount(int id) => db.transaction(() async {
+    final row = await (db.select(
+      db.accounts,
+    )..where((t) => t.id.equals(id))).getSingleOrNull();
+    if (row == null) return false;
+    final count = await _accountEntryCount(id);
+    if (count > 0) throw AccountHasEntriesException(row.name, count);
+    // Counted over the ACTIVE accounts, not every row: deleting the last
+    // active one while an archived one sits behind it would leave `accounts()`
+    // empty, and the next defaultAccount() call would seed a 'Cash' row
+    // nobody asked for. The archive guard below refuses the same shape.
+    final activeLeft = await (db.select(
+      db.accounts,
+    )..where((t) => t.isArchived.equals(false))).get();
+    if (activeLeft.length == 1 && activeLeft.single.id == id) {
+      throw const LastActiveAccountException();
+    }
+    await (db.delete(db.accounts)..where((t) => t.id.equals(id))).go();
+    return true;
+  });
+
+  /// One account's entry count, read through [accountEntryCounts] so the
+  /// preview, the screen and the delete guard run literally the same query: a
+  /// separate `count()` could drift from the `GROUP BY` the dialog showed —
+  /// and drift's `selectOnly` has no `count()` in the pinned version anyway.
+  Future<int> _accountEntryCount(int id) async =>
+      (await accountEntryCounts())[id] ?? 0;
+
   // ---- merchants ----------------------------------------------------------
 
   /// The identity a payee is stored under, folded *exactly* the way SQLite's
@@ -1184,4 +1311,60 @@ extension LedgerE1 on LedgerRepository {
       if (!isUniqueConflict(e)) throw e;
     }
   }
+}
+
+/// What [LedgerRepository.previewAccountDelete] measured about one account.
+///
+/// Carried as a value rather than recomputed by the screen, so the number the
+/// dialog named and the number the refusal names cannot drift apart.
+class AccountDeletePreview {
+  const AccountDeletePreview({
+    required this.account,
+    required this.entryCount,
+    required this.isArchived,
+  });
+
+  final String account;
+
+  /// Ledger rows pointing at the account. Recurring rules are not counted:
+  /// they are plans, and the ruling that separates them from recorded rows is
+  /// the one issue #64 already made for categories.
+  ///
+  /// Every stored row counts, **including goal-transfer rows** (`goalId` set)
+  /// that the ledger's balance strips hide — the conservative direction on
+  /// purpose. Excluding them would let an account be deleted while rows still
+  /// point at it, and drift emits no FOREIGN KEY clause that could ever
+  /// notice (review lane, MAJOR).
+  final int entryCount;
+
+  final bool isArchived;
+
+  /// The only account this app will delete today — see
+  /// [LedgerRepository.deleteAccount] for why history-bearing accounts are
+  /// archived instead, and what would have to be ruled to change that.
+  bool get deletable => entryCount == 0;
+}
+
+/// The account still holds entries, so deletion is refused. The dialog's
+/// alternative is archive, which hides it and leaves every entry where it is.
+class AccountHasEntriesException implements Exception {
+  const AccountHasEntriesException(this.account, this.entryCount);
+
+  final String account;
+  final int entryCount;
+
+  @override
+  String toString() =>
+      'AccountHasEntriesException: $account holds $entryCount '
+      '${entryCount == 1 ? 'entry' : 'entries'}';
+}
+
+/// Refused because it would leave the ledger with no account to record into,
+/// which [LedgerRepository.defaultAccount] would paper over by inventing one.
+class LastActiveAccountException implements Exception {
+  const LastActiveAccountException();
+
+  @override
+  String toString() =>
+      'LastActiveAccountException: at least one account must stay active';
 }
