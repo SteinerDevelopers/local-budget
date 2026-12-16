@@ -194,67 +194,107 @@ class LedgerRepository {
     );
   }
 
-  /// What deleting [id] would mean. The count decides what the screen may
-  /// offer, and it is stated before anything falls (ux-ruleset C1).
-  Future<AccountDeletePreview?> previewAccountDelete(int id) async {
+  /// Deletes an account **and everything it holds** — its entries and their
+  /// item lines — in one transaction, and hands back what fell so the caller
+  /// can offer Undo (owner ruling 2026-12-16: *a user should be able to delete
+  /// their account and data easily*).
+  ///
+  /// Deletes an account **and everything it holds**, in one transaction, and
+  /// hands back what fell so the caller can offer Undo — which is what makes
+  /// the absence of a confirm dialog defensible (ux-ruleset C1: undo beats
+  /// interrogation for a recoverable action). Owner ruling 2026-12-16: *a user
+  /// should be able to delete their account and data easily*.
+  ///
+  /// Until that ruling this method refused any account with history and the
+  /// screen offered archiving instead. The entries now go **with** the account
+  /// rather than being repointed at a General fallback, for the reason that
+  /// argument was built on and still holds: an entry's money lives on the entry
+  /// (`amountMinor`, `currencyCode`, `fxRate`, `baseAmountMinor`), so moving it
+  /// into an account whose declared currency contradicts those amounts is a
+  /// money-semantics change #64 was never asked to make. Deleting the account
+  /// answers the same user need without inventing one.
+  ///
+  /// **The three deletes below are the cascade.** drift declares no foreign
+  /// keys (`.references()` only types joins — see `integrity.dart`), so nothing
+  /// in the database removes a child row by itself and an omission here is a
+  /// silent orphan, not an error. The order is the only one that cannot orphan:
+  /// item lines, then entries, then the account, all in one transaction, so an
+  /// abort leaves every row exactly where it was.
+  ///
+  /// The last *active* account is still refused
+  /// ([LastActiveAccountException]): with no active account left, the next
+  /// [defaultAccount] call would seed a 'Cash' row in the base currency nobody
+  /// asked for. Refusing is reversible, which a silent seed is not.
+  Future<AccountDeletion?> deleteAccount(int id) => db.transaction(() async {
     final row = await (db.select(
       db.accounts,
     )..where((t) => t.id.equals(id))).getSingleOrNull();
     if (row == null) return null;
-    return AccountDeletePreview(
-      account: row.name,
-      entryCount: await _accountEntryCount(id),
-      isArchived: row.isArchived,
-    );
-  }
-
-  /// Deletes an account **only while it holds no entries**, and refuses out
-  /// loud when it does.
-  ///
-  /// Deliberately narrower than category deletion. An entry's money lives on
-  /// the entry (`amountMinor`, `currencyCode`, `fxRate`, `baseAmountMinor`),
-  /// so repointing history into a General account would put amounts inside an
-  /// account whose declared currency contradicts them — and issue #64 has not
-  /// ruled which currency that account would carry. [setAccountArchived]
-  /// covers the user need meanwhile; when the owner rules, the repoint is an
-  /// addition here rather than something that has to be undone first.
-  ///
-  /// The count is re-read inside the transaction so the number the user was
-  /// shown is never the only thing between an account and deletion. What that
-  /// buys is bounded, and stated without padding (review lane, BLOCKER): the
-  /// first read **opens** the transaction, so SQLite serialises this against
-  /// any other writer — a competing import blocks or aborts with SQLITE_BUSY
-  /// instead of slipping a row in mid-check. Within the app there is exactly
-  /// one connection, so nothing races it at all; across connections the
-  /// transaction proceeds on its own snapshot or fails, and never half-writes.
-  /// It is **not** a promise to see a commit that landed after the first read.
-  Future<bool> deleteAccount(int id) => db.transaction(() async {
-    final row = await (db.select(
-      db.accounts,
-    )..where((t) => t.id.equals(id))).getSingleOrNull();
-    if (row == null) return false;
-    final count = await _accountEntryCount(id);
-    if (count > 0) throw AccountHasEntriesException(row.name, count);
-    // Counted over the ACTIVE accounts, not every row: deleting the last
-    // active one while an archived one sits behind it would leave `accounts()`
-    // empty, and the next defaultAccount() call would seed a 'Cash' row
-    // nobody asked for. The archive guard below refuses the same shape.
-    final activeLeft = await (db.select(
+    final active = await (db.select(
       db.accounts,
     )..where((t) => t.isArchived.equals(false))).get();
-    if (activeLeft.length == 1 && activeLeft.single.id == id) {
+    if (active.length == 1 && active.single.id == id) {
       throw const LastActiveAccountException();
     }
+    final entries = await (db.select(
+      db.transactions,
+    )..where((t) => t.accountId.equals(id))).get();
+    // Item lines are found and removed by subquery on the account, never by
+    // `isIn(ids)`: an id list binds one placeholder per entry, and SQLite
+    // refuses a statement carrying more of them than its compiled ceiling —
+    // and the shape this delete exists for is the account with years of
+    // history. One bound id is the whole statement at any count.
+    // `deleteCategory` above still uses the id-list shape; that ceiling is
+    // filed against it rather than half-fixed here (review lane).
+    // `LineItemRow`, not `LineItem`: core already exports a `LineItem` (the
+    // receipt DTO), and an unqualified `LineItem` here binds to *that* — a
+    // list of the wrong type that only the analyzer notices.
+    final joined = await (db.select(db.lineItems).join([
+      innerJoin(
+        db.transactions,
+        db.transactions.id.equalsExp(db.lineItems.transactionId),
+      ),
+    ])..where(db.transactions.accountId.equals(id))).get();
+    final items = joined.map((r) => r.readTable(db.lineItems)).toList();
+    // The snake_case names drift emits, as in `integrity.dart`'s probes:
+    // `accountId` is the Dart getter, not the column.
+    await db.customStatement(
+      'DELETE FROM line_items WHERE transaction_id IN '
+      '(SELECT id FROM transactions WHERE account_id = ?)',
+      [id],
+    );
+    await (db.delete(
+      db.transactions,
+    )..where((t) => t.accountId.equals(id))).go();
     await (db.delete(db.accounts)..where((t) => t.id.equals(id))).go();
-    return true;
+    return AccountDeletion(
+      account: row,
+      transactions: entries,
+      lineItems: items,
+    );
   });
 
-  /// One account's entry count, read through [accountEntryCounts] so the
-  /// preview, the screen and the delete guard run literally the same query: a
-  /// separate `count()` could drift from the `GROUP BY` the dialog showed —
-  /// and drift's `selectOnly` has no `count()` in the pinned version anyway.
-  Future<int> _accountEntryCount(int id) async =>
-      (await accountEntryCounts())[id] ?? 0;
+  /// Puts a cascade-deleted account back with every entry and item line under
+  /// the ids they had. §2.1 again: Undo reuses the exact row id, because a
+  /// restored entry that came back under a *new* id would be a different row
+  /// to any CSV the user had already written out and kept.
+  ///
+  /// Insert, never upsert. `Accounts.id` is `AUTOINCREMENT`, which SQLite
+  /// never reuses, so nothing created during the snack bar's window can be
+  /// sitting on these ids; the only way one is occupied is a whole-store
+  /// restore landing first and writing the original ids back. If that happens
+  /// this **fails** rather than overwriting what replaced it, and because it
+  /// is one transaction the failure restores nothing rather than half an
+  /// account. The caller says so out loud.
+  Future<void> restoreAccount(AccountDeletion d) => db.transaction(() async {
+    await db.into(db.accounts).insert(d.account.toCompanion(false));
+    for (final t in d.transactions) {
+      await db.into(db.transactions).insert(t.toCompanion(false));
+    }
+    for (final li in d.lineItems) {
+      await db.into(db.lineItems).insert(li.toCompanion(false));
+    }
+  });
 
   // ---- merchants ----------------------------------------------------------
 
@@ -1657,54 +1697,31 @@ extension LedgerE1 on LedgerRepository {
   }
 }
 
-/// What [LedgerRepository.previewAccountDelete] measured about one account.
+/// What one account's cascade deletion removed, held in memory for the length
+/// of a snack bar so `Undo` can put it back with the ids it had.
 ///
-/// Carried as a value rather than recomputed by the screen, so the number the
-/// dialog named and the number the refusal names cannot drift apart.
-class AccountDeletePreview {
-  const AccountDeletePreview({
+/// A value rather than a cursor on purpose: the window it lives in is seconds
+/// long, and its rows are read inside the same transaction that deletes them,
+/// so the number read aloud and the rows that fell cannot disagree.
+class AccountDeletion {
+  const AccountDeletion({
     required this.account,
-    required this.entryCount,
-    required this.isArchived,
+    required this.transactions,
+    required this.lineItems,
   });
 
-  final String account;
+  final Account account;
+  final List<Transaction> transactions;
+  final List<LineItemRow> lineItems;
 
-  /// Ledger rows pointing at the account. Recurring rules are not counted:
-  /// they are plans, and the ruling that separates them from recorded rows is
-  /// the one issue #64 already made for categories.
-  ///
-  /// Every stored row counts, **including goal-transfer rows** (`goalId` set)
-  /// that the ledger's balance strips hide — the conservative direction on
-  /// purpose. Excluding them would let an account be deleted while rows still
-  /// point at it, and drift emits no FOREIGN KEY clause that could ever
-  /// notice (review lane, MAJOR).
-  final int entryCount;
-
-  final bool isArchived;
-
-  /// The only account this app will delete today — see
-  /// [LedgerRepository.deleteAccount] for why history-bearing accounts are
-  /// archived instead, and what would have to be ruled to change that.
-  bool get deletable => entryCount == 0;
+  /// The count the snack bar reads aloud — measured from the rows actually
+  /// deleted, never from a second query that could drift from the delete.
+  int get entryCount => transactions.length;
 }
 
-/// The account still holds entries, so deletion is refused. The dialog's
-/// alternative is archive, which hides it and leaves every entry where it is.
-class AccountHasEntriesException implements Exception {
-  const AccountHasEntriesException(this.account, this.entryCount);
-
-  final String account;
-  final int entryCount;
-
-  @override
-  String toString() =>
-      'AccountHasEntriesException: $account holds $entryCount '
-      '${entryCount == 1 ? 'entry' : 'entries'}';
-}
-
-/// Refused because it would leave the ledger with no account to record into,
-/// which [LedgerRepository.defaultAccount] would paper over by inventing one.
+/// The last active account cannot be deleted or archived: every entry needs an
+/// account, and with none left [LedgerRepository.defaultAccount] would silently
+/// seed one in the base currency instead of asking.
 class LastActiveAccountException implements Exception {
   const LastActiveAccountException();
 

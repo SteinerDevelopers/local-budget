@@ -20,6 +20,13 @@ import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 
 /// Account edit sheet (issue #64): rename field + Archive/Unarchive + Delete.
+///
+/// Neither destructive action asks a question. Both write, then offer `Undo`
+/// in the snack bar — ux-ruleset C1 ("undo beats interrogation for recoverable
+/// actions"), and the ledger already deletes this way (`ledger_screen.dart`).
+/// [onChanged] exists because the snack bar outlives this sheet: a list that
+/// re-reads when the sheet closes would otherwise still be showing rows that
+/// Undo has just put back.
 /// Null [existing] ⇒ "add" mode: a name field plus the currency picker; the
 /// account's currency is chosen once and never changes afterwards. The picker
 /// reuses `Currency.known` — the same list the base-currency sheet shows.
@@ -27,6 +34,7 @@ Future<void> showAccountEdit(
   BuildContext context, {
   required LedgerRepository repository,
   Account? existing,
+  VoidCallback? onChanged,
 }) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
@@ -38,15 +46,20 @@ Future<void> showAccountEdit(
     padding: EdgeInsets.only(
       bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
     ),
-    child: _AccountEdit(repository: repository, existing: existing),
+    child: _AccountEdit(
+      repository: repository,
+      existing: existing,
+      onChanged: onChanged,
+    ),
   ),
 );
 
 class _AccountEdit extends StatefulWidget {
-  const _AccountEdit({required this.repository, this.existing});
+  const _AccountEdit({required this.repository, this.existing, this.onChanged});
 
   final LedgerRepository repository;
   final Account? existing;
+  final VoidCallback? onChanged;
 
   @override
   State<_AccountEdit> createState() => _AccountEditState();
@@ -58,6 +71,7 @@ class _AccountEditState extends State<_AccountEdit> {
   );
   String? _currencyCode; // add mode only; resolved from base currency async.
   bool _saving = false;
+  String? _refusal; // shown inside the sheet; see the note at its widget
 
   @override
   void initState() {
@@ -112,6 +126,20 @@ class _AccountEditState extends State<_AccountEdit> {
     if (mounted) Navigator.of(context).pop();
   }
 
+  /// Refusals belong **inside** the sheet, not in a snack bar. This sheet is a
+  /// modal route: a `ScaffoldMessenger` snack is drawn by the screen *behind*
+  /// it, which Flutter drops from the semantics tree while a modal is open,
+  /// and the name field `autofocus: true` puts the IME over the strip where
+  /// that snack would sit. Walk on a Coosea SL219A (2026-12-16, kit
+  /// `b345993`+): tapping Archive or Delete on the only active account left
+  /// the sheet open and the screen unchanged — the one remaining guard in this
+  /// flow produced no feedback a user could see. Same shape on `main`, so this
+  /// is inherited, not introduced; it gets fixed here because this flow is the
+  /// one that now depends on that guard.
+  void _refuse(String? why) {
+    if (mounted && !identical(why, _refusal)) setState(() => _refusal = why);
+  }
+
   Future<void> _toggleArchived() async {
     final existing = widget.existing;
     if (existing == null) return;
@@ -119,118 +147,146 @@ class _AccountEditState extends State<_AccountEdit> {
     // finishes.
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
+    final to = !existing.isArchived;
     try {
-      await widget.repository.setAccountArchived(
-        existing.id,
-        archived: !existing.isArchived,
-      );
-      if (mounted) navigator.pop();
+      await widget.repository.setAccountArchived(existing.id, archived: to);
     } on LastActiveAccountException {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('At least one account has to stay active.'),
-        ),
-      );
+      _refuse('Keep at least one account active.');
+      return;
     }
+    widget.onChanged?.call();
+    if (mounted) navigator.pop();
+    // Archive is one boolean, so the snack bar's `Undo` is a complete promise
+    // rather than a partial one — and the only alternative to finding the
+    // "Show archived" switch by accident (ux-ruleset C1).
+    messenger.showSnackBar(
+      SnackBar(
+        key: const Key('account-archived'),
+        content: Text('"${existing.name}" ${to ? 'archived' : 'unarchived'}.'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () async {
+            try {
+              await widget.repository.setAccountArchived(
+                existing.id,
+                archived: !to,
+              );
+              widget.onChanged?.call();
+            } on LastActiveAccountException {
+              messenger.showSnackBar(
+                const SnackBar(
+                  content: Text('Keep at least one account active.'),
+                ),
+              );
+            } catch (_) {
+              messenger.showSnackBar(
+                const SnackBar(
+                  content: Text('Could not undo — nothing was changed.'),
+                ),
+              );
+            }
+          },
+        ),
+      ),
+    );
   }
 
+  /// Deletes the account **with the entries under it** (owner ruling
+  /// 2026-12-16) and offers Undo. No confirm dialog: the action is recoverable
+  /// for the length of the snack bar, and this screen's own house pattern for
+  /// that shape is the ledger's swipe-dismiss → `Deleted / Undo`
+  /// (`ledger_screen.dart`), which the help copy already promises as "five
+  /// seconds of Undo".
+  ///
+  /// Two deliberate departures from that precedent, both about scale: the
+  /// window is **nine seconds** rather than five, because this removes many
+  /// rows at once instead of one; and it is **not** `persist: true`, because a
+  /// bar that refuses to leave until dismissed would sit over the account list
+  /// for a user who simply wanted to move on — the house interaction is a
+  /// timed bar, so this one is a wider timed bar.
+  ///
+  /// Attachment **files are left alone**. Deleting them here would destroy
+  /// bytes inside an action the user can still take back, and an unreferenced
+  /// file is a known, stated idle state (`ledger_screen.dart`: "Orphaned file —
+  /// harmless until M2 sweeps") rather than a loss.
   Future<void> _delete() async {
     final existing = widget.existing;
     if (existing == null) return;
-    // Capture before awaiting — the sheet may be gone by the time the dialog
-    // or the write finishes.
+    // Capture before awaiting — the sheet may be gone by the time the write
+    // finishes.
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    final preview = await widget.repository.previewAccountDelete(existing.id);
-    if (!mounted || preview == null) return;
-    if (preview.deletable) {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          key: const Key('account-delete-confirm'),
-          title: const Text('Delete account?'),
-          content: Text(
-            '"${preview.account}" holds no entries. '
-            'Deleting it cannot be undone.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Delete'),
-            ),
-          ],
-        ),
-      );
-      if (confirmed != true) return;
-      try {
-        await widget.repository.deleteAccount(existing.id);
-        messenger.showSnackBar(
-          SnackBar(content: Text('"${preview.account}" deleted.')),
-        );
-      } on LastActiveAccountException {
-        messenger.showSnackBar(
-          const SnackBar(
-            content: Text('At least one account has to stay active.'),
-          ),
-        );
-      } on AccountHasEntriesException catch (e) {
-        messenger.showSnackBar(
-          SnackBar(
-            content: Text('"${e.account}" has ${entriesPhrase(e.entryCount)}.'),
-          ),
-        );
-      }
-      if (mounted) navigator.pop();
-    } else {
-      // The dialog must answer *which* button was pressed. Popping both
-      // routes with null would make Cancel fall through into the archive
-      // below — a destructive action behind a cancel (review lane, BLOCKER).
-      final choseArchive =
-          await showDialog<String>(
-            context: context,
-            builder: (dialogContext) => AlertDialog(
-              key: const Key('account-in-use'),
-              title: const Text('Account still in use'),
-              content: Text(
-                '"${preview.account}" has ${entriesPhrase(preview.entryCount)}. '
-                'Deleting an account with history is not offered yet — '
-                'archiving hides it and keeps every entry exactly where '
-                'it is.',
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(dialogContext).pop(null),
-                  child: const Text('Cancel'),
-                ),
-                FilledButton(
-                  key: const Key('account-archive-confirm'),
-                  onPressed: () => Navigator.of(dialogContext).pop('archive'),
-                  child: const Text('Archive'),
-                ),
-              ],
-            ),
-          ) ==
-          'archive';
-      if (!choseArchive) return; // Cancel: the sheet stays open, nothing wrote
-      if (!mounted) return;
-      try {
-        await widget.repository.setAccountArchived(existing.id, archived: true);
-        messenger.showSnackBar(
-          SnackBar(content: Text('"${preview.account}" archived.')),
-        );
-      } on LastActiveAccountException {
-        messenger.showSnackBar(
-          const SnackBar(
-            content: Text('At least one account has to stay active.'),
-          ),
-        );
-      }
-      if (mounted) navigator.pop();
+    // A refusal from an earlier attempt is not evidence about this one: the
+    // situation may have been fixed by an Undo still inside its window.
+    _refuse(null);
+    AccountDeletion? fell;
+    try {
+      fell = await widget.repository.deleteAccount(existing.id);
+    } on LastActiveAccountException {
+      _refuse('Keep at least one account active.');
+      return;
+    } catch (_) {
+      // Every write here is one transaction, so a failure removed nothing at
+      // all — say that, rather than leaving the button dead with no answer.
+      _refuse('Could not delete — nothing was removed.');
+      return;
     }
+    if (fell == null) {
+      // The row was gone before this transaction opened (a whole-store restore
+      // landed first). The truthful response is the list without it.
+      widget.onChanged?.call();
+      if (mounted) navigator.pop();
+      return;
+    }
+    // A `final` local: the snack bar's action reads it after this sheet is
+    // gone, and a null-check promotion does not cross into a closure.
+    final undone = fell;
+    widget.onChanged?.call();
+    if (mounted) navigator.pop();
+    // The count is the deleted rows themselves, not a second query, so the
+    // sentence cannot name a number the write did not remove (ux-ruleset B2).
+    final entries = undone.entryCount;
+    messenger.showSnackBar(
+      SnackBar(
+        key: const Key('account-deleted'),
+        duration: const Duration(seconds: 9),
+        content: Text(
+          entries == 0
+              ? '"${undone.account.name}" deleted.'
+              : '"${undone.account.name}" deleted — '
+                    '${entriesPhrase(entries)} gone.',
+        ),
+        action: SnackBarAction(
+          key: const Key('account-delete-undo'),
+          label: 'Undo',
+          onPressed: () async {
+            try {
+              await widget.repository.restoreAccount(undone);
+              widget.onChanged?.call();
+            } catch (e) {
+              // A second tap on Undo races the first one's own rows back into
+              // the table: the UNIQUE conflict it raises means the account is
+              // home, not that the restore failed. The single-row Undo in
+              // `ledger_repository` treats that conflict as a no-op, and so
+              // does this. Anything else is a real failure, said as one.
+              if (isUniqueConflict(e)) {
+                widget.onChanged?.call();
+                return;
+              }
+              // `restoreAccount` inserts rather than upserts, so the other case
+              // that can reach here is a whole-store restore that already put
+              // these ids back. It is one transaction, so nothing was
+              // half-restored; say that plainly instead of pretending.
+              messenger.showSnackBar(
+                const SnackBar(
+                  content: Text('Could not undo — nothing was restored.'),
+                ),
+              );
+            }
+          },
+        ),
+      ),
+    );
   }
 
   @override
@@ -313,6 +369,18 @@ class _AccountEditState extends State<_AccountEdit> {
               onPressed: _delete,
               child: const Text('Delete'),
             ),
+            if (_refusal != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  _refusal!,
+                  key: const Key('account-refusal'),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.error,
+                  ),
+                ),
+              ),
           ],
         ],
       ),

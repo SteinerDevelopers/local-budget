@@ -27,10 +27,74 @@
 // only when it could not do its own job (missing or unparseable input).
 //
 // The house's `--reporter compact` output is human, and JSON is not. To keep
-// the trace readable the converter prints the JUNIT: verdict line and the
-// name plus first error line of every failed test.
+// the trace readable the converter prints the JUNIT: verdict line and, for
+// every failed test, its name, its error body, and the top of its stack.
 import 'dart:convert';
 import 'dart:io';
+
+// Why the body reaches the trace at all (#66). This GitLab is CE 19.5.3, and
+// `GET /projects/:id/jobs/:job_id/test_report` answers **404** on CE (measured
+// in #66): the test tab stays empty on a red job and `junit.xml` is an
+// artifact nobody opens from the failure page. The trace is therefore the only
+// surface where a failure is readable by a human — which made the old shape
+// (name + first error line) useless for the flake we were chasing: line one
+// was `Exception: waitReal timed out after 100 ticks`, and everything that
+// says *why* — the pending timers, the widget subtree — lived below it and
+// never reached anyone.
+//
+// Clipped on purpose, and the shape is stated exactly rather than gestured at:
+// a failure prints one name line, one error line of at most [traceBodyChars]
+// characters, and at most [traceStackFrames] stack lines of at most
+// [traceFrameChars] each — eight lines worst case, against the 40-60 an
+// unbounded dump runs to, because ten unbounded failures in one suite bury
+// the `JUNIT:` verdict line the job is graded on. The `… (+N …)` counts are
+// taken on the collapsed string, so they report how much *readable* text was
+// left out; the complete body and stack stay in `junit.xml` and in the JSON
+// report artifact.
+const int traceBodyChars = 400;
+const int traceStackFrames = 6;
+const int traceFrameChars = 200;
+
+// ANSI/CSI sequences and the stray C0 controls. `esc()` already strips these
+// for the XML; the trace needs the same treatment because GitLab renders the
+// raw bytes — an escape a test emitted arrives as literal `ESC[31m` noise
+// sitting between the words someone is trying to read. Tab and newline are
+// kept: they are structure, not noise.
+final RegExp _traceNoise = RegExp(
+  r'\x1B\[[0-9;?]*[ -/]*[@-~]|[\x00-\x08\x0B\x0C\x0E-\x1F]',
+);
+
+String _printable(String s) => s.replaceAll(_traceNoise, '');
+
+/// Collapse to one line and clip to [traceBodyChars], counting the cut so the
+/// reader knows they are looking at a window and where the rest lives.
+String clipForTrace(String s) {
+  final one = _printable(s).trim().replaceAll(RegExp(r'\s*\n\s*'), ' | ');
+  if (one.length <= traceBodyChars) return one;
+  return '${one.substring(0, traceBodyChars)}'
+      ' … (+${one.length - traceBodyChars} chars in junit.xml)';
+}
+
+/// Stack frames keep one-per-line: `#3 Foo.bar (file.dart:41)` reads as a
+/// call chain, and joining frames with ` | ` the way the prose body is joined
+/// turns the only thing that says *where* into a paragraph. Leading frame
+/// numbering is preserved for the same reason.
+List<String> clipStackForTrace(String s) {
+  final frames = _printable(s)
+      .split('\n')
+      .where((l) => l.trim().isNotEmpty)
+      .toList();
+  final shown = frames.take(traceStackFrames).map((l) {
+    final t = l.trimRight();
+    return t.length <= traceFrameChars
+        ? t
+        : '${t.substring(0, traceFrameChars)} …';
+  }).toList();
+  if (frames.length > shown.length) {
+    shown.add('… (+${frames.length - shown.length} frames in junit.xml)');
+  }
+  return shown;
+}
 
 class Case {
   Case(this.name, this.suite);
@@ -204,11 +268,22 @@ void main(List<String> args) {
     '$skipped skipped -> ${output.path}',
   );
   for (final c in real.where((c) => c.result != 'success' && !c.skipped)) {
-    final first = c.error
-        .split('\n')
-        .firstWhere((l) => l.trim().isNotEmpty, orElse: () => '');
-    stdout.writeln(
-      'JUNIT-FAIL [${c.suite}] ${c.name}${first.isEmpty ? '' : ' :: ${first.trim()}'}',
-    );
+    // One block per failure — the suite path is on the name line because a red
+    // job with three suites gives you nothing else to aim at from the trace.
+    stdout.writeln('JUNIT-FAIL [${c.suite}] ${c.name}');
+    if (c.error.trim().isNotEmpty) {
+      stdout.writeln('  error: ${clipForTrace(c.error)}');
+    } else {
+      // The case #69 kept turning up as: the runner marked the test red and
+      // emitted no error text at all. Naming that out loud is the diagnosis —
+      // "the stream carried a failure and never said what" is a different
+      // animal from a failure whose text exists and was clipped away.
+      stdout.writeln(
+        '  error: <none — the stream carried a failure with no error event>',
+      );
+    }
+    for (final f in clipStackForTrace(c.stack)) {
+      stdout.writeln('    $f');
+    }
   }
 }
