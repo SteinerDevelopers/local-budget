@@ -8,7 +8,10 @@
 #   rm -rf lb-e2e
 #
 # Rebuild when Flutter floor or system image changes; CI comment tracks it.
-FROM ghcr.io/cirruslabs/flutter:stable
+# Same floor as .gitlab-ci.yml, named for the same reason (a retagged `stable` would
+# move the emulator's renderer under the e2e lane). No effect until the image is
+# REBAKED on both fleet members — the jobs resolve the host-local tag if-not-present.
+FROM ghcr.io/cirruslabs/flutter:3.44.0
 
 # stdlib python3 for tools/ci/widget_dex_gate.py (Glance dex gate, launch
 # blocker 2026-11-23). The wrapper can apt-install at runtime, but the
