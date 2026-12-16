@@ -48,7 +48,8 @@ workflow:
   # app-test pins it inline, because it does not use the anchor. UTC is the
   # zone every figure in the review was measured under, so this pins the lanes
   # to the baseline rather than moving verdicts; CI is still the one that says
-  # so. The deliberate non-UTC run is the separate report-only `tz-dst-probe`.
+  # so. The deliberate non-UTC run is `tz-dst-probe`, which gates by owner
+  # ruling G2 (c).
   variables:
     TZ: "UTC"
   artifacts:
@@ -345,26 +346,26 @@ app-test:
         || echo 'COVERAGE-FAILED: no cobertura written (report-only, never the verdict)'
       exit $TEST_RC
 
-# Report-only non-UTC lane (review 2026-12-15 SHOULD-1, owner gate G2 (b)).
-# Every other lane is UTC-shaped now, which makes them reproducible but also
-# blind: a civil-date test that is only correct where a day is always 24 hours
-# has never been run anywhere. Europe/Berlin is where the defect was measured —
-# 2026-03-29 is a 23-hour day there, and `Duration.inDays` truncates that to
-# zero, which is how yesterday read "Today".
+# Blocking non-UTC lane (review 2026-12-15 SHOULD-1; owner gate G2 ruled (c)
+# on 2026-12-15: pin the lanes AND escalate this probe to blocking). Every
+# other lane is UTC-shaped now, which makes them reproducible but also blind: a
+# civil-date test that is only correct where a day is always 24 hours has never
+# been run anywhere. Europe/Berlin is where the defect was measured — 2026-03-29
+# is a 23-hour day there, and `Duration.inDays` truncates that to zero, which is
+# how yesterday read "Today".
 #
-# `allow_failure: true` is the design, not a hedge: this reports, it does not
-# gate. Escalating it to blocking is an owner call (Law 4, report-only law).
-# G2 named Asia/Kathmandu; it is +05:45 with no DST, so it cannot produce a
-# 23-hour day and cannot exhibit this class — covering that offset too is the
-# same job with one variable changed, if the owner wants both classes.
-# Measured before opening: core 174, budget 73, data 262 and app 371/~10 all
-# pass under TZ=Europe/Berlin on the fixed tree, so green here is expected —
-# the lane exists for the test that has not been written yet.
+# This job GATES, on the owner's word, and the word is recorded here rather than
+# implied: the report-only law means an agent does not escalate, not that a
+# lane stays soft forever. Asia/Kathmandu is +05:45 with no DST, so it cannot
+# produce a 23-hour day and cannot exhibit this class; adding it as a second
+# lane remains a three-line change if the offset class is ever wanted too.
+# Measured before the ruling: core 174, budget 74, data 262 and app 371/~10 all
+# pass under TZ=Europe/Berlin on the fixed tree, so the first gating run is
+# expected green — and CI, not that sentence, is what says so.
 tz-dst-probe:
   stage: test
   image: ghcr.io/cirruslabs/flutter:stable
   tags: [SteinerRunner]
-  allow_failure: true
   variables:
     TZ: "Europe/Berlin"
   cache:
@@ -403,7 +404,7 @@ tz-dst-probe:
       set -e
       dart ../ci/dart_json_to_junit.dart "$CI_PROJECT_DIR/test-report-tz.json" "$CI_PROJECT_DIR/junit-tz-dst.xml" \
         || echo 'JUNIT-FAILED: no XML produced (report-only, never the verdict)'
-      echo "tz-dst-probe suite exit: $TEST_RC (allow_failure: reported, never gating)"
+      echo "tz-dst-probe suite exit: $TEST_RC (blocking: owner ruling G2 (c), 2026-12-15)"
       exit $TEST_RC
 
 # Pixel-comparison of the §6 golden set. Refs live in app/test_goldens/goldens/
