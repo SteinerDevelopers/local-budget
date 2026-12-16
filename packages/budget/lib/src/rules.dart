@@ -20,7 +20,7 @@
 /// turns one into money, and it does so visibly.
 library;
 
-import 'package:core/core.dart' show epochDay;
+import 'package:core/core.dart' show epochDay, daysInMonth;
 
 /// Mirrors the drift `recurringRules.frequency` column values. The column is
 /// a plain string, so new keys are additive: an older build reads an unknown
@@ -85,9 +85,12 @@ int _epoch(int year, int month, int day) =>
 
 /// Clamp a day-of-month into a (year, month) that may be shorter.
 int clampDay(int year, int month, int day) {
-  final lastDay = DateTime.utc(year, month + 1)
-      .difference(DateTime.utc(year, month))
-      .inDays;
+  // The month's length is a calendar fact, asked of core's ruler. The form
+  // this replaces — DateTime.utc(y, m + 1).difference(DateTime.utc(y, m))
+  // .inDays — is arithmetically fine for two UTC endpoints and is precisely
+  // the expression that goes wrong when they are local midnights, so it is
+  // not kept here as an example for the next caller to copy.
+  final lastDay = daysInMonth(year, month);
   return day > lastDay ? lastDay : day;
 }
 
