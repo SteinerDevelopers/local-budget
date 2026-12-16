@@ -55,9 +55,21 @@ containing `": "` silently corrupts job parsing.
 CI images that work here: `dart:stable` and `alpine` (Docker Hub) +
 `ghcr.io/cirruslabs/flutter:3.44.0` (**pinned at Flutter 3.44 / Dart 3.12 —
 cirrus never published newer; the app SDK floor `>=3.12` is validated by it**).
-`cirruslabs/flutter` on Docker Hub no longer exists. The flutter image is ~2.7 GB
-and `pull_policy = always` re-pulls every job (~11 min on this VM) — ask the
-runner admin for `pull_policy = "if-not-present"` before E2 doubles job count.
+`cirruslabs/flutter` on Docker Hub no longer exists. The flutter image is ~2.7 GB.
+**Its effective `pull_policy` on `SteinerRunner` is `if-not-present`, not `always`.**
+Measured 2026-12-16 on 21 of 21 flutter-image jobs across pipelines 1278–1286 — every one
+of them tagged `[SteinerRunner]` (`app-test`, `tz-dst-probe`, `goldens`,
+`goldens:generate`): each trace prints `Using effective pull policy of [if-not-present]`,
+none prints a pull, and all 21 resolved the same host image id `sha256:46691e31…` — so
+those jobs read the image straight from the host store and the renderer is byte-stable run
+to run. **`SteinerRunner2` is outside that measurement**: it takes only `e2e-android`,
+`runner-probe-r2` and `bake-e2e-image-r2` (`.gitlab-ci.yml:843`, `:1354`, `:1375`) and
+pulls this image only when the e2e image is rebaked. This paragraph used to assert `always`
+(~11 min re-pull per job) while `.gitlab-ci.yml:3` and `docs/feasibility.md:288` already
+recorded `if-not-present`; the traces settle it for the runner that actually runs them. The
+size above is what a revert to `always` would cost per job, which is why `runner-probe` /
+`runner-probe-r2` (manual) is run after any runner change or restart — it is the instrument
+that notices, not this sentence.
 
 ## Flutter app scaffold (once `app/` exists)
 
