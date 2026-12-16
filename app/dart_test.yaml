@@ -1,0 +1,7 @@
+tags:
+  # The pixel suite is tagged so a run can name it (`flutter test test_goldens`) and
+  # so anything that must not rasterise can exclude it. Declaring the tag here is what
+  # stops every goldens job printing 'A tag was used that wasn't specified in
+  # dart_test.yaml' — a warning on a green lane that trains readers to skip its
+  # output, which is where a real golden message would have to appear.
+  golden:
