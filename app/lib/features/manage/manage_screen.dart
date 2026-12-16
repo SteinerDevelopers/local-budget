@@ -36,6 +36,7 @@ import '../import/import_wizard_screen.dart';
 import '../support/coffee_sheet.dart';
 import '../support/get_pro_page.dart';
 import '../support/transfer.dart';
+import 'account_list_screen.dart';
 import 'base_currency_sheet.dart';
 import 'category_list_screen.dart';
 import 'integrity_banner.dart';
@@ -223,6 +224,16 @@ class _ManageScreenState extends State<ManageScreen> {
               MaterialPageRoute(
                 builder: (_) =>
                     CategoryListScreen(repository: widget.repository),
+              ),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.account_balance_wallet_outlined),
+            title: const Text('Accounts'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) =>
+                    AccountListScreen(repository: widget.repository),
               ),
             ),
           ),
