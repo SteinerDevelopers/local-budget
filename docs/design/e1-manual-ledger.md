@@ -93,6 +93,17 @@ Base currency: picker of `core`'s currency list; note under it —
 *"Used for balances display. Existing transactions keep their own currency."*
 (decision 6).
 
+**Accounts** (added 2026-12-16, #64): active accounts as plain rows — name,
+its 3-letter currency, `N entries` — with a *Show archived* toggle for the
+hidden ones. Tap = rename sheet, with Archive and Delete under it. Deleting is
+offered **only while the account holds zero entries**; one with history gets
+an "Archive instead" dialog, because what a General fallback account would
+carry (its currency) is still the owner's open ruling — see #64. `isArchived`
+had been filtered on since the first migration with nothing anywhere able to
+set it; this destination is the writer it never had. The last active account
+can be neither archived nor deleted, so `defaultAccount()` never has to seed a
+replacement without asking.
+
 ## 3. Tokens (export to `ThemeData` 1:1)
 
 | Token | Value | Use |
