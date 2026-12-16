@@ -189,4 +189,28 @@ void main() {
     expect(find.byType(HelpScreen), findsOneWidget);
     expect(find.text('Scanning receipts'), findsOneWidget);
   });
+
+  // Owner ruling G1 (c) promised one sentence about what a missing rate
+  // costs. The Manage screen says it under a switch that free builds never
+  // render, so this pins the copy on the surface every build can read. The
+  // Manage counterpart is pinned by its own exact-string test
+  // (`data_flows_test.dart`, key `fx-exclusion-note`).
+  test('the currency article says what a missing rate costs (G1 (c))', () {
+    const promise =
+        'An entry in another currency is left out of totals, budget '
+        'progress and reports until a rate exists for it. A rate comes '
+        'from one of two places: the live lookup, if you have turned '
+        'Live FX rates on in Manage, or a number you type on the entry '
+        'itself. Until then the entry stays out of the sums — and its '
+        'own amount is never rewritten, whichever way the rate arrives.';
+    final fx = kHelpArticles
+        .where((a) => a.title == 'Currencies and exchange rates')
+        .toList();
+    expect(fx, hasLength(1), reason: 'exactly one article owns this promise');
+    // Whole-paragraph equality, not `contains`: a substring pin survives
+    // someone deleting the second half of the promise — "its own amount is
+    // never rewritten" is the half a user is most likely to be harmed by
+    // (review lane on this MR).
+    expect(fx.single.paragraphs, contains(promise));
+  });
 }

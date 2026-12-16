@@ -407,6 +407,29 @@ const List<HelpArticle> kHelpArticles = [
           'statement: if one looks off, edit the entry and type the '
           'value you actually paid — your number is the one that gets '
           'kept.',
+      // Owner ruling G1 (c), 2026-12-15: the Manage screen carries this
+      // promise next to the “Live FX rates” switch, but that whole row is
+      // gated by `FeatureFlags.proTrio` (`manage_screen.dart:67`), so a free
+      // build renders neither the switch nor the note — and a free build is
+      // exactly where a rate is never fetched. The Help article is the one
+      // surface every build reads (ungated: `help_screen.dart:37`, reached
+      // from `help-open`, `budget-help`, `reports-help`), so the promise has
+      // to be readable here too.
+      //
+      // Not a copy-paste of the Manage sentence, on purpose: “fetched here”
+      // only means something next to the switch, and a rate is looked up at
+      // save time rather than inside Manage (review lane, BLOCKER-1 on this
+      // MR). The Manage note carries that ambiguity today; fixing it is a
+      // separate copy change for the owner's word. What the two MUST keep
+      // agreeing on is the promise itself: excluded until a rate exists, and
+      // the stored amount is never rewritten. Both halves are pinned by
+      // `help_test.dart` here and `data_flows_test.dart` there.
+      'An entry in another currency is left out of totals, budget progress '
+          'and reports until a rate exists for it. A rate comes from one of '
+          'two places: the live lookup, if you have turned Live FX rates on '
+          'in Manage, or a number you type on the entry itself. Until then '
+          'the entry stays out of the sums — and its own amount is never '
+          'rewritten, whichever way the rate arrives.',
     ],
   ),
   HelpArticle(
