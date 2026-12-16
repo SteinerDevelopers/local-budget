@@ -68,11 +68,16 @@ class _AccountListScreenState extends State<AccountListScreen> {
   }
 
   Future<void> _openEdit({Account? existing}) async {
-    // The sheet owns its own mutations; the list re-reads when it closes.
+    // The sheet owns its own mutations; the list re-reads when it closes — and
+    // again if `Undo` is pressed after it closed, which is what [onChanged] is
+    // for (the snack bar outlives the sheet).
     await showAccountEdit(
       context,
       repository: widget.repository,
       existing: existing,
+      onChanged: () {
+        if (mounted) _load();
+      },
     );
     if (mounted) await _load();
   }

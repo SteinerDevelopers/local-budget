@@ -188,28 +188,9 @@ void main() {
     );
   });
 
-  group('previewAccountDelete / deleteAccount (issue #64, account half)', () {
+  group('deleteAccount takes the data with the account (owner ruling 2026-12-16)', () {
     test(
-      'the preview names the count and says whether delete is on the table',
-      () async {
-        final id = await account('Old card');
-        final c = await cat('Food');
-        await entry(accountId: id, categoryId: c);
-        await entry(accountId: id, categoryId: c);
-
-        final used = await repo.previewAccountDelete(id);
-        expect(used!.account, 'Old card');
-        expect(used.entryCount, 2);
-        expect(used.deletable, isFalse);
-
-        final spare = await account('Spare');
-        expect((await repo.previewAccountDelete(spare))!.deletable, isTrue);
-        expect(await repo.previewAccountDelete(999999), isNull);
-      },
-    );
-
-    test(
-      'an empty account deletes; the rest of the ledger is untouched',
+      'an empty account deletes and reports that nothing went with it',
       () async {
         final keeper = await account('Checking');
         final doomed = await account('Spare');
@@ -217,8 +198,11 @@ void main() {
         await entry(accountId: keeper, categoryId: c, minor: 700);
         final rowsBefore = (await db.select(db.transactions).get()).length;
 
-        expect(await repo.deleteAccount(doomed), isTrue);
+        final fell = await repo.deleteAccount(doomed);
 
+        expect(fell, isNotNull);
+        expect(fell!.account.name, 'Spare');
+        expect(fell.entryCount, 0);
         expect(
           (await repo.accounts(includeArchived: true)).map((a) => a.id),
           isNot(contains(doomed)),
@@ -232,49 +216,100 @@ void main() {
     );
 
     test(
-      'an account with entries is NOT deleted, and the refusal names the count',
+      'an account with history deletes that history too, counting it',
       () async {
+        await account('Checking');
         final id = await account('Old card');
         final c = await cat('Food');
         await entry(accountId: id, categoryId: c, minor: 3100);
+        await entry(accountId: id, categoryId: c, minor: 900);
 
-        expect(
-          () => repo.deleteAccount(id),
-          throwsA(
-            isA<AccountHasEntriesException>().having(
-              (e) => e.entryCount,
-              'entryCount',
-              1,
-            ),
-          ),
-        );
-        // Nothing fell: the account and its money are exactly where they were.
+        final fell = await repo.deleteAccount(id);
+
+        expect(fell!.entryCount, 2);
+        expect(await rowsFor(id), isEmpty);
         expect(
           (await repo.accounts(includeArchived: true)).map((a) => a.id),
-          contains(id),
-        );
-        expect(
-          (await rowsFor(id)).fold(0, (int s, r) => s + r.amountMinor),
-          3100,
+          isNot(contains(id)),
         );
       },
     );
 
     test(
-      'the refused account can still be archived — that is the answer',
+      'item lines go with their entries — the cascade leaves no orphan',
       () async {
+        // drift declares no FOREIGN KEY clause, so the only thing standing
+        // between this account and a table of orphans is the explicit delete
+        // inside the transaction. If that statement is ever dropped, this test
+        // is what notices — not the integrity report, which is report-only.
+        await account('Checking');
         final id = await account('Old card');
-        final other = await account('Checking');
-        final c = await cat('Food');
-        await entry(accountId: id, categoryId: c);
-        await repo.deleteAccount(id).catchError((_) => false);
-        await repo.setAccountArchived(id, archived: true);
-        expect((await repo.accounts()).map((a) => a.id).toList(), [other]);
-        expect((await rowsFor(id)).length, 1);
+        final c = await cat('Groceries');
+        final t = await entry(accountId: id, categoryId: c, minor: 2500);
+        for (var i = 0; i < 3; i++) {
+          await db
+              .into(db.lineItems)
+              .insert(
+                LineItemsCompanion.insert(
+                  transactionId: t,
+                  name: 'Item $i',
+                  currencyCode: 'USD',
+                ),
+              );
+        }
+        expect((await db.select(db.lineItems).get()).length, 3);
+
+        final fell = await repo.deleteAccount(id);
+
+        expect(fell!.lineItems.length, 3);
+        expect(await db.select(db.lineItems).get(), isEmpty);
+        expect(await rowsFor(id), isEmpty);
       },
     );
 
-    test('the last remaining account cannot be deleted either', () async {
+    test(
+      'restoreAccount puts the account, the entries and their ids back',
+      () async {
+        // Undo reuses the exact row ids (§2.1): a restored entry that came back
+        // under a new id would be a different entry to any export that named it.
+        await account('Checking');
+        final id = await account('Old card');
+        final c = await cat('Food');
+        final t1 = await entry(accountId: id, categoryId: c, minor: 3100);
+        final t2 = await entry(accountId: id, categoryId: c, minor: 900);
+        await db
+            .into(db.lineItems)
+            .insert(
+              LineItemsCompanion.insert(
+                transactionId: t1,
+                name: 'Roast',
+                currencyCode: 'USD',
+              ),
+            );
+
+        final fell = await repo.deleteAccount(id);
+        expect(await rowsFor(id), isEmpty);
+
+        await repo.restoreAccount(fell!);
+
+        final back = await rowsFor(id);
+        final backIds = back.map((r) => r.id).toList()..sort();
+        final wanted = [t1, t2]..sort();
+        expect(backIds, wanted);
+        expect(back.fold(0, (int s, r) => s + r.amountMinor), 4000);
+        final items = await db.select(db.lineItems).get();
+        expect(items.length, 1);
+        expect(items.single.transactionId, t1);
+        expect(items.single.name, 'Roast');
+        final a = (await repo.accounts(
+          includeArchived: true,
+        )).singleWhere((x) => x.id == id);
+        expect(a.name, 'Old card');
+        expect(a.isArchived, isFalse);
+      },
+    );
+
+    test('the last remaining account cannot be deleted', () async {
       final only = await account('Only account');
       expect(
         () => repo.deleteAccount(only),
@@ -284,33 +319,35 @@ void main() {
     });
 
     test(
-      'deleting an id that is already gone answers false, not a throw',
+      'deleting an id that is already gone answers null, not a throw',
       () async {
-        expect(await repo.deleteAccount(999999), isFalse);
+        expect(await repo.deleteAccount(999999), isNull);
       },
     );
 
     test(
-      'the count is re-read at delete time, so a stale preview cannot orphan rows',
+      'a goal-transfer row goes with the account like any other entry',
       () async {
-        // The dialog previewed an empty account; an import landed in between.
-        final id = await account('Imported');
-        expect((await repo.previewAccountDelete(id))!.deletable, isTrue);
+        // Hidden from balances but stored, and `Transactions.accountId` is
+        // non-null: leaving it behind would point a money row at an account that
+        // no longer exists, which is the damage the count existed to prevent.
+        final funding = await account('Funding');
+        await account('Checking');
         final c = await cat('Food');
-        await entry(accountId: id, categoryId: c, minor: 500);
-
-        expect(
-          () => repo.deleteAccount(id),
-          throwsA(
-            isA<AccountHasEntriesException>().having(
-              (e) => e.entryCount,
-              'entryCount',
-              1,
-            ),
-          ),
+        final goal = await repo.addGoal(name: 'Holiday', currencyCode: 'USD');
+        await repo.addTransaction(
+          accountId: funding,
+          date: DateTime(2026, 6, 1),
+          amount: Money(900, Currency.resolve('USD')),
+          source: TransactionSource.manual,
+          categoryId: c,
+          goalId: goal,
         );
-        expect((await repo.accounts()).map((a) => a.id), contains(id));
-        expect((await rowsFor(id)).length, 1);
+
+        final fell = await repo.deleteAccount(funding);
+
+        expect(fell!.entryCount, 1);
+        expect(await rowsFor(funding), isEmpty);
       },
     );
   });
@@ -375,33 +412,8 @@ void main() {
         await account('Active');
         final archived = await account('Old card');
         await repo.setAccountArchived(archived, archived: true);
-        expect(await repo.deleteAccount(archived), isTrue);
+        expect(await repo.deleteAccount(archived), isNotNull);
         expect((await repo.accounts(includeArchived: true)).length, 1);
-      },
-    );
-
-    test(
-      'a goal-transfer row counts as an entry even though the ledger hides it',
-      () async {
-        final funding = await account('Funding');
-        final c = await cat('Food');
-        final goal = await repo.addGoal(name: 'Holiday', currencyCode: 'USD');
-        await repo.addTransaction(
-          accountId: funding,
-          date: DateTime(2026, 6, 1),
-          amount: Money(900, Currency.resolve('USD')),
-          source: TransactionSource.manual,
-          categoryId: c,
-          goalId: goal,
-        );
-
-        final preview = await repo.previewAccountDelete(funding);
-        expect(preview!.entryCount, 1);
-        expect(preview.deletable, isFalse);
-        expect(
-          () => repo.deleteAccount(funding),
-          throwsA(isA<AccountHasEntriesException>()),
-        );
       },
     );
 
