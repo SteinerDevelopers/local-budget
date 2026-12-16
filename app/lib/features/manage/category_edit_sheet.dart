@@ -360,7 +360,7 @@ class _CategoryEditState extends State<_CategoryEdit> {
 
 /// The confirm body, verbatim owner-facing copy (issue #64): the first
 /// sentence is always there, each casualty sentence only when non-zero,
-/// and "This cannot be undone." closes unless nothing was destroyed.
+/// and the undo-window sentence (#70) closes unless nothing was destroyed.
 String _confirmBody(CategoryDeleteImpact i) {
   final first = i.keptPast == 0
       ? 'No entries dated today or earlier are affected.'
@@ -387,7 +387,18 @@ String _confirmBody(CategoryDeleteImpact i) {
       'over into later months.',
     );
   }
-  if (!i.movedOnly) lines.add('This cannot be undone.');
+  // Owner copy ruling 2026-12-16 (#70). This line read "This cannot be
+  // undone." until the bar above it could undo it: the sentence fired exactly
+  // when something was destroyed, which is the case a tap on Undo reverses.
+  // It now names the window instead of denying one. Placement and condition
+  // are the ruling's, not a widening of it — the closer still speaks only
+  // when the delete destroys something.
+  if (!i.movedOnly) {
+    lines.add(
+      'You can undo this right after. Once the message goes away, you '
+      'cannot undo it.',
+    );
+  }
   return lines.join('\n');
 }
 
