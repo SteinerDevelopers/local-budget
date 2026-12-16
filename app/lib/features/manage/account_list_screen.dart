@@ -38,6 +38,16 @@ class _AccountListScreenState extends State<AccountListScreen> {
   Map<int, int> _counts = const <int, int>{};
   bool _showArchived = false;
 
+  /// Toggle the archived rows twice before the first read resolves and two
+  /// loads are in flight; whichever finishes last used to win, which could
+  /// leave archived rows on screen under a toggle that says otherwise (second
+  /// reader, MAJOR). A load that is no longer the newest one writes nothing.
+  int _loadSeq = 0;
+
+  // No "no accounts yet" state, on purpose: the data layer refuses to archive
+  // or delete the last active account, so an empty list is not a state this
+  // screen can reach. If that rule ever changes, this screen needs the copy.
+
   @override
   void initState() {
     super.initState();
@@ -45,11 +55,12 @@ class _AccountListScreenState extends State<AccountListScreen> {
   }
 
   Future<void> _load() async {
+    final seq = ++_loadSeq;
     final accounts = await widget.repository.accounts(
       includeArchived: _showArchived,
     );
     final counts = await widget.repository.accountEntryCounts();
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
     setState(() {
       _accounts = accounts;
       _counts = counts;
@@ -97,7 +108,7 @@ class _AccountListScreenState extends State<AccountListScreen> {
                   key: ValueKey(a.id),
                   leading: const Icon(Icons.account_balance_wallet_outlined),
                   title: Text(a.name),
-                  subtitle: Text('$count entries'),
+                  subtitle: Text(entriesPhrase(count)),
                   trailing: Text(a.currencyCode),
                   onTap: () => _openEdit(existing: a),
                 );

@@ -95,11 +95,19 @@ class _AccountEditState extends State<_AccountEdit> {
       // Blank name (defense: the button disables that case) or a currency
       // this build does not know. `_saving` must go back to false or the
       // sheet is bricked after one snack (review lane).
-      setState(() => _saving = false);
+      if (mounted) setState(() => _saving = false);
       messenger.showSnackBar(
         const SnackBar(content: Text('An account needs a name.')),
       );
       return;
+    } catch (_) {
+      // A storage failure is not this sheet's to explain — the app's own
+      // error path is the honest place for it. What this sheet *is*
+      // responsible for is not leaving `_saving` true: an unexplained dead
+      // button is worse than the visible failure it would hide (second
+      // reader, MAJOR).
+      if (mounted) setState(() => _saving = false);
+      rethrow;
     }
     if (mounted) Navigator.of(context).pop();
   }
@@ -172,7 +180,7 @@ class _AccountEditState extends State<_AccountEdit> {
       } on AccountHasEntriesException catch (e) {
         messenger.showSnackBar(
           SnackBar(
-            content: Text('"${e.account}" has ${e.entryCount} entries.'),
+            content: Text('"${e.account}" has ${entriesPhrase(e.entryCount)}.'),
           ),
         );
       }
@@ -188,7 +196,7 @@ class _AccountEditState extends State<_AccountEdit> {
               key: const Key('account-in-use'),
               title: const Text('Account still in use'),
               content: Text(
-                '"${preview.account}" has ${preview.entryCount} entries. '
+                '"${preview.account}" has ${entriesPhrase(preview.entryCount)}. '
                 'Deleting an account with history is not offered yet — '
                 'archiving hides it and keeps every entry exactly where '
                 'it is.',
@@ -281,7 +289,15 @@ class _AccountEditState extends State<_AccountEdit> {
           const SizedBox(height: 16),
           FilledButton(
             key: const Key('account-rename-save'),
-            onPressed: _name.text.trim().isEmpty ? null : _save,
+            // Add mode cannot save before the base-currency read lands:
+            // `_currencyCode ?? 'USD'` would stamp USD on a EUR user while the
+            // field still shows `…` — a silent wrong currency, and the kind of
+            // thing only a walk catches (second reader, MAJOR).
+            onPressed:
+                _name.text.trim().isEmpty ||
+                    (existing == null && _currencyCode == null)
+                ? null
+                : _save,
             child: Text(existing == null ? 'Add' : 'Save'),
           ),
           if (existing != null) ...[
@@ -311,20 +327,34 @@ Future<String?> showAccountCurrencyPicker(BuildContext context) async {
   return showModalBottomSheet<String>(
     context: context,
     useSafeArea: true,
+    isScrollControlled: true,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
-    builder: (sheetContext) => ListView(
-      shrinkWrap: true,
-      children: [
-        for (final entry in Currency.known.entries)
-          ListTile(
-            title: Text(entry.value.displayName),
-            trailing: Text(entry.key),
-            // Pop through the sheet's own context, not the caller's.
-            onTap: () => Navigator.of(sheetContext).pop(entry.key),
-          ),
-      ],
+    // Every known currency, on the shortest phone in the fleet: an
+    // unconstrained sheet clips the ones at the bottom off the touch target
+    // (second reader, MINOR; the height mirrors category_edit_sheet's picker).
+    builder: (sheetContext) => ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(sheetContext).size.height * 0.86,
+      ),
+      child: ListView(
+        shrinkWrap: true,
+        children: [
+          for (final entry in Currency.known.entries)
+            ListTile(
+              title: Text(entry.value.displayName),
+              trailing: Text(entry.key),
+              // Pop through the sheet's own context, not the caller's.
+              onTap: () => Navigator.of(sheetContext).pop(entry.key),
+            ),
+        ],
+      ),
     ),
   );
 }
+
+/// `1 entry` / `4 entries`. The count is read aloud in a snack and in a
+/// dialog, and "has 1 entries" is exactly what a walk's screenshot adjudication
+/// exists to catch.
+String entriesPhrase(int n) => n == 1 ? '1 entry' : '$n entries';

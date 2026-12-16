@@ -190,7 +190,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Account still in use'), findsOneWidget);
-        expect(find.textContaining('"Cash" has 1 entries.'), findsOneWidget);
+        expect(find.textContaining('"Cash" has 1 entry.'), findsOneWidget);
         // No Delete button in this dialog — only Archive and Cancel.
         expect(find.widgetWithText(FilledButton, 'Archive'), findsOneWidget);
         expect(find.widgetWithText(FilledButton, 'Delete'), findsNothing);
@@ -200,6 +200,56 @@ void main() {
         await tester.pumpAndSettle();
         final stored = await r.repo.accounts();
         expect(stored.map((a) => a.name), contains('Cash'));
+      } finally {
+        await r.db.close();
+      }
+    },
+  );
+
+  testWidgets(
+    'the not-deletable dialog’s Archive button archives and closes the sheet',
+    (tester) async {
+      final r = freshRepo();
+      try {
+        await r.repo.ensureDefaults();
+        final cash = (await r.repo.accounts()).single;
+        // Archiving is refused for the last active account, so the fixture
+        // needs a second one for this path to be reachable at all.
+        await r.repo.createAccount(name: 'Spare', currencyCode: 'USD');
+        final cat = (await r.repo.categories()).first;
+        await r.repo.addTransaction(
+          accountId: cash.id,
+          date: DateTime(2026, 6, 1),
+          amount: Money(1000, Currency.resolve('USD')),
+          source: TransactionSource.manual,
+          isIncome: false,
+          categoryId: cat.id,
+        );
+        await pumpApp(tester, r.repo);
+        await openAccounts(tester);
+
+        await tester.tap(find.text('Cash'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('account-delete')));
+        await tester.pumpAndSettle();
+        expect(find.text('Account still in use'), findsOneWidget);
+
+        // The dialog’s own button by its own Key — it used to share
+        // `account-archive` with the sheet behind it, so a test of this path
+        // proves the two routes are addressable separately as well.
+        await tester.tap(find.byKey(const Key('account-archive-confirm')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('"Cash" archived.'), findsOneWidget);
+        expect(find.byType(TextField), findsNothing); // the sheet is gone
+        final all = await r.repo.accounts(includeArchived: true);
+        expect(
+          all.firstWhere((a) => a.name == 'Cash').isArchived,
+          isTrue,
+          reason: 'Archive chosen must actually archive',
+        );
+        expect(find.text('Cash'), findsNothing); // hidden from the default list
+        expect(find.text('Spare'), findsOneWidget);
       } finally {
         await r.db.close();
       }
