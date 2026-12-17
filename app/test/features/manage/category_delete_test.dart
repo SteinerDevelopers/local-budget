@@ -310,7 +310,13 @@ void main() {
     expect(find.textContaining('Once the message goes away'), findsNothing);
     expect(
       find.textContaining(
-        '1 entry dated today or earlier keep their amounts and move '
+        // #71's wording, not #70's. This expectation was pinned to the text of
+        // its own day and named a count of one with plural verbs — exactly the
+        // sentence #71 ruled out. The branches never met: this test was written
+        // on one, the agreement fix on another that predated it, and every
+        // pipeline so far has run a branch, never their union. The two sibling
+        // expectations above already read this way.
+        '1 entry dated today or earlier keeps its amount and moves '
         'to General.',
       ),
       findsOneWidget,
