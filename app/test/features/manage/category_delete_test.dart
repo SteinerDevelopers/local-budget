@@ -214,6 +214,50 @@ void main() {
     await db.close();
   });
 
+  testWidgets('#70 the dialog names the undo window instead of denying it', (
+    tester,
+  ) async {
+    // Owner copy ruling 2026-12-16. The closer used to read "This cannot be
+    // undone." and fired exactly when something was destroyed — the case the
+    // nine-second bar reverses (proven on a kit: the store came back
+    // identical after a tap on Undo). Pinned verbatim so the promise cannot
+    // drift back, and so a reword has to be a ruling rather than an edit.
+    const window =
+        'You can undo this right after. Once the message goes away, you '
+        'cannot undo it.';
+    final groceries = await seedLedger();
+    await openSheet(tester, groceries);
+    await openDeleteDialog(tester);
+    expect(find.textContaining(window), findsOneWidget);
+    expect(find.textContaining('This cannot be undone.'), findsNothing);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await db.close();
+  });
+
+  testWidgets('#70 a delete that destroys nothing claims no window', (
+    tester,
+  ) async {
+    // movedOnly: past entries only, so nothing falls and the closer stays
+    // out — the ruling replaced that sentence, it did not attach it to every
+    // delete. The dialog still says what moved.
+    final groceries = await seedLedger(kept: 1, future: 0);
+    await openSheet(tester, groceries);
+    await openDeleteDialog(tester);
+    expect(find.textContaining('This cannot be undone.'), findsNothing);
+    expect(find.textContaining('Once the message goes away'), findsNothing);
+    expect(
+      find.textContaining(
+        '1 entry dated today or earlier keep their amounts and move '
+        'to General.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await db.close();
+  });
+
   testWidgets('confirm deletes exactly once and the rebuilt stream loses '
       'the row', (tester) async {
     await seedLedger(kept: 1, future: 0);
