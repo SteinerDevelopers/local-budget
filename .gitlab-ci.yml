@@ -276,17 +276,47 @@ data-coverage:
       # is capped and its output kept because this job must not be able to
       # eat a whole pipeline slot; the tail goes to the trace either way.
       set +e
-      timeout 1200 dart test --coverage=coverage --reporter expanded \
-        > "$CI_PROJECT_DIR/coverage-run.log" 2>&1
-      RUN_RC=$?
+      # The cap has to be able to KILL. `dart test` reads SIGTERM as "wait
+      # politely" and keeps going (test_core-0.6.18/lib/src/runner.dart prints
+      # "Waiting for current test(s) to finish. Press Control-C again to
+      # terminate immediately."), and plain `timeout` never escalates, so it
+      # waited on a child that had no intention of dying. Measured on this
+      # host: a 3 s cap on a TERM-trapping child took 33.0 s, and 5.0 s with
+      # `-k 2`. Without the escalation the internal cap and the 25 m job
+      # ceiling collapse into one event — the runner kills the whole job, so
+      # every step below, including the `exit 0` that is this lane's whole
+      # contract as a report-only guard, never runs and the badge reads red
+      # for a job that decided nothing. Budget: apt + pub get ~2 m, run cap
+      # 1200 s + 15 s kill + reporting ~1 m, against a 1500 s ceiling; the
+      # healthy instrumented run measures ~2 m (pipeline 1327: 129 s), so the
+      # cap still carries a 9x margin.
+      #
+      # tee, not `>`: a truncated run has to name the test it stopped on in
+      # the trace, not only in an artifact the kill prevents from uploading.
+      # The exit code travels through a file rather than PIPESTATUS because
+      # this file carries no bashism and must stay that way.
+      { timeout -k 15 1200 dart test --coverage=coverage --reporter expanded 2>&1;
+        echo "$?" > "$CI_PROJECT_DIR/coverage-run.rc"; } \
+        | tee "$CI_PROJECT_DIR/coverage-run.log"
+      RUN_RC=$(cat "$CI_PROJECT_DIR/coverage-run.rc")
       set -e
       echo "coverage run exit=$RUN_RC (never this job's verdict — allow_failure)"
       if [ "$RUN_RC" -ne 0 ]; then
         # Silence never reads clean, and neither does a partial figure that
-        # looks like a full one: say what the number is not.
-        echo "PARTIAL-FIGURE WARNING: the instrumented run ended at rc=$RUN_RC (124 = its own timeout). The money-path line below is measured on the coverage collected so far, not on the whole suite."
+        # looks like a full one: say what the number is not. rc describes the
+        # process, never the suite (playbook ci-cd.md:363-368): 137 = the kill
+        # escalation had to take it; 124 = the cap had to signal, which says
+        # nothing about the outcome — GNU timeout returns 124 even when the
+        # child then exits 0, so a merely slow suite can end this way green.
+        # The suite's own result line, streamed above, is the only verdict.
+        echo "PARTIAL-FIGURE WARNING: the instrumented run ended at rc=$RUN_RC (137 = killed after the cap; 124 = the cap expired and the run was signalled — neither is a verdict, see the suite's own line above). The money-path line below is measured on the coverage collected so far, not on the whole suite."
       fi
-      tail -2 "$CI_PROJECT_DIR/coverage-run.log"
+      # `|| true` because this line must not be able to end a lane whose whole
+      # contract is `exit 0`: if tee could not create the log (disk full in the
+      # container) tail exits nonzero under the `set -e` re-enabled above, and
+      # the report-only promise breaks on the reporting of a failure rather than
+      # on the failure itself.
+      tail -2 "$CI_PROJECT_DIR/coverage-run.log" || true
       dart run coverage:format_coverage --lcov --in=coverage \
         --out="$CI_PROJECT_DIR/lcov-data.info" \
         --packages=.dart_tool/package_config.json --report-on=lib \
@@ -295,7 +325,7 @@ data-coverage:
         "$CI_PROJECT_DIR/cobertura-data.xml" --money-only \
         > "$CI_PROJECT_DIR/money-path-line.txt" 2>&1 \
         || echo 'COVERAGE-FAILED: money-path line unavailable (report-only)'
-      cat "$CI_PROJECT_DIR/money-path-line.txt"
+      cat "$CI_PROJECT_DIR/money-path-line.txt" || true
       # The failure this whole lane exists to catch is a permanent
       # "unavailable" — the exact state the guard lived in for two weeks.
       # If the ruled paths ever move, that must be a banner in the trace and
