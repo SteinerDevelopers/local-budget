@@ -339,7 +339,6 @@ data-coverage:
   artifacts:
     when: always
     paths:
-      - cobertura-data.xml
       - lcov-data.info
       - coverage-run.log
       - money-path-line.txt
