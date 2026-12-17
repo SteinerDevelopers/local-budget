@@ -27,6 +27,7 @@ import 'package:flutter/material.dart';
 import '../../design/tokens.dart';
 import '../../flavor.dart';
 import '../../version.dart';
+import '../../undo_window.dart';
 import '../capture/capture_services.dart';
 import 'package:local_budget/features/cloud/cloud_backup_screen.dart';
 import 'package:local_budget/features/cloud/cloud_hub.dart';
@@ -849,7 +850,7 @@ const List<(IconData, String, String)> _helpRows = [
     Icons.delete_outline,
     'Delete with undo',
     'Swipe a row sideways to delete it. The message that appears has Undo '
-        'for five seconds.',
+        'for $undoWindowSeconds seconds.',
   ),
   (
     Icons.settings_outlined,

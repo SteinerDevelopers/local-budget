@@ -19,6 +19,8 @@ import 'package:core/core.dart' show Currency;
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 
+import '../../undo_window.dart';
+
 /// Account edit sheet (issue #64): rename field + Archive/Unarchive + Delete.
 ///
 /// Neither destructive action asks a question. Both write, then offer `Undo`
@@ -162,6 +164,7 @@ class _AccountEditState extends State<_AccountEdit> {
     messenger.showSnackBar(
       SnackBar(
         key: const Key('account-archived'),
+        duration: undoWindow,
         content: Text('"${existing.name}" ${to ? 'archived' : 'unarchived'}.'),
         action: SnackBarAction(
           label: 'Undo',
@@ -173,17 +176,29 @@ class _AccountEditState extends State<_AccountEdit> {
               );
               widget.onChanged?.call();
             } on LastActiveAccountException {
-              messenger.showSnackBar(
-                const SnackBar(
-                  content: Text('Keep at least one account active.'),
-                ),
-              );
+              // The bar now stays up nine seconds (#72), which doubles the
+              // time a user has to leave the sheet before tapping Undo. A
+              // defunct ScaffoldMessenger throws, and this is a fire-and-
+              // forget `VoidCallback`, so nothing downstream can catch it.
+              if (messenger.mounted) {
+                messenger.showSnackBar(
+                  const SnackBar(
+                    content: Text('Keep at least one account active.'),
+                  ),
+                );
+              }
             } catch (_) {
-              messenger.showSnackBar(
-                const SnackBar(
-                  content: Text('Could not undo — nothing was changed.'),
-                ),
-              );
+              // The bar now stays up nine seconds (#72), which doubles the
+              // time a user has to leave the sheet before tapping Undo. A
+              // defunct ScaffoldMessenger throws, and this is a fire-and-
+              // forget `VoidCallback`, so nothing downstream can catch it.
+              if (messenger.mounted) {
+                messenger.showSnackBar(
+                  const SnackBar(
+                    content: Text('Could not undo — nothing was changed.'),
+                  ),
+                );
+              }
             }
           },
         ),
@@ -195,15 +210,15 @@ class _AccountEditState extends State<_AccountEdit> {
   /// 2026-12-16) and offers Undo. No confirm dialog: the action is recoverable
   /// for the length of the snack bar, and this screen's own house pattern for
   /// that shape is the ledger's swipe-dismiss → `Deleted / Undo`
-  /// (`ledger_screen.dart`), which the help copy already promises as "five
-  /// seconds of Undo".
+  /// (`ledger_screen.dart`), which Help now promises at the same length.
   ///
   /// Two deliberate departures from that precedent, both about scale: the
-  /// window is **nine seconds** rather than five, because this removes many
-  /// rows at once instead of one; and it is **not** `persist: true`, because a
-  /// bar that refuses to leave until dismissed would sit over the account list
-  /// for a user who simply wanted to move on — the house interaction is a
-  /// timed bar, so this one is a wider timed bar.
+  /// window is [undoWindow] — one standard for every undo offer since #72,
+  /// which this sheet helped create — because this removes many rows at
+  /// once instead of one; and it is **not** `persist: true`, because a bar
+  /// that refuses to leave until dismissed would sit over the account list
+  /// for a user who simply wanted to move on. The house interaction stays
+  /// a timed bar.
   ///
   /// Attachment **files are left alone**. Deleting them here would destroy
   /// bytes inside an action the user can still take back, and an unreferenced
@@ -249,7 +264,7 @@ class _AccountEditState extends State<_AccountEdit> {
     messenger.showSnackBar(
       SnackBar(
         key: const Key('account-deleted'),
-        duration: const Duration(seconds: 9),
+        duration: undoWindow,
         content: Text(
           entries == 0
               ? '"${undone.account.name}" deleted.'
@@ -277,11 +292,13 @@ class _AccountEditState extends State<_AccountEdit> {
               // that can reach here is a whole-store restore that already put
               // these ids back. It is one transaction, so nothing was
               // half-restored; say that plainly instead of pretending.
-              messenger.showSnackBar(
-                const SnackBar(
-                  content: Text('Could not undo — nothing was restored.'),
-                ),
-              );
+              if (messenger.mounted) {
+                messenger.showSnackBar(
+                  const SnackBar(
+                    content: Text('Could not undo — nothing was restored.'),
+                  ),
+                );
+              }
             }
           },
         ),

@@ -25,6 +25,7 @@ import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_budget/main.dart';
+import 'package:local_budget/undo_window.dart';
 import 'package:sqlite3/open.dart' as sqlite3_open;
 
 void main() {
@@ -238,6 +239,12 @@ void main() {
       expect(find.text('Account still in use'), findsNothing);
       expect(find.text('Delete account?'), findsNothing);
       expect(find.text('"Cash" deleted — 1 entry gone.'), findsOneWidget);
+      expect(
+        tester
+            .widget<SnackBar>(find.byKey(const Key('account-deleted')))
+            .duration,
+        undoWindow,
+      );
 
       final stored = await r.repo.accounts(includeArchived: true);
       expect(stored.map((a) => a.name), isNot(contains('Cash')));
@@ -316,6 +323,15 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('"Cash" archived.'), findsOneWidget);
+      // The archive bar once set no duration at all and so ran Flutter's
+      // four-second default — the shortest offer on the undo that most
+      // needed it (#72).
+      expect(
+        tester
+            .widget<SnackBar>(find.byKey(const Key('account-archived')))
+            .duration,
+        undoWindow,
+      );
       expect(find.text('Cash'), findsNothing); // hidden from the active list
 
       await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));

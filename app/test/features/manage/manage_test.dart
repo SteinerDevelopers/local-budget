@@ -31,6 +31,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_budget/features/manage/io.dart' show Io, PickedFile;
 import 'package:local_budget/main.dart';
+import 'package:local_budget/undo_window.dart';
 import 'package:sqlite3/open.dart' as sqlite3_open;
 
 void main() {
@@ -450,6 +451,11 @@ void main() {
       expect(find.textContaining('stays on this device'), findsOneWidget);
       expect(find.text('Add an entry'), findsOneWidget);
       expect(find.text('Delete with undo'), findsOneWidget);
+      // The number a reader of Manage reads is the number the app runs.
+      expect(
+        find.textContaining('Undo for $undoWindowSeconds seconds'),
+        findsOneWidget,
+      );
     } finally {
       await r.db.close();
     }

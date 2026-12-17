@@ -31,6 +31,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:local_budget/features/ledger/ledger_screen.dart';
 import 'package:local_budget/features/ledger/transaction_row.dart';
 import 'package:local_budget/main.dart';
+import 'package:local_budget/undo_window.dart';
 import 'package:sqlite3/open.dart' as sqlite3_open;
 
 void main() {
@@ -166,6 +167,14 @@ void main() {
       expect(find.byType(TransactionRow), findsNothing);
       expect(find.text('No transactions yet'), findsOneWidget); // month empty
       expect(find.text('Deleted'), findsOneWidget);
+      // #72: this bar was the app's five-second outlier. It now carries
+      // the shared window, and the sentence in Help is generated from it.
+      expect(
+        tester
+            .widget<SnackBar>(find.byKey(const Key('entry-deleted')))
+            .duration,
+        undoWindow,
+      );
 
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle(); // restoreEntry + stream re-emission

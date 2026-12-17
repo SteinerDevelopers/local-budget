@@ -17,6 +17,8 @@
 
 import 'package:flutter/material.dart';
 
+import '../../undo_window.dart';
+
 /// Offline help articles (feasibility §4.1-10, E2 §7). Everything ships in
 /// the binary — search runs over these strings, so "offline" is literal,
 /// not a promise about a network cache.
@@ -63,7 +65,7 @@ const List<HelpArticle> kHelpArticles = [
           'swiping it away or pressing back changes nothing at all.',
       'You can edit every field once, twice or not at all. A scanned entry '
           'behaves like a typed one afterwards — swipe to delete, tap to '
-          'edit, five seconds of Undo.',
+          'edit, $undoWindowSeconds seconds of Undo.',
     ],
   ),
   HelpArticle(
@@ -269,7 +271,8 @@ const List<HelpArticle> kHelpArticles = [
           'live there.',
       'Below the summary, your entries sit in day groups, newest day '
           'first. Tap any row to edit it. Swipe a row to delete it, and '
-          'the bar that appears offers five seconds of Undo — a deleted '
+          'the bar that appears offers $undoWindowSeconds seconds of Undo — a '
+          'deleted '
           'entry is only really gone when that bar is gone.',
       'The plus button adds an entry by hand: an amount, a category, and '
           'whether it is an expense or income. “Today”, “Yesterday” and '
