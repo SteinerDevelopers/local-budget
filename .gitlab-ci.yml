@@ -644,6 +644,52 @@ epoch-ruler-guard:
       fi
       echo "epoch-ruler-guard: OK ($n files scanned)"
 
+# ── duplicate mapping keys (#84 + #86, owner-approved 2026-12-17) ─────────────
+# Two issues, one class, both invisible in review because each half reads
+# correctly on its own. #84: `data-coverage` declared `cobertura-data.xml`,
+# which nothing in the job ever wrote — job 15575 (pipeline 1350, main 6a96bfb)
+# logs 1 `no matching files` warning, the fixed run 15703 logs 0. #86: this file
+# declared `artifacts:` TWICE inside `tz-dst-probe`; YAML keeps the last value
+# and says nothing, so the lane's own JUnit + `cf-evidence` block was replaced
+# by one naming three files the job never writes. Measured on main 18deb32:
+# job 15708 logged 5 warnings and `GET /projects/10/jobs/15708/artifacts`
+# answered 404 {"message":"404 Not Found"} — that lane had uploaded NOTHING on
+# any run. Control read on the same call one minute apart: job 15703
+# (data-coverage, which does upload) answers 200 with zip bytes. The
+# `/artifacts/browse` endpoint is NOT the instrument — it 404s for 15703 too.
+#
+# Blocking, not report-only: a duplicate key is a fact about the source file,
+# not a measured figure, so the report-only law does not apply (same reasoning
+# as epoch-ruler-guard below). The owner's ruling asked for the class gate, not
+# just the second fix.
+#
+# MERGE ORDER: this gate is RED until the #86 fix (!119) lands, because the
+# defect it exists to catch is still in the file. That red is the guard working,
+# not this job being broken.
+yaml-dup-key-guard:
+  stage: test
+  image: alpine
+  tags: [SteinerRunner]
+  script:
+    - |
+      set -e
+      # `find`, not `git ls-files`: git is not in the alpine image — secret-scan
+      # `apk add`s it a few jobs later, which needs registry egress. This guard
+      # asks for nothing the image does not already have (busybox find + awk).
+      targets=$(find . \( -name .git -o -name .pub-cache -o -name .dart_tool \
+        -o -name build -o -name coverage -o -name node_modules \) -prune -o \
+        \( -name '*.yml' -o -name '*.yaml' \) -print | sed 's|^\./||' | sort)
+      test -n "$targets" || { echo "no YAML found at all — guard would pass blind"; exit 1; }
+      # The list is passed by word-splitting, which is only honest if no path
+      # contains a space. Checked, not assumed: a silent skip here is the
+      # same "declared artifact nobody produces" shape this guard exists for.
+      case "$targets" in
+        *" "*) echo "a YAML path contains a space; this guard splits on whitespace — refusing to guess"; exit 1;;
+      esac
+      n=$(printf '%s\n' "$targets" | grep -c .)
+      echo "scanning $n YAML files for duplicate mapping keys"
+      sh "$CI_PROJECT_DIR/tools/ci/yaml-dup-key-guard.sh" $targets
+
 manifest-guard:
   stage: test
   image: alpine
