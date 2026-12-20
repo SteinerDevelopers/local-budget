@@ -487,12 +487,19 @@ app-test:
   # $CI_PROJECT_DIR, not the job's cwd: the package lanes prove it by `cd
   # packages/core` and then declaring `junit.xml`. `when: always` is the point —
   # a RED suite is exactly the run whose XML someone needs to read.
+  #
+  # The two paths differ because the job writes them to different places. junit.xml
+  # goes to `$CI_PROJECT_DIR/junit.xml` explicitly, so its artifact path is bare;
+  # the coverage pair uses relative `coverage/...`, which lands in `app/coverage/`
+  # because the script `cd app` first. Measured on pipeline 1388 job 16200: the
+  # bare `coverage/cobertura.xml` matched nothing ("WARNING: no matching files"),
+  # while junit.xml uploaded (408 test cases, 92885 bytes).
   artifacts:
     when: always
     expire_in: 1 week
     paths:
       - junit.xml
-      - coverage/cobertura.xml
+      - app/coverage/cobertura.xml
     reports:
       junit: junit.xml
   script:
