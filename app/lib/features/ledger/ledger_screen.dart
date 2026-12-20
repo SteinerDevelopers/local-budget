@@ -726,9 +726,12 @@ class _LedgerScreenState extends State<LedgerScreen> {
   /// Swipe-to-dismiss → SnackBar "Deleted / Undo" (§2.1). Undo is the only
   /// delete safety net — zero dialogs — and reuses the exact row id.
   Future<void> _delete(int id) async {
+    // #80: the delete hands back the row *and* its item lines, so Undo puts both
+    // back. Before this the lines were destroyed with the row and never returned —
+    // silent data loss behind the only delete safety net (§2.1).
     final removed = await widget.repository.deleteEntry(id);
     if (removed == null || !mounted) return;
-    final image = removed.imageRef;
+    final image = removed.entry.imageRef;
     final store = widget.capture?.store;
     if (image != null && store != null) {
       // E2 §4: the original unlinks only after the row is committed gone,
@@ -741,7 +744,10 @@ class _LedgerScreenState extends State<LedgerScreen> {
     }
     final restored = image == null
         ? removed
-        : removed.copyWith(imageRef: const Value(null));
+        : EntryDeletion(
+            entry: removed.entry.copyWith(imageRef: const Value(null)),
+            lineItems: removed.lineItems,
+          );
     final messenger = ScaffoldMessenger.of(context);
     messenger.showSnackBar(_undoBar(restored, messenger));
   }
@@ -759,7 +765,7 @@ class _LedgerScreenState extends State<LedgerScreen> {
   ///
   /// A UNIQUE conflict never reaches this catch, and that is what makes the
   /// sentence safe to say: `restoreEntry` classifies the conflict itself and
-  /// absorbs it (`ledger_repository.dart:1688-1696`), because a row whose bank id
+  /// absorbs it (`ledger_repository.dart`, `restoreEntry`), because a row whose bank id
   /// was re-imported between the delete and the undo is already present in the
   /// form the import wrote. Whatever else throws left the row deleted, which is
   /// the one claim the bar is allowed to make. The widget does not run a second
@@ -769,7 +775,7 @@ class _LedgerScreenState extends State<LedgerScreen> {
   /// The open half of #75 stays open on purpose: no SnackBar can speak once its
   /// messenger is gone, so until that changes the app's answer to a store that
   /// keeps failing is to keep offering the action, not to claim silence.
-  SnackBar _undoBar(Transaction restored, ScaffoldMessengerState messenger) {
+  SnackBar _undoBar(EntryDeletion restored, ScaffoldMessengerState messenger) {
     Future<void> undo() async {
       try {
         await widget.repository.restoreEntry(restored);

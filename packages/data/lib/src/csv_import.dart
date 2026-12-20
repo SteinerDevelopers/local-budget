@@ -715,9 +715,15 @@ class CsvImport {
   /// import died with an opaque SQLite message, taking the other 400 reviewed
   /// rows with it. The reviewed work is the user's, so a collision now costs
   /// only the colliding row: it is skipped, named, and the rest lands.
-  /// Failures that are *not* a uniqueness conflict still rethrow — silently
-  /// writing less than requested under a disk-full condition would be worse
-  /// than the abort.
+  ///
+  /// #81 closed the other half of the same sentence. A row that fails for a reason
+  /// that is *not* "already present" — a CHECK, a NOT NULL, a malformed amount —
+  /// used to be absorbed by `isUniqueConflict` reading primary code 19 and reported
+  /// to the user as **"already in the ledger"**: a false statement about their own
+  /// money. Now each refused row says what actually stopped it and the run
+  /// continues, so one bad line costs one line — not the import, and not the truth.
+  /// A disk-full or locked store still surfaces, because its message names itself
+  /// rather than a constraint.
   Future<ImportCommit> commitRows({
     required int accountId,
     required Currency currency,
@@ -738,15 +744,29 @@ class CsvImport {
           );
           written++;
         } on Object catch (e) {
-          if (!isUniqueConflict(e)) rethrow;
+          // #81: name what actually stopped the row. Only a real uniqueness
+          // conflict earns the "already" sentence; anything else reports its own
+          // SQLite message, so a CHECK failure is never sold as a duplicate of
+          // money the user already has.
           skipped.add(
             'line ${r.rowIndex + 1}: '
-            '${r.externalId != null ? 'bank id ${r.externalId} already imported' : 'already in the ledger'}',
+            '${isUniqueConflict(e) ? (r.externalId != null ? 'bank id ${r.externalId} already imported' : 'already in the ledger') : _refusalReason(e)}',
           );
         }
       }
       return ImportCommit(written: written, skipped: skipped);
     });
+  }
+
+  /// The sentence a refused row gets when the reason is not "already present"
+  /// (#81). SQLite's own message is the honest one: it names the constraint and
+  /// the column, which is exactly what the user needs to fix the line.
+  String _refusalReason(Object e) {
+    final text = e.toString();
+    final m = RegExp(
+      r'(?:UNIQUE|CHECK|NOT NULL|FOREIGN KEY) constraint failed[^\n]*',
+    ).firstMatch(text);
+    return m == null ? 'refused: $text' : m.group(0)!;
   }
 
   /// The currency this row's minor units belong to: the file's declaration

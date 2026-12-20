@@ -132,6 +132,37 @@ void main() {
   // DbIntegrity.check, which repo_repair_test pins). Inventing a fixture that
   // manufactures a disk error would be a test of the fake, not of the code.
 
+  // #81: a non-uniqueness constraint failure is reported as itself and costs only
+  // its own row. The store declares no CHECK of its own, so the fixture adds one by
+  // raw DDL — the same route the probe that found this used — which tests the
+  // classifier's behaviour rather than a manufactured disk error.
+  test('a CHECK failure is named as itself, not sold as a duplicate (#81)',
+      () async {
+    // Fires on the middle row only. `row(i)` writes amount_minor = -1000 - i, so
+    // this rejects exactly the row whose minor is -1001 — line 2 of three. The
+    // merchant lands as an id, not text, so the amount is the column that can
+    // name the row in a WHEN clause.
+    db.customStatement(
+      "CREATE TRIGGER chk_amount BEFORE INSERT ON transactions "
+      "WHEN NEW.amount_minor = -1001 "
+      "BEGIN SELECT RAISE(ABORT, 'CHECK constraint failed: amount_minor'); END",
+    );
+
+    final result = await CsvImport(db).commitRows(
+      accountId: account,
+      currency: usd,
+      rows: [row(0), row(1), row(2)],
+    );
+
+    // The two ordinary rows still land: one bad line costs one line.
+    expect(result.written, 2);
+    expect(result.skipped, hasLength(1));
+    // The sentence names the real reason and does NOT claim it was already there.
+    expect(result.skipped.single, contains('line 2'));
+    expect(result.skipped.single, contains('CHECK constraint failed'));
+    expect(result.skipped.single, isNot(contains('already')));
+  });
+
   test('a file the parser survived still says what it lost', () {
     // An unclosed quote silently truncates a row: the wizard used to show a
     // shorter table and no reason at all.

@@ -1319,16 +1319,27 @@ extension LedgerE1 on LedgerRepository {
         // Read before removing: Undo needs the item lines themselves, and the
         // rows this select returns are the same rows the delete below takes —
         // one id list deciding both, so a restore cannot put back a set that
-        // was never removed.
-        futureItems = await (db.select(
-          db.lineItems,
-        )..where((li) => li.transactionId.isIn(futureIds))).get();
-        await (db.delete(
-          db.lineItems,
-        )..where((li) => li.transactionId.isIn(futureIds))).go();
-        await (db.delete(
-          db.transactions,
-        )..where((t) => t.id.isIn(futureIds))).go();
+        // was never removed. #74: each of these bound `futureIds` whole, so a
+        // category past the build's variable ceiling would have thrown here
+        // instead of deleting.
+        futureItems = await _inChunks<LineItemRow>(
+          futureIds,
+          (slice) => (db.select(
+            db.lineItems,
+          )..where((li) => li.transactionId.isIn(slice))).get(),
+        );
+        await _inChunks<int>(
+          futureIds,
+          (slice) async {
+            await (db.delete(
+              db.lineItems,
+            )..where((li) => li.transactionId.isIn(slice))).go();
+            await (db.delete(
+              db.transactions,
+            )..where((t) => t.id.isIn(slice))).go();
+            return [slice.length];
+          },
+        );
       }
       final kept = all
           .where((t) => t.dateDays <= today)
@@ -1339,8 +1350,14 @@ extension LedgerE1 on LedgerRepository {
         // read came from this same in-memory partition, so the write cannot
         // disagree with the promise (and drift's column API has no
         // `lowerThanOrEqual` to get subtly wrong here).
-        await (db.update(db.transactions)..where((t) => t.id.isIn(kept))).write(
-          TransactionsCompanion(categoryId: Value(general.id)),
+        await _inChunks<int>(
+          kept,
+          (slice) async {
+            await (db.update(db.transactions)
+                  ..where((t) => t.id.isIn(slice)))
+              .write(TransactionsCompanion(categoryId: Value(general.id)));
+            return [slice.length];
+          },
         );
       }
       final rules = await (db.select(
@@ -1388,6 +1405,25 @@ extension LedgerE1 on LedgerRepository {
   /// phone — a category with a long history is the only shape that reaches
   /// past the modern number, and it is exactly the one worth not betting on.
   static const int _undoIdChunk = 500;
+
+  /// Runs [body] over `ids` in slices of [_undoIdChunk] and flattens the results.
+  /// #74: SQLite's `SQLITE_MAX_VARIABLE_NUMBER` is 999 on older builds and 32766
+  /// on newer ones, and a category with a long history is the only shape that
+  /// reaches past the modern number — exactly the one worth not betting on.
+  /// [restoreAccount] already walks its id lists this way; these are the
+  /// delete-side sites it left un-chunked.
+  Future<List<T>> _inChunks<T>(
+    List<int> ids,
+    Future<List<T>> Function(List<int> slice) body,
+  ) async {
+    final out = <T>[];
+    for (var i = 0; i < ids.length; i += _undoIdChunk) {
+      out.addAll(
+        await body(ids.sublist(i, (i + _undoIdChunk).clamp(0, ids.length))),
+      );
+    }
+    return out;
+  }
 
   /// Puts a deleted category back the way [deleteCategory] found it: the row,
   /// the future entries it removed and their item lines, the rules and
@@ -1638,27 +1674,43 @@ extension LedgerE1 on LedgerRepository {
   }
 
   /// Fetch-then-delete so a SnackBar Undo (§2.1, zero dialogs) can re-insert
-  /// the exact row.
-  Future<Transaction?> deleteEntry(int id) async {
+  /// the exact row **and its item lines** (#80).
+  ///
+  /// The rows are read inside the same transaction that removes them, so an Undo
+  /// cannot put back a set the delete never took — the shape [CategoryDeletion]
+  /// already uses for a category. Before #80 this returned the bare `Transaction`,
+  /// and because nothing cascades (drift declares no foreign keys) the item lines
+  /// were destroyed with the row while Undo put back only the row: silent data
+  /// loss behind the affordance whose whole job is to prevent it.
+  Future<EntryDeletion?> deleteEntry(int id) async {
+    return db.transaction(() async {
     final row = await (db.select(
       db.transactions,
     )..where((t) => t.id.equals(id))).getSingleOrNull();
     if (row == null) return null;
+    // Read before removing: this read decides what Undo can restore (#80).
+    final items = await (db.select(
+      db.lineItems,
+    )..where((li) => li.transactionId.equals(id))).get();
     // The item lines go with their transaction. Nothing cascades here — drift
     // declares no foreign keys — so until now they outlived the row and were
     // counted by every per-item aggregate. The v7 sweep cleans the past; this
     // is what stops the store from manufacturing the damage (and the integrity
     // report from flagging this build's own deletes, review lane MAJOR).
-    await db.transaction(() async {
       await (db.delete(
         db.lineItems,
       )..where((li) => li.transactionId.equals(id))).go();
       await (db.delete(db.transactions)..where((t) => t.id.equals(id))).go();
+    return EntryDeletion(entry: row, lineItems: items);
     });
-    return row;
   }
 
-  Future<void> restoreEntry(Transaction row) async {
+  /// Puts one deleted entry back with its item lines under the ids they had.
+  /// Insert, never upsert: `Transactions.id` and `LineItems.id` are both
+  /// AUTOINCREMENT, which SQLite never reuses, so nothing created during the
+  /// snack bar's window can be sitting on these ids.
+  Future<void> restoreEntry(EntryDeletion d) async {
+    final row = d.entry;
     try {
       await db
           .into(db.transactions)
@@ -1694,7 +1746,29 @@ extension LedgerE1 on LedgerRepository {
       // else still propagates (review lane, MINOR).
       if (!isUniqueConflict(e)) throw e;
     }
+    // The item lines come back with the row (#80). `insertOrIgnore` because a
+    // whole-store restore landing inside the snack's window would have written
+    // these ids back already.
+    for (final li in d.lineItems) {
+      await db
+          .into(db.lineItems)
+          .insert(li.toCompanion(false), mode: InsertMode.insertOrIgnore);
+    }
   }
+}
+
+/// One entry delete's Undo payload: the row and the item lines that went with it
+/// (#80). Held in memory for the length of the snack bar's window.
+class EntryDeletion {
+  const EntryDeletion({required this.entry, required this.lineItems});
+
+  final Transaction entry;
+
+  /// The transaction's item lines, read before the delete removed them. Empty for
+  /// most rows — v1 writes line items only when a statement reconciled to the
+  /// row's amount at parse time (`csv_import.dart`), and nothing else in the app
+  /// writes here yet.
+  final List<LineItemRow> lineItems;
 }
 
 /// What one account's cascade deletion removed, held in memory for the length

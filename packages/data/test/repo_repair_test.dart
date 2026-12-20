@@ -93,7 +93,7 @@ void main() {
         );
 
         final deleted = await repo.deleteEntry(id);
-        expect(deleted?.externalId, 'FITID-1');
+        expect(deleted?.entry.externalId, 'FITID-1');
         await repo.restoreEntry(deleted!);
 
         // The whole point of the FITID: an undo must not silently disarm the

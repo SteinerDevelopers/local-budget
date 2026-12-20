@@ -23,6 +23,11 @@ service-account*.json
 .env
 app/pubspec.lock
 
+# Coverage output (#83): `dart test --coverage` writes this tree on every run.
+# 32 files / 21 MB were committed here, which is build output wearing a repo
+# seat — it inflates every clone and makes `git status` noisy after any test run.
+coverage/
+
 # OCR benchmark corpus (#31) — generated, never committed
 packages/capture/corpus/
 packages/capture/tool/corpus/

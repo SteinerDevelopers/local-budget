@@ -286,16 +286,25 @@ data-coverage:
       # ceiling collapse into one event — the runner kills the whole job, so
       # every step below, including the `exit 0` that is this lane's whole
       # contract as a report-only guard, never runs and the badge reads red
-      # for a job that decided nothing. Budget: apt + pub get ~2 m, run cap
-      # 1200 s + 15 s kill + reporting ~1 m, against a 1500 s ceiling; the
-      # healthy instrumented run measures ~2 m (pipeline 1327: 129 s), so the
-      # cap still carries a 9x margin.
+      # for a job that decided nothing.
+      #
+      # #82: the cap was 1200 s against a measured healthy test step of 18 s —
+      # a 66x margin that bought nothing and cost 20 minutes every time the
+      # runner hung, which is the only reason this lane exists to catch. Measured
+      # on this host (pipeline 1327 and the 2026-12-19 hang): a healthy job is
+      # ~39 s end to end (apt ~30 s, tests 18 s, report ~4 s); a hung one burns
+      # the full 25 m job ceiling and uploads a partial figure whose denominator
+      # differs from the healthy run's (68.7% lines: 828/1205 vs 89.9% lines:
+      # 839/933 — different denominators, i.e. collection stopped mid-suite).
+      # The cap is now 300 s: a ~16x margin on the test step, and a hang costs
+      # ~5.5 minutes instead of 21. Budget: apt + pub get ~2 m, run cap 300 s +
+      # 15 s kill + reporting ~1 m, against the 1500 s ceiling.
       #
       # tee, not `>`: a truncated run has to name the test it stopped on in
       # the trace, not only in an artifact the kill prevents from uploading.
       # The exit code travels through a file rather than PIPESTATUS because
       # this file carries no bashism and must stay that way.
-      { timeout -k 15 1200 dart test --coverage=coverage --reporter expanded 2>&1;
+      { timeout -k 15 300 dart test --coverage=coverage --reporter expanded 2>&1;
         echo "$?" > "$CI_PROJECT_DIR/coverage-run.rc"; } \
         | tee "$CI_PROJECT_DIR/coverage-run.log"
       RUN_RC=$(cat "$CI_PROJECT_DIR/coverage-run.rc")
@@ -470,6 +479,22 @@ app-test:
         - app/pubspec.lock
     paths:
       - .pub-cache/
+  # #79: this job writes its JUnit XML and cobertura report to $CI_PROJECT_DIR
+  # (the build root) while running from app/, and had no artifacts block at all —
+  # so the pipeline's test widget got nothing from the largest suite in the repo.
+  # Verified against job 15915, whose artifacts were `[job.log]` only. The paths
+  # are root-relative because GitLab resolves artifact paths against
+  # $CI_PROJECT_DIR, not the job's cwd: the package lanes prove it by `cd
+  # packages/core` and then declaring `junit.xml`. `when: always` is the point —
+  # a RED suite is exactly the run whose XML someone needs to read.
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths:
+      - junit.xml
+      - coverage/cobertura.xml
+    reports:
+      junit: junit.xml
   script:
     - |
       set -e
