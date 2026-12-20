@@ -1328,18 +1328,15 @@ extension LedgerE1 on LedgerRepository {
             db.lineItems,
           )..where((li) => li.transactionId.isIn(slice))).get(),
         );
-        await _inChunks<int>(
-          futureIds,
-          (slice) async {
-            await (db.delete(
-              db.lineItems,
-            )..where((li) => li.transactionId.isIn(slice))).go();
-            await (db.delete(
-              db.transactions,
-            )..where((t) => t.id.isIn(slice))).go();
-            return [slice.length];
-          },
-        );
+        await _inChunks<int>(futureIds, (slice) async {
+          await (db.delete(
+            db.lineItems,
+          )..where((li) => li.transactionId.isIn(slice))).go();
+          await (db.delete(
+            db.transactions,
+          )..where((t) => t.id.isIn(slice))).go();
+          return [slice.length];
+        });
       }
       final kept = all
           .where((t) => t.dateDays <= today)
@@ -1350,15 +1347,11 @@ extension LedgerE1 on LedgerRepository {
         // read came from this same in-memory partition, so the write cannot
         // disagree with the promise (and drift's column API has no
         // `lowerThanOrEqual` to get subtly wrong here).
-        await _inChunks<int>(
-          kept,
-          (slice) async {
-            await (db.update(db.transactions)
-                  ..where((t) => t.id.isIn(slice)))
+        await _inChunks<int>(kept, (slice) async {
+          await (db.update(db.transactions)..where((t) => t.id.isIn(slice)))
               .write(TransactionsCompanion(categoryId: Value(general.id)));
-            return [slice.length];
-          },
-        );
+          return [slice.length];
+        });
       }
       final rules = await (db.select(
         db.recurringRules,
@@ -1684,24 +1677,24 @@ extension LedgerE1 on LedgerRepository {
   /// loss behind the affordance whose whole job is to prevent it.
   Future<EntryDeletion?> deleteEntry(int id) async {
     return db.transaction(() async {
-    final row = await (db.select(
-      db.transactions,
-    )..where((t) => t.id.equals(id))).getSingleOrNull();
-    if (row == null) return null;
-    // Read before removing: this read decides what Undo can restore (#80).
-    final items = await (db.select(
-      db.lineItems,
-    )..where((li) => li.transactionId.equals(id))).get();
-    // The item lines go with their transaction. Nothing cascades here — drift
-    // declares no foreign keys — so until now they outlived the row and were
-    // counted by every per-item aggregate. The v7 sweep cleans the past; this
-    // is what stops the store from manufacturing the damage (and the integrity
-    // report from flagging this build's own deletes, review lane MAJOR).
+      final row = await (db.select(
+        db.transactions,
+      )..where((t) => t.id.equals(id))).getSingleOrNull();
+      if (row == null) return null;
+      // Read before removing: this read decides what Undo can restore (#80).
+      final items = await (db.select(
+        db.lineItems,
+      )..where((li) => li.transactionId.equals(id))).get();
+      // The item lines go with their transaction. Nothing cascades here — drift
+      // declares no foreign keys — so until now they outlived the row and were
+      // counted by every per-item aggregate. The v7 sweep cleans the past; this
+      // is what stops the store from manufacturing the damage (and the integrity
+      // report from flagging this build's own deletes, review lane MAJOR).
       await (db.delete(
         db.lineItems,
       )..where((li) => li.transactionId.equals(id))).go();
       await (db.delete(db.transactions)..where((t) => t.id.equals(id))).go();
-    return EntryDeletion(entry: row, lineItems: items);
+      return EntryDeletion(entry: row, lineItems: items);
     });
   }
 

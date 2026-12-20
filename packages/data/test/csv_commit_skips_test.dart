@@ -136,8 +136,7 @@ void main() {
   // its own row. The store declares no CHECK of its own, so the fixture adds one by
   // raw DDL — the same route the probe that found this used — which tests the
   // classifier's behaviour rather than a manufactured disk error.
-  test('a CHECK failure is named as itself, not sold as a duplicate (#81)',
-      () async {
+  test('a CHECK failure is named as itself, not sold as a duplicate (#81)', () async {
     // Fires on the middle row only. `row(i)` writes amount_minor = -1000 - i, so
     // this rejects exactly the row whose minor is -1001 — line 2 of three. The
     // merchant lands as an id, not text, so the amount is the column that can

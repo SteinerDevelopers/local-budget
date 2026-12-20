@@ -290,20 +290,21 @@ void main() {
       expect(removed, isNotNull);
       // The delete really did take them.
       expect(
-        await (db.select(db.lineItems)
-              ..where((li) => li.transactionId.equals(id)))
-            .get(),
+        await (db.select(
+          db.lineItems,
+        )..where((li) => li.transactionId.equals(id))).get(),
         isEmpty,
       );
 
       await repo.restoreEntry(removed!);
 
-      final all = await (db.select(db.lineItems)
-            ..where((li) => li.transactionId.equals(id)))
-          .get();
+      final all = await (db.select(
+        db.lineItems,
+      )..where((li) => li.transactionId.equals(id))).get();
       // Ordered here rather than in the query: drift's `orderBy` on a select
       // built this way needs the term list, and the assertion is about content.
-      final back = all.toList()..sort((a, b) => a.position.compareTo(b.position));
+      final back = all.toList()
+        ..sort((a, b) => a.position.compareTo(b.position));
       expect(back, hasLength(2));
       expect(back.map((li) => li.name).toList(), ['Milk', 'Bread']);
       // Under the ids they had: a restored line under a new id is a different

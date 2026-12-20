@@ -92,7 +92,9 @@ void main() {
       isUniqueConflict(StateError('UNIQUE constraint failed: transactions.id')),
       isTrue,
     );
-    expect(isUniqueConflict(StateError('CHECK constraint failed: c > 0')),
-        isFalse);
+    expect(
+      isUniqueConflict(StateError('CHECK constraint failed: c > 0')),
+      isFalse,
+    );
   });
 }
