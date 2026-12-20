@@ -512,6 +512,79 @@ app-test:
         || echo 'COVERAGE-FAILED: no cobertura written (report-only, never the verdict)'
       exit $TEST_RC
 
+# ---------------------------------------------------------------------------
+# union-preflight — analyze the tree that will exist once this MR merges.
+#
+# Why this job exists at all: this instance is GitLab Community Edition, so
+# "pipelines for merged results" and merge trains are not available here. Measured
+# three ways: the runner trace prints `Checking out … (ref is
+# refs/merge-requests/<iid>/head)`, an MR payload carries no `merge_ref`, and
+# `/projects/:id/merge_trains` answers 404. It is a tier wall, not a version wall —
+# the feature is listed Tier Premium, Ultimate — so no upgrade of this box buys it.
+# Every merge-request pipeline here therefore proves the branch green *alone*, and
+# two merge requests that are each green can still break the repository the moment
+# both are in. Nothing else on this box sees that until it is on `main`.
+#
+# Evidence that this is not theoretical, from 2026-12-18: the duplicate-key gate
+# reported `DUPLICATE KEY: tz-dst-probe.artifacts` on !120 sixty seconds after the
+# merge request that deleted that duplicate had already landed on `main`. The gate
+# was correct in both readings and useless in between, because it was reading a
+# stale MR head while the fix sat on the target. The note on !120 carries the
+# three-tree table.
+#
+# What it does: merges the target tip into the MR head with no commit
+# (`--no-ff --no-commit`), asserts the merge actually happened (MERGE_HEAD — the
+# false green this kind of script is famous for), then runs the same
+# resolve-and-analyze that app-test runs. Conflicts are named path by path with the
+# remedy, because CE has no rebase button and the author must do it locally.
+#
+# What it does NOT claim: behaviour. It is a compile-level net. Logic-level unions
+# — both sides compile, the combination is wrong — need the suite on the merged
+# tree, which this single runner cannot afford per MR. The script prints that limit
+# on every green run so nobody reads this job as a merged-result pipeline.
+#
+# Cost, measured: the job exists only on MR pipelines, and exits after one fetch
+# when the head already contains the target tip, so a branch cut from current main
+# pays almost nothing. When main has moved it pays one `flutter pub get` plus
+# `flutter analyze`: 3s for the clean-union case and 3s for the failure case on a
+# warm local cache, against app-test's 81s on this runner for resolve-and-analyze
+# plus 371 tests. `GIT_DEPTH: "0"` because a shallow checkout shares no merge base
+# to union against — a --depth 1 clone of this repo made the script report
+# "refusing to merge unrelated histories" as a conflict nobody can fix. If the
+# runner's own configuration overrides GIT_DEPTH, the script detects the shallowness
+# and deepens: that is case S of its harness.
+#
+# Shadow mode first, per playbook docs/lane-expansion.md (corpus before a standing
+# step): `allow_failure: true` lands this so it reports without holding merges
+# hostage. Flipping it to blocking is a one-line change in a separate merge request
+# for the owner to approve — escalating a report-only gate is his call, not an
+# agent's (AGENTS.md Law 4) — and the flip should wait until it has run on real
+# merge requests without a false red.
+union-preflight:
+  stage: test
+  # Same image and same floor as app-test (its comment explains why the version is
+  # named rather than floating): a green here has to mean the same SDK as the green
+  # app-test reports, or the two jobs are not describing the same tree.
+  image: ghcr.io/cirruslabs/flutter:3.44.0
+  tags: [SteinerRunner]
+  allow_failure: true
+  variables:
+    TZ: "UTC"
+    GIT_DEPTH: "0"
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  cache:
+    # Keyed on the pre-merge pubspec.lock, which is all the checkout has when the
+    # cache is resolved. If the merge changes that lock file this job pays a cold
+    # resolve — correct behaviour, not a bug to optimize away.
+    key:
+      files:
+        - app/pubspec.lock
+    paths:
+      - .pub-cache/
+  script:
+    - sh tools/ci/union-preflight.sh
+
 # Blocking non-UTC lane (review 2026-12-15 SHOULD-1; owner gate G2 ruled (c)
 # on 2026-12-15: pin the lanes AND escalate this probe to blocking). Every
 # other lane is UTC-shaped now, which makes them reproducible but also blind: a
