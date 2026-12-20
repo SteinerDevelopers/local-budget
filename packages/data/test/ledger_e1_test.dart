@@ -252,6 +252,67 @@ void main() {
       // §2.1: "the undo reuses the exact row id".
       expect(rows.single.id, id);
     });
+
+    // #80: the delete took the item lines with it, so Undo owes them back. This
+    // test fails on the pre-#80 code, which returned the bare `Transaction` and
+    // restored only that — silent data loss behind the app's only delete safety
+    // net (§2.1, zero dialogs).
+    test('undo restores the item lines the delete dropped (#80)', () async {
+      await repo.ensureDefaults();
+      final cat = (await repo.categories()).first;
+      final id = await repo.addEntry(
+        date: DateTime(2026, 11, 3),
+        amount: Money(1975, Currency.resolve('USD')),
+        isIncome: false,
+        categoryId: cat.id,
+        note: 'groceries',
+      );
+      await (db.into(db.lineItems)).insert(
+        LineItemsCompanion.insert(
+          transactionId: id,
+          name: 'Milk',
+          position: const Value(0),
+          quantity: const Value(2),
+          unitPriceMinor: const Value(350),
+          currencyCode: 'USD',
+        ),
+      );
+      await (db.into(db.lineItems)).insert(
+        LineItemsCompanion.insert(
+          transactionId: id,
+          name: 'Bread',
+          position: const Value(1),
+          currencyCode: 'USD',
+        ),
+      );
+
+      final removed = await repo.deleteEntry(id);
+      expect(removed, isNotNull);
+      // The delete really did take them.
+      expect(
+        await (db.select(
+          db.lineItems,
+        )..where((li) => li.transactionId.equals(id))).get(),
+        isEmpty,
+      );
+
+      await repo.restoreEntry(removed!);
+
+      final all = await (db.select(
+        db.lineItems,
+      )..where((li) => li.transactionId.equals(id))).get();
+      // Ordered here rather than in the query: drift's `orderBy` on a select
+      // built this way needs the term list, and the assertion is about content.
+      final back = all.toList()
+        ..sort((a, b) => a.position.compareTo(b.position));
+      expect(back, hasLength(2));
+      expect(back.map((li) => li.name).toList(), ['Milk', 'Bread']);
+      // Under the ids they had: a restored line under a new id is a different
+      // line to anything the user already exported.
+      expect(back.every((li) => li.transactionId == id), isTrue);
+      expect(back.first.quantity, 2);
+      expect(back.first.unitPriceMinor, 350);
+    });
   });
 
   group('Manage screen backing (#18, spec §2.4)', () {

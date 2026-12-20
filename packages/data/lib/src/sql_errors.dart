@@ -22,13 +22,29 @@
 /// conflict as fatal kills a batch over one row.
 import 'package:sqlite3/sqlite3.dart' show SqliteException;
 
-/// A UNIQUE / PRIMARY KEY conflict, and only that. `SQLITE_CONSTRAINT_UNIQUE`
-/// is 2067; 19 is the primary `SQLITE_CONSTRAINT` code for drivers that do not
-/// report the extended variant. A wrapped exception is matched on its message
-/// because the wrapper still carries the SQLite text.
+/// A UNIQUE / PRIMARY KEY conflict, and only that (#81).
+///
+/// The extended code is authoritative when the driver reports it: 2067 is
+/// `SQLITE_CONSTRAINT_UNIQUE` and 1555 is `SQLITE_CONSTRAINT_PRIMARYKEY`. Both
+/// mean "this row is already present", which is the only thing this predicate is
+/// for.
+///
+/// The primary code 19 (`SQLITE_CONSTRAINT`) is deliberately **not** accepted. It
+/// is the *family* code, and every constraint violation reports it: measured on
+/// this repo's own sqlite3 driver (probe, `sqlite3.openInMemory`, raw DDL, run
+/// 2026-12-20) all four shapes arrive as `code=19` with distinct extended codes —
+/// PRIMARY KEY `ext=1555`, UNIQUE `ext=2067`, CHECK `ext=275`, NOT NULL
+/// `ext=1299`. Accepting 19 therefore called a failed CHECK and a null column
+/// "already imported", which at the two call sites means a CSV row silently
+/// dropped and reported as a duplicate of money the user already has, and an
+/// Undo that returns normally while restoring nothing.
+///
+/// A wrapped exception is matched on its message because the wrapper still carries
+/// the SQLite text; that half was always the safe one, since a PK violation's own
+/// message reads `UNIQUE constraint failed: transactions.id`.
 bool isUniqueConflict(Object e) {
   if (e is SqliteException) {
-    return e.extendedResultCode == 2067 || e.resultCode == 19;
+    return e.extendedResultCode == 2067 || e.extendedResultCode == 1555;
   }
   return e.toString().contains('UNIQUE constraint failed');
 }

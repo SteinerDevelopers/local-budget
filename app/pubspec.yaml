@@ -42,6 +42,19 @@ dependencies:
   # Pinned: 1.9.0 declares compileSdk 37, whose platform is not yet published
   # in the Google sdkmanager repo (pipeline 43) — unbuildable. 1.8.1 is the
   # last release compatible with released SDKs and carries the same API.
+  #
+  # #65 re-tested this and the pin stands. 1.9.0 (published 2026-06-24) does stop
+  # applying the Kotlin Gradle Plugin itself, and its Dart constraint (>=3.10 /
+  # Flutter >=3.38) is met by this repo's 3.44/3.12 floor — but the Android build
+  # cannot use it. Measured on pipeline 1382 `e2e-android` (the last main pipeline,
+  # 1380, passed with 1.8.1): gradle resolves `:receive_sharing_intent` against
+  # SDK 37 and fails with `Failed to find target with hash string 'android-37'`,
+  # even after the e2e image's sdkmanager installs `Android SDK Platform 37.0
+  # (revision 2)` into /opt/android-sdk-linux/platforms/. The plugin's own build
+  # also warns `requires Android SDK version 37 or higher` against this app's
+  # `compileSdk = 36`, which `app/android/app/build.gradle.kts` pins because 37 is
+  # not a released platform. So the KGP relief is real and unreachable: #65's
+  # remaining half is the upstream workmanager filing, which needs a filer.
   receive_sharing_intent: 1.8.1
   flutter_local_notifications: ^22.3.3
   timezone: ^0.11.2

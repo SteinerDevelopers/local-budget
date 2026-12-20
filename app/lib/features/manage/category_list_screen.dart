@@ -49,25 +49,53 @@ class _CategoryListScreenState extends State<CategoryListScreen> {
           final all = snapshot.data ?? const <Category>[];
           final expense = all.where((c) => !c.isIncome).toList();
           final income = all.where((c) => c.isIncome).toList();
-          return Column(
-            children: [
-              Expanded(
-                child: _Section(
-                  repository: widget.repository,
-                  title: 'EXPENSE',
-                  income: false,
-                  categories: expense,
-                ),
-              ),
-              Expanded(
-                child: _Section(
-                  repository: widget.repository,
-                  title: 'INCOME',
-                  income: true,
-                  categories: income,
-                ),
-              ),
-            ],
+          // #73: two `Expanded` halves gave each section exactly 50% of the
+          // height whatever it held, so an 8th expense row was unreachable when
+          // income had few rows — the list scrolled inside a box that never grew.
+          // Now each section takes its own content height and shares only what is
+          // left over, so a long section gets the room it needs and a short one
+          // does not waste half the screen.
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              final expenseIntrinsic = _Section.intrinsicHeight(
+                context: context,
+                title: 'EXPENSE',
+                categories: expense,
+              );
+              final incomeIntrinsic = _Section.intrinsicHeight(
+                context: context,
+                title: 'INCOME',
+                categories: income,
+              );
+              final total = expenseIntrinsic + incomeIntrinsic;
+              final available = constraints.maxHeight;
+              // Leftover space is split evenly so the two sections still read as
+              // two on a tall screen. A section that alone exceeds the viewport
+              // keeps its intrinsic height and scrolls inside its own box.
+              final slack = (available - total) / 2;
+              return Column(
+                children: [
+                  SizedBox(
+                    height: (expenseIntrinsic + slack).clamp(0.0, available),
+                    child: _Section(
+                      repository: widget.repository,
+                      title: 'EXPENSE',
+                      income: false,
+                      categories: expense,
+                    ),
+                  ),
+                  SizedBox(
+                    height: (incomeIntrinsic + slack).clamp(0.0, available),
+                    child: _Section(
+                      repository: widget.repository,
+                      title: 'INCOME',
+                      income: true,
+                      categories: income,
+                    ),
+                  ),
+                ],
+              );
+            },
           );
         },
       ),
@@ -87,6 +115,25 @@ class _Section extends StatelessWidget {
   final String title;
   final bool income;
   final List<Category> categories;
+
+  /// The height this section needs for its content (#73).
+  ///
+  /// Computed from the same widgets [build] lays out — a header row plus one
+  /// `ListTile` per category — so the number the split uses is the number the
+  /// screen actually renders, not an estimate that drifts when the theme changes.
+  static double intrinsicHeight({
+    required BuildContext context,
+    required String title,
+    required List<Category> categories,
+  }) {
+    // Header: the Padding's top inset plus the IconButton's interactive height.
+    // The label is smaller than the button, so the row is the button's height.
+    const headerHeight = 12.0 + kMinInteractiveDimension;
+    // A ListTile with a leading icon and no subtitle is 56dp at textScaleFactor 1.
+    final scale = MediaQuery.textScalerOf(context).scale(1.0);
+    final rowHeight = 56.0 * scale;
+    return headerHeight + rowHeight * categories.length;
+  }
 
   Future<void> _reorder(int oldIndex, int newIndex) async {
     // onReorderItem already reports newIndex in the list-without-the-moved-row

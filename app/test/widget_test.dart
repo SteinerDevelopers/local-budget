@@ -266,7 +266,10 @@ void main() {
       // the user's side. It does not exercise a branch in the widget, because
       // the widget has none — an earlier draft of this MR added one, and it was
       // dead code wearing a protection.
-      await repo.restoreEntry(row);
+      // #80: restoreEntry now takes the delete's payload, not a bare row. This
+      // test manufactures the raced state directly, so it builds the payload the
+      // way `deleteEntry` would have: the row plus whatever lines it had (none).
+      await repo.restoreEntry(EntryDeletion(entry: row, lineItems: const []));
       await tester.tap(find.byKey(const Key('entry-undo')));
       await tester.pumpAndSettle();
 
