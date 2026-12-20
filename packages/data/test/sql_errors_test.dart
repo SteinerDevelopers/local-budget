@@ -22,11 +22,28 @@
 /// and an Undo that returns normally while restoring nothing.
 library;
 
+import 'dart:ffi';
+
 import 'package:data/data.dart';
 import 'package:sqlite3/sqlite3.dart';
+import 'package:sqlite3/open.dart' as sqlite3_open;
 import 'package:test/test.dart';
 
 void main() {
+  // Runtimes ship libsqlite3.so.0 (SONAME); the bare libsqlite3.so symlink only
+  // exists with the -dev package, which CI images don't carry. This file opens a
+  // database directly rather than through AppDatabase, so it needs the stanza too
+  // — pipeline 1386 `data-test` failed all five tests here with "Failed to load
+  // dynamic library 'libsqlite3.so'" while the same file was green locally, because
+  // this box has the -dev symlink and the runner does not. The CI guard
+  // (`tools/ci/sqlite-loader-stanza.sh`) only greps files that mention AppDatabase,
+  // so it passed this one; the stanza cannot be shared because it is per-isolate
+  // and must precede the first open.
+  sqlite3_open.open.overrideFor(
+    sqlite3_open.OperatingSystem.linux,
+    () => DynamicLibrary.open('libsqlite3.so.0'),
+  );
+
   /// The DDL the probe used, so the codes under test are this driver's own and
   /// not a transcription. Measured 2026-12-20: PK ext=1555, UNIQUE ext=2067,
   /// CHECK ext=275, NOT NULL ext=1299 — all four with resultCode 19.
