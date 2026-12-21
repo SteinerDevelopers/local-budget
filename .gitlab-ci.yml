@@ -690,31 +690,21 @@ sonarqube-check:
   script:
     - |
       set -e
-      # First pass: let sonar-scanner download and extract its JRE (will fail on permission)
-      sonar-scanner \
-        -Dsonar.projectKey=steiner-budget \
-        -Dsonar.sources=app/lib,packages/billing/lib,packages/budget/lib,packages/capture/lib,packages/core/lib,packages/data/lib \
-        -Dsonar.tests=app/test,packages/billing/test,packages/budget/test,packages/capture/test,packages/core/test,packages/data/test \
-        -Dsonar.exclusions='**/*.g.dart,**/*.freezed.dart,**/generated/**,**/build/**,**/android/**,**/ios/**' \
-        -Dsonar.language=dart \
-        -Dsonar.host.url="$SONAR_HOST_URL" \
-        -Dsonar.login="$SONAR_TOKEN" \
-        -Dsonar.scanner.scanAll=false || true
+      # Sonar-scanner extracts its JRE to SONAR_USER_HOME/cache but the java binary lacks +x.
+      # Workaround: run once (extracts JRE, fails), chmod, run again (uses cached JRE).
       
-      # Fix JRE permissions — the extracted java binary lacks +x
-      find /tmp/sonar-home/cache -name java -type f -exec chmod +x {} \; 2>/dev/null || true
-      find /tmp/sonar-home/cache -path "*/bin/*" -type f -exec chmod +x {} \; 2>/dev/null || true
+      SCANNER_ARGS="-Dsonar.projectKey=steiner-budget -Dsonar.sources=app/lib,packages/billing/lib,packages/budget/lib,packages/capture/lib,packages/core/lib,packages/data/lib -Dsonar.tests=app/test,packages/billing/test,packages/budget/test,packages/capture/test,packages/core/test,packages/data/test -Dsonar.exclusions=**/*.g.dart,**/*.freezed.dart,**/generated/**,**/build/**,**/android/**,**/ios/** -Dsonar.language=dart -Dsonar.host.url=$SONAR_HOST_URL -Dsonar.token=$SONAR_TOKEN -Dsonar.scanner.scanAll=false"
       
-      # Second pass: now the JRE is executable, run the actual scan
-      sonar-scanner \
-        -Dsonar.projectKey=steiner-budget \
-        -Dsonar.sources=app/lib,packages/billing/lib,packages/budget/lib,packages/capture/lib,packages/core/lib,packages/data/lib \
-        -Dsonar.tests=app/test,packages/billing/test,packages/budget/test,packages/capture/test,packages/core/test,packages/data/test \
-        -Dsonar.exclusions='**/*.g.dart,**/*.freezed.dart,**/generated/**,**/build/**,**/android/**,**/ios/**' \
-        -Dsonar.language=dart \
-        -Dsonar.host.url="$SONAR_HOST_URL" \
-        -Dsonar.login="$SONAR_TOKEN" \
-        -Dsonar.scanner.scanAll=false
+      # First pass: extracts JRE, fails on permission
+      sonar-scanner $SCANNER_ARGS || true
+      
+      # Fix permissions on the extracted JRE
+      find /tmp/sonar-home/cache -name java -type f -exec chmod +x {} \;
+      find /tmp/sonar-home/cache -path "*/bin/*" -type f -exec chmod +x {} \;
+      find /tmp/sonar-home/cache -name "*.so" -type f -exec chmod +x {} \; 2>/dev/null || true
+      
+      # Second pass: JRE is now executable
+      sonar-scanner $SCANNER_ARGS
       
       # Copy sonar logs to project dir for artifact upload
       mkdir -p sonar-logs
