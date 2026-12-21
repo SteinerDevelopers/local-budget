@@ -22,10 +22,36 @@ RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends python3
 # Emulator + x86_64 Google-APIs system image (boots under the KVM device the
 # runner passes into job containers) + platforms covering the 3.44 floor's
 # compileSdk through current stable.
+#
+# android-37 is installed as `platforms;android-37.0` because that is the only
+# 37-series package this sdkmanager resolves, and it lands in a directory named
+# `android-37.0` carrying ExtensionLevel=22 — while Gradle maps `compileSdk = 37`
+# to the hash string `android-37` and fails with "Failed to find target" if that
+# exact directory is absent. Measured locally on 2026-12-21: the install alone
+# does not satisfy the build, so the base-SDK directory is synthesised from it
+# (ApiLevel=37, ExtensionLevel=0, IsBaseSdk=true) — the same shape
+# `platforms/android-36/source.properties` has. The emulator keeps booting the
+# android-36 system image; only the compile target moved.
 RUN set -eux; \
     yes | sdkmanager --licenses > /dev/null; \
     sdkmanager --install "emulator" "platforms;android-34" "platforms;android-35" \
-      "platforms;android-36" "ndk;28.2.13676358" "cmake;3.22.1" \
+      "platforms;android-36" "platforms;android-37.0" "ndk;28.2.13676358" "cmake;3.22.1" \
       "system-images;android-36;google_apis;x86_64" > /dev/null; \
+    SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"; \
+    if [ ! -d "$SDK/platforms" ]; then \
+      D="$(dirname "$(command -v sdkmanager)")"; \
+      while [ "$D" != "/" ] && [ ! -d "$D/platforms" ]; do D="$(dirname "$D")"; done; \
+      SDK="$D"; \
+    fi; \
+    test -d "$SDK/platforms" || { echo "no platforms dir found from sdkmanager at $(command -v sdkmanager)" >&2; exit 1; }; \
+    if [ ! -d "$SDK/platforms/android-37" ]; then \
+      cp -r "$SDK/platforms/android-37.0" "$SDK/platforms/android-37"; \
+      sed -i -e 's/^AndroidVersion\.ApiLevel=.*/AndroidVersion.ApiLevel=37/' \
+             -e 's/^AndroidVersion\.ExtensionLevel=.*/AndroidVersion.ExtensionLevel=0/' \
+             "$SDK/platforms/android-37/source.properties"; \
+      grep -q IsBaseSdk "$SDK/platforms/android-37/source.properties" \
+        || echo 'AndroidVersion.IsBaseSdk=true' >> "$SDK/platforms/android-37/source.properties"; \
+    fi; \
+    test -f "$SDK/platforms/android-37/android.jar"; \
     echo no | avdmanager create avd -n ci \
       -k "system-images;android-36;google_apis;x86_64" -d pixel_7

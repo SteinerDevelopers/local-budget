@@ -1086,11 +1086,38 @@ e2e-android:
   script:
     - |
       set -e
-      # The image bakes platforms 35+36 and the app compiles against 36
-      # (platform 37 is not published yet; share plugin pinned to 1.8.1).
-      # AGP's auto-install never satisfies a fresh container's own build, so
-      # anything new here must go into docker/e2e-android instead of a
-      # runtime sdkmanager call.
+      # The image bakes platforms 34-37 and the app compiles against 37
+      # (receive_sharing_intent 1.9.0 declares compileSdk 37; the base-SDK
+      # directory is synthesised in docker/e2e-android because sdkmanager only
+      # offers android-37.0, whose ExtensionLevel Gradle does not accept for a
+      # bare `compileSdk = 37`). The emulator still boots the android-36 image.
+      #
+      # The bake is the durable home for this, and both fleet members must be
+      # re-baked (runner 1 by hand per its Dockerfile, runner 2 via
+      # bake-e2e-image-r2). Until then the image on the host predates the change
+      # and `pull_policy: if-not-present` keeps serving it, so the same synthesis
+      # runs here at job time as a stop-gap: idempotent, a no-op once baked.
+      SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+      if [ ! -d "$SDK/platforms" ]; then
+        D="$(dirname "$(command -v sdkmanager)")"
+        while [ "$D" != "/" ] && [ ! -d "$D/platforms" ]; do D="$(dirname "$D")"; done
+        SDK="$D"
+      fi
+      if [ ! -d "$SDK/platforms/android-37" ]; then
+        echo "e2e image predates android-37 — synthesising the base platform at job time"
+        sdkmanager --install "platforms;android-37.0" > /dev/null || true
+        if [ ! -d "$SDK/platforms/android-37.0" ]; then
+          echo "sdkmanager did not provide platforms/android-37.0 under $SDK — re-bake the image" >&2
+          exit 1
+        fi
+        cp -r "$SDK/platforms/android-37.0" "$SDK/platforms/android-37"
+        sed -i -e 's/^AndroidVersion\.ApiLevel=.*/AndroidVersion.ApiLevel=37/' \
+               -e 's/^AndroidVersion\.ExtensionLevel=.*/AndroidVersion.ExtensionLevel=0/' \
+               "$SDK/platforms/android-37/source.properties"
+        grep -q IsBaseSdk "$SDK/platforms/android-37/source.properties" \
+          || echo 'AndroidVersion.IsBaseSdk=true' >> "$SDK/platforms/android-37/source.properties"
+      fi
+      test -f "$SDK/platforms/android-37/android.jar"
       emulator -avd ci -no-window -no-audio -no-boot-anim -no-snapshot-save \
         -gpu swiftshader_indirect -accel on > /tmp/emu.log 2>&1 &
       adb wait-for-device
@@ -1244,6 +1271,31 @@ e2e-android:
   variables:
     GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle-home"
   before_script:
+    - |
+      # android-37 stop-gap, identical to e2e-android's: the durable home is
+      # docker/e2e-android (re-bake both fleet members), but until then the host
+      # image predates it and if-not-present keeps serving it. Idempotent.
+      SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+      if [ ! -d "$SDK/platforms" ]; then
+        D="$(dirname "$(command -v sdkmanager)")"
+        while [ "$D" != "/" ] && [ ! -d "$D/platforms" ]; do D="$(dirname "$D")"; done
+        SDK="$D"
+      fi
+      if [ ! -d "$SDK/platforms/android-37" ]; then
+        echo "e2e image predates android-37 — synthesising the base platform at job time"
+        sdkmanager --install "platforms;android-37.0" > /dev/null || true
+        if [ ! -d "$SDK/platforms/android-37.0" ]; then
+          echo "sdkmanager did not provide platforms/android-37.0 under $SDK — re-bake the image" >&2
+          exit 1
+        fi
+        cp -r "$SDK/platforms/android-37.0" "$SDK/platforms/android-37"
+        sed -i -e 's/^AndroidVersion\.ApiLevel=.*/AndroidVersion.ApiLevel=37/' \
+               -e 's/^AndroidVersion\.ExtensionLevel=.*/AndroidVersion.ExtensionLevel=0/' \
+               "$SDK/platforms/android-37/source.properties"
+        grep -q IsBaseSdk "$SDK/platforms/android-37/source.properties" \
+          || echo 'AndroidVersion.IsBaseSdk=true' >> "$SDK/platforms/android-37/source.properties"
+      fi
+      test -f "$SDK/platforms/android-37/android.jar"
     - |
       # FIT-15-GiB CAP (owner 2026-11-05): VM2 was deliberately shrunk to
       # 15 GiB because the Proxmox host oversubscribes RAM across its VMs —
@@ -1646,8 +1698,15 @@ bake-e2e-image-r2:
     - docker build -t localbudget-e2e:latest docker/e2e-android
     - |
       docker run --rm localbudget-e2e:latest bash -lc \
-        'avdmanager list avd | grep -q "Name: ci" &&
+        'SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}";
+         if [ ! -d "$SDK/platforms" ]; then
+           D="$(dirname "$(command -v sdkmanager)")";
+           while [ "$D" != "/" ] && [ ! -d "$D/platforms" ]; do D="$(dirname "$D")"; done;
+           SDK="$D";
+         fi;
+         avdmanager list avd | grep -q "Name: ci" &&
          sdkmanager --list_installed | grep -q "platforms;android-36" &&
+         test -f "$SDK/platforms/android-37/android.jar" &&
          flutter --version | head -1 && echo AVD-AND-SDK-OK'
 
 # ── kit-release — publish the kit pair, then prove it came back ───────────────
