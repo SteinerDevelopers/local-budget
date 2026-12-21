@@ -1086,6 +1086,30 @@ e2e-android:
   script:
     - |
       set -e
+      # AGP 9.1.0 + android.builtInKotlin=true NPEs on JDK 21 (the base image's
+      # default). Install JDK 17 at job time until the image is re-baked with it.
+      # Measured: pipelines 1399/1401/1402/1403 all NPE at assembleFreeDebug on
+      # java-21-openjdk-amd64; local JDK 17 builds fine with the flag on.
+      if [ ! -d /usr/lib/jvm/java-17-openjdk-amd64 ]; then
+        echo "e2e image predates JDK 17 — installing at job time"
+        apt-get update -qq > /dev/null 2>&1 || true
+        apt-get install -y -qq --no-install-recommends openjdk-17-jdk-headless > /dev/null 2>&1 || true
+      fi
+      if [ -d /usr/lib/jvm/java-17-openjdk-amd64 ]; then
+        export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+        export PATH="$JAVA_HOME/bin:$PATH"
+      fi
+      # Stale Gradle daemon + modules cache from builtInKotlin=false builds NPEs
+      # when the flag flips to true (pipelines 1409/1410: NPE on JDK 17 with a warm
+      # .gradle-home; local cold-cache build succeeds in 481s). Wipe the entire
+      # GRADLE_USER_HOME so Gradle re-downloads and re-configures from scratch.
+      GH="${GRADLE_USER_HOME:-$CI_PROJECT_DIR/.gradle-home}"
+      if [ -d "$GH" ]; then
+        for g in "$GH"/wrapper/dists/*/*/gradle-*/bin/gradle; do
+          [ -x "$g" ] && "$g" --stop > /dev/null 2>&1 || true
+        done
+        rm -rf "$GH"
+      fi
       # The image bakes platforms 34-37 and the app compiles against 37
       # (receive_sharing_intent 1.9.0 declares compileSdk 37; the base-SDK
       # directory is synthesised in docker/e2e-android because sdkmanager only
@@ -1272,6 +1296,25 @@ e2e-android:
     GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle-home"
   before_script:
     - |
+      # JDK 17 stop-gap, identical to e2e-android's: AGP 9.1.0 + builtInKotlin=true
+      # NPEs on JDK 21. Install at job time until the image is re-baked.
+      if [ ! -d /usr/lib/jvm/java-17-openjdk-amd64 ]; then
+        apt-get update -qq > /dev/null 2>&1 || true
+        apt-get install -y -qq --no-install-recommends openjdk-17-jdk-headless > /dev/null 2>&1 || true
+      fi
+      if [ -d /usr/lib/jvm/java-17-openjdk-amd64 ]; then
+        export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+        export PATH="$JAVA_HOME/bin:$PATH"
+      fi
+      # Stale Gradle daemon + modules cache from builtInKotlin=false builds NPEs
+      # when the flag flips to true (pipelines 1409/1410). Same fix as e2e-android.
+      GH="${GRADLE_USER_HOME:-$CI_PROJECT_DIR/.gradle-home}"
+      if [ -d "$GH" ]; then
+        for g in "$GH"/wrapper/dists/*/*/gradle-*/bin/gradle; do
+          [ -x "$g" ] && "$g" --stop > /dev/null 2>&1 || true
+        done
+        rm -rf "$GH"
+      fi
       # android-37 stop-gap, identical to e2e-android's: the durable home is
       # docker/e2e-android (re-bake both fleet members), but until then the host
       # image predates it and if-not-present keeps serving it. Idempotent.
