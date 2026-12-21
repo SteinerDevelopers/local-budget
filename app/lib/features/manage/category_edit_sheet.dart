@@ -202,14 +202,15 @@ class _CategoryEditState extends State<_CategoryEdit> {
   /// one transaction and a failure left the ledger exactly as deleted, and a
   /// second tap on a busy store usually lands.
   ///
-  /// What to say when the undo fails *for good* is a user-facing sentence,
-  /// which is the owner's gate (Law 4) and filed as an open question rather
-  /// than improvised here; the app's answer until then is to keep offering
-  /// the action instead of claiming silence.
+  /// #75 owner wording (2026-12-20): on retry failure, say what happened
+  /// and keep offering; the terminal bar names the category and points to
+  /// where to recreate it. Mirrors the ledger's "Could not undo — nothing
+  /// was restored." pattern so the app has one voice.
   SnackBar _undoableBar(
     CategoryDeleteResult fallen,
-    ScaffoldMessengerState messenger,
-  ) {
+    ScaffoldMessengerState messenger, {
+    bool failed = false,
+  }) {
     Future<void> undo() async {
       try {
         await widget.repository.restoreCategory(fallen.undo);
@@ -220,17 +221,22 @@ class _CategoryEditState extends State<_CategoryEdit> {
         // `mounted` first is the honest form of "the offer goes away when
         // there is nowhere left to put it".
         if (messenger.mounted) {
-          messenger.showSnackBar(_undoableBar(fallen, messenger));
+          messenger.showSnackBar(_undoableBar(fallen, messenger, failed: true));
         }
       }
     }
 
+    final name = fallen.impact.category;
     return SnackBar(
-      key: const Key('category-deleted'),
+      key: Key(failed ? 'category-undo-failed' : 'category-deleted'),
       duration: undoWindow,
-      content: Text(_snackBody(fallen.impact)),
+      content: Text(
+        failed
+            ? 'Could not undo — $name is still deleted.'
+            : _snackBody(fallen.impact),
+      ),
       action: SnackBarAction(
-        key: const Key('category-delete-undo'),
+        key: Key(failed ? 'category-undo-retry' : 'category-delete-undo'),
         label: 'Undo',
         onPressed: undo,
       ),
