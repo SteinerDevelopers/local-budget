@@ -694,13 +694,7 @@ sonarqube-check:
   script:
     - |
       set -e
-      cd app
-      flutter pub get
-      cd ..
-      for pkg in packages/*/; do
-        cd "$pkg" && flutter pub get && cd ../..
-      done
-      # Run sonar-scanner with project properties
+      # Run sonar-scanner with project properties (no pub get needed — sonar analyzes source, not compiled output)
       sonar-scanner \
         -Dsonar.projectKey=steiner-budget \
         -Dsonar.sources=app/lib,packages/billing/lib,packages/budget/lib,packages/capture/lib,packages/core/lib,packages/data/lib \
