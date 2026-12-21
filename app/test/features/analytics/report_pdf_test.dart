@@ -80,7 +80,7 @@ void main() {
     final bytes = await ReportPdf.build(
       ReportData(
         rangeLabel: 'Nov 2026',
-        generatedAt: DateTime(2026, 12, 1),
+        generatedAt: DateTime(2026, 12),
         currency: Currency.resolve('JPY'),
         spentMinor: 0,
         incomeMinor: 0,

@@ -24,28 +24,22 @@ import 'package:capture/capture.dart';
 import 'package:core/core.dart';
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
-
-import '../../design/panel_add_bar.dart';
-import '../../design/tokens.dart';
-import '../capture/capture_intake.dart';
-import '../capture/capture_services.dart';
-import '../capture/capture_source_sheet.dart';
-import '../capture/scanner_consent.dart';
-import '../manage/icon_registry.dart';
-import 'bill_detail_sheet.dart';
-import 'bill_editor_sheet.dart';
-import 'bills_service.dart';
+import 'package:local_budget/design/panel_add_bar.dart';
+import 'package:local_budget/design/tokens.dart';
+import 'package:local_budget/features/bills/bill_detail_sheet.dart';
+import 'package:local_budget/features/bills/bill_editor_sheet.dart';
+import 'package:local_budget/features/bills/bills_service.dart';
+import 'package:local_budget/features/capture/capture_intake.dart';
+import 'package:local_budget/features/capture/capture_services.dart';
+import 'package:local_budget/features/capture/capture_source_sheet.dart';
+import 'package:local_budget/features/capture/scanner_consent.dart';
+import 'package:local_budget/features/manage/icon_registry.dart';
 
 /// The Bills slot inside the budgets sheet (§2.1). Dumb: the parent owns
 /// loading; every mutation returns and the parent reloads.
 class BillsTab extends StatelessWidget {
   const BillsTab({
-    super.key,
-    required this.repository,
-    required this.bills,
-    required this.currency,
-    required this.categories,
-    required this.onChanged,
+    required this.repository, required this.bills, required this.currency, required this.categories, required this.onChanged, super.key,
     this.capture,
   });
 
@@ -198,13 +192,7 @@ const String _openEditor = 'edit';
 /// silently mis-added. The bill is never written by the document alone.
 class _AddFromDocumentButton extends StatefulWidget {
   const _AddFromDocumentButton({
-    super.key,
-    required this.capture,
-    required this.repository,
-    required this.currency,
-    required this.categories,
-    required this.onChanged,
-    required this.compact,
+    required this.capture, required this.repository, required this.currency, required this.categories, required this.onChanged, required this.compact, super.key,
   });
 
   final CaptureServices capture;

@@ -16,11 +16,10 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:core/core.dart';
+import 'package:data/src/csv_import.dart';
+import 'package:data/src/database.dart';
+import 'package:data/src/ledger_repository.dart';
 import 'package:xml/xml.dart';
-
-import 'csv_import.dart';
-import 'database.dart';
-import 'ledger_repository.dart';
 
 /// A document the parser refuses outright (not XML, unknown currency…).
 /// The wizard shows [message] verbatim — it must name the way out.
@@ -80,7 +79,8 @@ final RegExp _ofxDate = RegExp(r'^(\d{4})(\d{2})(\d{2})');
 /// [parseDateWithFormat]'s round-trip check and the statement path through
 /// `_resolveDate`; this is that check (review T).
 DateTime? _calendarDate(RegExpMatch m) {
-  final mo = int.parse(m.group(2)!), d = int.parse(m.group(3)!);
+  final mo = int.parse(m.group(2)!);
+  final d = int.parse(m.group(3)!);
   final cand = DateTime.utc(int.parse(m.group(1)!), mo, d);
   return cand.month == mo && cand.day == d ? cand : null;
 }
@@ -258,7 +258,7 @@ class OfxImport {
       final duplicate =
           (t.fitId != null &&
               (seenExternal.contains(t.fitId) ||
-                  fileSeen.contains(t.fitId!))) ||
+                  fileSeen.contains(t.fitId))) ||
           (t.fitId == null &&
               (seenTuple.contains(tuple) || fileSeen.contains(tuple)));
       if (t.fitId != null) fileSeen.add(t.fitId!);

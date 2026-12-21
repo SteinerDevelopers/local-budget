@@ -21,7 +21,7 @@ import 'package:capture/capture.dart';
 import 'package:core/core.dart';
 import 'package:test/test.dart';
 
-final usd = Currency.resolve('USD');
+final Currency usd = Currency.resolve('USD');
 
 const grocery = [
   'FRESH MART #204',
@@ -125,7 +125,7 @@ void main() {
 
   group('tier-3 gating', () {
     test('confident draft short-circuits — structurer never called', () async {
-      final st = CountingStructurer(reply: null);
+      final st = CountingStructurer();
       await pipe(extractor: FakeExtractor(grocery), structurer: st)
           .fromImage(img);
       expect(st.calls, 0);
@@ -149,7 +149,7 @@ void main() {
     });
 
     test('device without Nano: isAvailable false costs nothing', () async {
-      final st = CountingStructurer(available: false, reply: null);
+      final st = CountingStructurer(available: false);
       final draft = await pipe(
         extractor: FakeExtractor(['STORE', 'NO NUMBERS HERE']),
         structurer: st,
@@ -161,7 +161,7 @@ void main() {
 
     test('structurer returning null leaves the heuristic draft untouched',
         () async {
-      final st = CountingStructurer(reply: null);
+      final st = CountingStructurer();
       final draft = await pipe(
         extractor: FakeExtractor(['STORE', 'NO NUMBERS HERE']),
         structurer: st,

@@ -16,6 +16,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter/services.dart';
+import 'package:local_budget/features/widgets/widget_snapshot_service.dart' show WidgetSnapshotService;
 
 /// Dart client for the widget bridge (`dev.steiner.local_budget/widget`).
 /// Thin on purpose: the aggregates live in [WidgetSnapshotService], the

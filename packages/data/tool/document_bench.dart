@@ -84,29 +84,31 @@ void main(List<String> args) {
   final now = DateTime.parse(
     (manifest['benchNow'] as String?) ?? DateTime.now().toIso8601String(),
   );
-  final images = (manifest['images'] as List).cast<Map<String, Object?>>();
+  final images = (manifest['images']! as List).cast<Map<String, Object?>>();
 
   final rows = _Tally();
   final perScript = <String, _Tally>{};
   final amounts = _Tally();
   final dueDates = _Tally();
-  var statements = 0, bills = 0, unparsable = 0;
+  var statements = 0;
+  var bills = 0;
+  var unparsable = 0;
 
   for (final img in images) {
     final kind = img['kind'] as String?;
     if (kind != 'statement' && kind != 'bill') continue;
-    final lines = (img['lines'] as List).cast<String>();
-    final currency = Currency.resolve(img['currency'] as String);
+    final lines = (img['lines']! as List).cast<String>();
+    final currency = Currency.resolve(img['currency']! as String);
 
     if (kind == 'statement') {
       statements++;
-      final exp = (img['expected'] as Map)['rows'] as List;
+      final exp = (img['expected']! as Map)['rows'] as List;
       final expected = [
         for (final r in exp.cast<Map<String, Object?>>())
           (
-            _epochDay(DateTime.parse(r['date'] as String)),
-            r['minor'] as int,
-            r['isIncome'] as bool,
+            _epochDay(DateTime.parse(r['date']! as String)),
+            r['minor']! as int,
+            r['isIncome']! as bool,
           ),
       ];
       final taken = List.filled(expected.length, false);
@@ -117,7 +119,7 @@ void main(List<String> args) {
       );
       if (parse == null) unparsable++;
       final got = parse?.rows ?? const [];
-      final t = perScript.putIfAbsent('${img['script']}', () => _Tally());
+      final t = perScript.putIfAbsent('${img['script']}', _Tally.new);
       for (final p in got) {
         t.predicted++;
         rows.predicted++;
@@ -139,7 +141,7 @@ void main(List<String> args) {
       rows.expected += expected.length;
     } else {
       bills++;
-      final exp = img['expected'] as Map<String, Object?>;
+      final exp = img['expected']! as Map<String, Object?>;
       final draft = BillDraft.draft(lines, currency: currency, now: now);
       amounts.expected++;
       dueDates.expected++;
@@ -151,7 +153,7 @@ void main(List<String> args) {
       final due = draft.dueDate;
       if (due != null) {
         dueDates.predicted++;
-        final want = DateTime.parse(exp['dueDate'] as String);
+        final want = DateTime.parse(exp['dueDate']! as String);
         if (due.year == want.year &&
             due.month == want.month &&
             due.day == want.day) {
@@ -171,7 +173,7 @@ void main(List<String> args) {
 
   stdout.writeln(
     'E11 document bench — $statements statements, $bills bills'
-    ' (${unparsable} refused outright) from $corpusDir',
+    ' ($unparsable refused outright) from $corpusDir',
   );
   for (final e in perScript.entries) {
     line('rows/${e.key}', e.value);

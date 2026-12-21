@@ -111,7 +111,7 @@ void main() {
   testWidgets('Year: twelve bars, the drawn average, table reading', (
     tester,
   ) async {
-    final (db: db, repo: repo) = freshRepo();
+    final (: db, : repo) = freshRepo();
     final food = await repo.addCategory('Food');
     await spend(
       repo,
@@ -168,7 +168,7 @@ void main() {
   });
 
   testWidgets('Year stepper walks back; next re-opens', (tester) async {
-    final (db: db, repo: repo) = freshRepo();
+    final (: db, : repo) = freshRepo();
     await pumpReports(tester, repo);
     await toYear(tester);
 
@@ -191,7 +191,7 @@ void main() {
   testWidgets('Bar tap hands the month off to the Month segment', (
     tester,
   ) async {
-    final (db: db, repo: repo) = freshRepo();
+    final (: db, : repo) = freshRepo();
     final food = await repo.addCategory('Food');
     await spend(
       repo,
@@ -215,7 +215,7 @@ void main() {
 
     // §2.2 state handoff: Month segment, January, its KPI strip loaded.
     expect(
-      find.text(monthTitle(monthIndexOf(DateTime(now.year, 1)))),
+      find.text(monthTitle(monthIndexOf(DateTime(now.year)))),
       findsOne,
     );
     expect(
@@ -232,7 +232,7 @@ void main() {
   testWidgets('Actual: bar-vs-marker rows from the Budgets statuses', (
     tester,
   ) async {
-    final (db: db, repo: repo) = freshRepo();
+    final (: db, : repo) = freshRepo();
     final food = await repo.addCategory('Food');
     final zero = await repo.addCategory('Zero');
     // §2.3: the pinned overall row renders only when an overall target
@@ -277,7 +277,7 @@ void main() {
   testWidgets('Actual with rollover: ghost marker at the carried limit', (
     tester,
   ) async {
-    final (db: db, repo: repo) = freshRepo();
+    final (: db, : repo) = freshRepo();
     final food = await repo.addCategory('Food');
     await repo.setBudgetRollover(true);
     // Last month overran by 4000 → this month's available limit is 6000.
@@ -314,7 +314,7 @@ void main() {
   testWidgets('Actual empty-state CTA pops to the Budgets sheet', (
     tester,
   ) async {
-    final (db: db, repo: repo) = freshRepo();
+    final (: db, : repo) = freshRepo();
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light(),
@@ -352,7 +352,7 @@ void main() {
   });
 
   testWidgets('Home month header opens Reports', (tester) async {
-    final (db: db, repo: repo) = freshRepo();
+    final (: db, : repo) = freshRepo();
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light(),
@@ -373,7 +373,7 @@ void main() {
   testWidgets('Budgets sheet icon opens Reports on the Actual segment', (
     tester,
   ) async {
-    final (db: db, repo: repo) = freshRepo();
+    final (: db, : repo) = freshRepo();
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light(),

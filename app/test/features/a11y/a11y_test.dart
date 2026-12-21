@@ -164,7 +164,7 @@ void main() {
       expect(
         tester.getSemantics(find.byType(TransactionRow)),
         matchesSemantics(
-          label: 'Salary, +\$2,400.00, Fri 9 May',
+          label: r'Salary, +$2,400.00, Fri 9 May',
           isButton: true,
           children: <Matcher>[],
         ),
@@ -186,15 +186,15 @@ void main() {
       // Words INCOME / EXPENSES / NET ride along with the amounts.
       expect(
         tester.getSemantics(find.text('INCOME')),
-        matchesSemantics(label: 'Income \$2,400.00', children: <Matcher>[]),
+        matchesSemantics(label: r'Income $2,400.00', children: <Matcher>[]),
       );
       expect(
         tester.getSemantics(find.text('EXPENSES')),
-        matchesSemantics(label: 'Expenses \$99.50', children: <Matcher>[]),
+        matchesSemantics(label: r'Expenses $99.50', children: <Matcher>[]),
       );
       expect(
         tester.getSemantics(find.text('NET')),
-        matchesSemantics(label: 'Net \$2,300.50', children: <Matcher>[]),
+        matchesSemantics(label: r'Net $2,300.50', children: <Matcher>[]),
       );
       handle.dispose();
     });
@@ -353,11 +353,11 @@ void main() {
 
         expect(
           tester.getSemantics(find.byKey(Key('donut-slice-${ids.food}'))),
-          isSemantics(label: 'Food, \$30.00, 30%'),
+          isSemantics(label: r'Food, $30.00, 30%'),
         );
         expect(
           tester.getSemantics(find.byKey(Key('donut-slice-${ids.rent}'))),
-          isSemantics(label: 'Rent, \$70.00, 70%'),
+          isSemantics(label: r'Rent, $70.00, 70%'),
         );
         handle.dispose();
       } finally {
@@ -419,7 +419,7 @@ void main() {
 
         expect(
           tester.getSemantics(find.byKey(Key('actual-semantics-${ids.food}'))),
-          isSemantics(label: '\$30.00 of \$300.00 for Food'),
+          isSemantics(label: r'$30.00 of $300.00 for Food'),
         );
         handle.dispose();
       } finally {

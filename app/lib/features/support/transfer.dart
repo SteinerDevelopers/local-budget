@@ -20,7 +20,7 @@ import 'dart:io';
 import 'package:data/data.dart';
 import 'package:flutter/services.dart';
 
-import '../../version.dart';
+import 'package:local_budget/version.dart';
 
 /// E6 §3 free→paid transfer, Dart side of `dev.steiner.local_budget/transfer`.
 /// The free app *stages* an encrypted snapshot (its Dart writes bytes through
@@ -95,8 +95,8 @@ class ChannelFreeTransfer implements FreeTransfer {
     final meta = await _ch.invokeMethod<Map<Object?, Object?>>('snapshotMeta');
     if (meta == null) return null;
     return (
-      size: (meta['size'] as num).toInt(),
-      mtimeMs: (meta['mtimeMs'] as num).toInt(),
+      size: (meta['size']! as num).toInt(),
+      mtimeMs: (meta['mtimeMs']! as num).toInt(),
     );
   }
 }

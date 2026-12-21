@@ -19,7 +19,7 @@ import 'package:data/data.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../../design/tokens.dart';
+import 'package:local_budget/design/tokens.dart';
 
 /// E5 §7: the passive integrity surface. A boot-time `DbIntegrity.check`
 /// problem report gets *one* quiet amber banner in Manage — no dialog, no
@@ -27,7 +27,7 @@ import '../../design/tokens.dart';
 /// expands the raw problem lines (selectable for support, no telemetry to
 /// send them anywhere).
 class IntegrityBanner extends StatelessWidget {
-  const IntegrityBanner({super.key, required this.listenable});
+  const IntegrityBanner({required this.listenable, super.key});
 
   final ValueListenable<IntegrityReport?> listenable;
 

@@ -15,6 +15,9 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+import 'package:core/core.dart' show Money;
+import 'package:core/src/money.dart' show Money;
+
 /// ISO-4217 currency metadata needed by [Money].
 ///
 /// Decision 6: the base currency is set once per device; every stored amount

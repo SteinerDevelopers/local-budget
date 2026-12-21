@@ -25,12 +25,11 @@ import 'dart:typed_data';
 
 import 'package:data/data.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:local_budget/features/cloud/cloud_config.dart';
+import 'package:local_budget/features/cloud/cloud_hub.dart';
+import 'package:local_budget/features/cloud/secret_store.dart';
+import 'package:local_budget/version.dart';
 import 'package:workmanager/workmanager.dart';
-
-import '../../version.dart';
-import 'cloud_config.dart';
-import 'cloud_hub.dart';
-import 'secret_store.dart';
 
 /// The one production hub composition (main + the §3.3 background
 /// isolate build it identically — same file, same keystore). The Android

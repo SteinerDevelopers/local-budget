@@ -21,12 +21,11 @@
 // range-scoped category totals and the ledger rows under the CSV's own
 // column rules. One repository read, two renderers — the exports can never
 // disagree with each other or with the screen.
-import 'package:budget/budget.dart' show DayRange;
+import 'package:budget/budget.dart' show DayRange, ReportEngine;
 import 'package:core/core.dart' show AppClock, Currency;
 import 'package:data/data.dart';
-
-import '../reports/reports_service.dart';
-import 'analytics_service.dart';
+import 'package:local_budget/features/analytics/analytics_service.dart';
+import 'package:local_budget/features/reports/reports_service.dart';
 
 /// Assembles the plain [ReportData] model both §2.3 renderers consume.
 class ReportExportService {
@@ -101,7 +100,7 @@ class ReportExportService {
             ? b.value.compareTo(a.value)
             : a.key.compareTo(b.key),
       );
-    final total = ranked.fold(0, (int s, e) => s + e.value);
+    final total = ranked.fold(0, (s, e) => s + e.value);
     if (total <= 0) return const [];
     final result = <ReportCategoryRow>[];
     var assigned = 0;

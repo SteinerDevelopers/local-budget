@@ -30,21 +30,20 @@ import 'package:core/core.dart' show AppClock, Money;
 import 'package:data/data.dart' show LedgerRepository, ReportWorkbook;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
-
-import '../../design/tokens.dart';
-import '../../flavor.dart';
-import '../bills/bill_editor_sheet.dart';
-import '../manage/io.dart';
-import 'analytics_service.dart';
-import 'range_sheet.dart';
-import 'report_export_service.dart';
-import 'report_pdf.dart';
+import 'package:local_budget/design/tokens.dart';
+import 'package:local_budget/features/analytics/analytics_service.dart';
+import 'package:local_budget/features/analytics/range_sheet.dart';
+import 'package:local_budget/features/analytics/report_export_service.dart';
+import 'package:local_budget/features/analytics/report_pdf.dart';
+import 'package:local_budget/features/bills/bill_editor_sheet.dart';
+import 'package:local_budget/features/manage/io.dart';
+import 'package:local_budget/flavor.dart';
 
 /// Renders [child] only in the pro flavor (§5: the free build shows no
 /// trio affordance at all). Cheap, build-time-ish check re-evaluated per
 /// build — [FeatureFlags.proTrio] is a compile-time flavor fact.
 class ProTrioGate extends StatelessWidget {
-  const ProTrioGate({super.key, required this.child});
+  const ProTrioGate({required this.child, super.key});
 
   final Widget child;
 
@@ -69,8 +68,7 @@ enum _ReportFormat { pdf, xlsx }
 
 class InsightsView extends StatefulWidget {
   const InsightsView({
-    super.key,
-    required this.repository,
+    required this.repository, super.key,
     this.io = const RealIo(),
   });
 
@@ -381,7 +379,7 @@ class _TrendChart extends StatelessWidget {
                     gridData: const FlGridData(show: false),
                     borderData: FlBorderData(show: false),
                     titlesData: const FlTitlesData(show: false),
-                    barTouchData: BarTouchData(enabled: false),
+                    barTouchData: const BarTouchData(enabled: false),
                     barGroups: [
                       for (var i = 0; i < buckets.length; i++)
                         BarChartGroupData(

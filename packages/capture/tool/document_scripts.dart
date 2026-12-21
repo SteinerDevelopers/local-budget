@@ -167,7 +167,7 @@ StatementScript makeStatement(String script, Random rnd) {
     lines.add('${_ruDate(date, ru)} $desc ${income ? amt : plain} $bal');
   }
   return StatementScript(
-      script: script, currency: ru ? 'RUB' : 'USD', lines: lines, rows: rows);
+      script: script, currency: ru ? 'RUB' : 'USD', lines: lines, rows: rows,);
 }
 
 String _ruDate(DateTime d, bool ru) => ru
@@ -217,5 +217,5 @@ BillScript makeBill(Random rnd) {
       lines: lines,
       payee: payee,
       amountCents: amount,
-      dueDate: due);
+      dueDate: due,);
 }

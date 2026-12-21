@@ -19,11 +19,12 @@ dependencies:
   pointycastle: ^3.9.1
   xml: ^6.6.1
 
+  sqlite3: any
 dev_dependencies:
   build_runner: ^2.4.0
   drift_dev: ^2.28.0
-  sqlite3: ^2.9.0
   test: ^1.25.0
   lints: ^6.0.0
   # E7b §6 — in-test WebDAV server for the transport tests.
   shelf: ^1.4.0
+  very_good_analysis: ^11.0.0

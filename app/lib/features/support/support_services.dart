@@ -20,8 +20,8 @@ import 'dart:io';
 import 'package:billing/billing.dart';
 import 'package:data/data.dart';
 
-import 'iap_gateway.dart';
-import 'transfer.dart';
+import 'package:local_budget/features/support/iap_gateway.dart';
+import 'package:local_budget/features/support/transfer.dart';
 
 /// Dev/test builds may pin the fake gateway with
 /// `--dart-define=FAKE_BILLING=true` (drives widget runs and manual QA

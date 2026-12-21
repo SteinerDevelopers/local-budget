@@ -27,17 +27,16 @@ import 'package:core/core.dart' show AppClock, BillFrequencyHint, Currency;
 // declarations, which a `show` clause would hide.
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
-
-import '../../design/tokens.dart';
-import '../ledger/ledger_screen.dart' show monthIndexOf, monthTitle;
-import '../manage/icon_registry.dart';
-import '../quickadd/amount_display.dart';
-import '../quickadd/amount_pad.dart';
-import '../quickadd/category_chips.dart';
-import '../quickadd/keypad.dart';
-import '../quickadd/quick_add_sheet.dart' show CategoryOption;
-import 'bill_notifier.dart';
-import 'bills_service.dart';
+import 'package:local_budget/design/tokens.dart';
+import 'package:local_budget/features/bills/bill_notifier.dart';
+import 'package:local_budget/features/bills/bills_service.dart';
+import 'package:local_budget/features/ledger/ledger_screen.dart' show monthIndexOf, monthTitle;
+import 'package:local_budget/features/manage/icon_registry.dart';
+import 'package:local_budget/features/quickadd/amount_display.dart';
+import 'package:local_budget/features/quickadd/amount_pad.dart';
+import 'package:local_budget/features/quickadd/category_chips.dart';
+import 'package:local_budget/features/quickadd/keypad.dart';
+import 'package:local_budget/features/quickadd/quick_add_sheet.dart' show CategoryOption;
 
 /// Add-mode head start: an E7 Insights suggestion (§2.2) or an E11 bill
 /// document. The merchant and amount arrive filled; the owner still taps

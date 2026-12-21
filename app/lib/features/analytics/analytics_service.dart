@@ -31,7 +31,7 @@ import 'package:budget/budget.dart';
 import 'package:core/core.dart' show Currency;
 import 'package:data/data.dart';
 
-import '../reports/reports_service.dart';
+import 'package:local_budget/features/reports/reports_service.dart';
 
 /// What the range sheet offers (E7 §2.1: "presets plus custom dates").
 enum RangePreset {

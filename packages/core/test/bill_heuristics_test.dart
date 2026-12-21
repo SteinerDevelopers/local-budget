@@ -70,7 +70,7 @@ void main() {
     test('a bill due three days ago is still draftable', () {
       // Day-first reading: 01/11 = the 1st of November.
       final r = BillDraft.guessDueDate(['DUE DATE 01/11/2026'], now: now);
-      expect(r?.date, DateTime.utc(2026, 11, 1));
+      expect(r?.date, DateTime.utc(2026, 11));
     });
 
     test('year-less period end borrows the year and floats', () {
@@ -84,7 +84,7 @@ void main() {
       // proximity belt the period fallback trusts its float against.
       expect(
         BillDraft.guessDueDate(['BILLING PERIOD 01/01/2027 - 01/31/2027'],
-            now: now),
+            now: now,),
         isNull,
       );
     });
@@ -98,38 +98,38 @@ void main() {
 
     test('monthly vocabulary is high', () {
       expect(freq(['BILLING CYCLE: MONTHLY']),
-          (BillFrequencyHint.monthly, FieldConfidence.high));
+          (BillFrequencyHint.monthly, FieldConfidence.high),);
     });
 
     test('annual wording reads yearly', () {
       expect(freq(['ANNUAL SERVICE FEE']),
-          (BillFrequencyHint.yearly, FieldConfidence.high));
+          (BillFrequencyHint.yearly, FieldConfidence.high),);
     });
 
     test('quarterly is quarterly now that the engine has the rung (e12)', () {
       expect(freq(['QUARTERLY INSTALLMENT']),
-          (BillFrequencyHint.quarterly, FieldConfidence.high));
+          (BillFrequencyHint.quarterly, FieldConfidence.high),);
       expect(freq(['BILLING: EVERY THREE MONTHS']),
-          (BillFrequencyHint.quarterly, FieldConfidence.high));
+          (BillFrequencyHint.quarterly, FieldConfidence.high),);
     });
 
     test('biweekly vocabulary reads biweekly (e12 §1)', () {
       expect(freq(['BILLED BIWEEKLY']),
-          (BillFrequencyHint.biweekly, FieldConfidence.high));
+          (BillFrequencyHint.biweekly, FieldConfidence.high),);
       expect(freq(['Payment every 2 weeks']),
-          (BillFrequencyHint.biweekly, FieldConfidence.high));
+          (BillFrequencyHint.biweekly, FieldConfidence.high),);
       expect(freq(['BI-WEEKLY SERVICE CHARGE']),
-          (BillFrequencyHint.biweekly, FieldConfidence.high));
+          (BillFrequencyHint.biweekly, FieldConfidence.high),);
     });
 
     test('weekly reads weekly', () {
       expect(freq(['WEEKLY DELIVERY']),
-          (BillFrequencyHint.weekly, FieldConfidence.high));
+          (BillFrequencyHint.weekly, FieldConfidence.high),);
     });
 
     test('no vocabulary leaves monthly at low', () {
       expect(freq(['ACME POWER', 'TOTAL 40.00']),
-          (BillFrequencyHint.monthly, FieldConfidence.low));
+          (BillFrequencyHint.monthly, FieldConfidence.low),);
     });
   });
 
@@ -186,7 +186,7 @@ void main() {
           'Payment Due. For more details, see the Citi Flex Plan details',
           'Late Payment Warning:',
           'If we do not receive your Minimum Payment',
-          'by the date listed above, you may have to pay a late fee of up to \$41',
+          r'by the date listed above, you may have to pay a late fee of up to $41',
           'Minimum Payment Warning:',
           'If you make only the minimum payment each period,',
           'Account Summary',
@@ -218,8 +218,8 @@ void main() {
       final d = BillDraft.draft(
         [
           'CHASE FREEDOM CARD',
-          'MINIMUM PAYMENT DUE: \$42.50',
-          'BALANCE DUE \$1,200.00',
+          r'MINIMUM PAYMENT DUE: $42.50',
+          r'BALANCE DUE $1,200.00',
           'DUE DATE 11/20/2026',
         ],
         currency: usd,
@@ -237,7 +237,7 @@ void main() {
           'CITI CARD ACCOUNT',
           'Minimum Payment Warning: If you make only the minimum payment',
           'you will pay more in interest and it will take you longer.',
-          'NEW BALANCE \$250.00',
+          r'NEW BALANCE $250.00',
         ],
         currency: usd,
         now: now,
@@ -300,7 +300,7 @@ void main() {
       'Code ID: MSN00001',
       'Pay By Phone (800) 841-4236',
       'Statement Date Account # AMOUNT DUE',
-      '10/16/26 647760 \$36.00',
+      r'10/16/26 647760 $36.00',
       '111300006477600000003600',
       'JANE Q PUBLIC 647760',
       '12 Main St',
@@ -315,7 +315,7 @@ void main() {
       'PO Box 830525 Dept SF128',
       'Enter Complete URL www.cPavit0nline.com',
       'Code ID: MSN00001 Access#: 19803282-1-6282',
-      'Statement Date Account # AMOUNT DUE 10/16/26 647760 \$36.00',
+      r'Statement Date Account # AMOUNT DUE 10/16/26 647760 $36.00',
       '111300006477600000003600 JANE Q PUBLIC 647760',
       'MAKE CHECK PAYABLE AND REMIT TO:',
       'Riverbend Imaging Associates PA',
@@ -341,7 +341,7 @@ void main() {
 
     test('a paper heading with no remit block leaves the payee empty', () {
       final d = BillDraft.draft(
-        ['MEDICAL STATEMENT OF SERVICE', 'AMOUNT DUE \$36.00'],
+        ['MEDICAL STATEMENT OF SERVICE', r'AMOUNT DUE $36.00'],
         currency: usd,
         now: now,
       );
@@ -365,7 +365,7 @@ void main() {
       'Birmingham AL 35283-0525',
       'Toll Free: (800) 841-4236',
       'Statement Date 10/16/26',
-      'AMOUNT DUE \$36.00',
+      r'AMOUNT DUE $36.00',
       'NAKE CHECK PAYABLE AND REMIT T0:', // the small blue label, garbled
       provider,
       'PO Box 830525 Dept #SF128',
@@ -399,7 +399,7 @@ void main() {
         [
           'CITI CARDS',
           'PAYMENT DUE DATE 01/26/XX',
-          'MINIMUM PAYMENT \$594.67',
+          r'MINIMUM PAYMENT $594.67',
           'MAKE ALL CHECKS PAYABLE TO CITI CARDSs.',
         ],
         currency: usd,
@@ -422,7 +422,7 @@ void main() {
           'MAKE CHECK PAYABLE AND REMIT TO:',
           'Honoraville AL 36042-5304',
           provider,
-          'AMOUNT DUE \$36.00',
+          r'AMOUNT DUE $36.00',
         ],
         currency: usd,
         now: now,
@@ -446,7 +446,7 @@ void main() {
         'PO Box 830525 Dept #SF128 Enter Complete URL',
         'Birmingham AL 35283-0525 www.ePayitOnline.com',
         'Toll Free: (800) 841-4236 Code ID: MSN00001',
-        'Statement Date 10/16/26 Account # 647760 AMOUNT DUE \$36.00',
+        r'Statement Date 10/16/26 Account # 647760 AMOUNT DUE $36.00',
         '1113000064776000000036001',
         'JANE Q PUBLIC 647760 MAKE CHECK PAYABLE AND REMIT TO:',
         'Montgomery Radiology Associates PA PO Box 830525 Dept #SF128',
@@ -467,7 +467,7 @@ void main() {
         [
           'NETFLIX',
           'Your monthly membership',
-          'AMOUNT DUE \$15.99',
+          r'AMOUNT DUE $15.99',
           'DUE DATE 11/20/2026',
         ],
         currency: usd,
@@ -537,15 +537,15 @@ void main() {
           'Payment Information',
           'Date: 12/30/XX',
           'Payment Due Date: 1/23/XX',
-          'New Balance: \$1392.71',
-          'Minimum Payment: \$25',
+          r'New Balance: $1392.71',
+          r'Minimum Payment: $25',
           'Account Summary',
           'Previous Balance',
-          '\$482.42',
+          r'$482.42',
           'Payment, Credits',
-          '-\$350.42',
+          r'-$350.42',
           'Minimum Payment Due',
-          '\$25',
+          r'$25',
           'Annual Percentage Rate (APR)',
           '19.80%',
           'Name: Susan Doe',
@@ -577,7 +577,7 @@ void main() {
       'PO Box 830525 Dept #SF128',
       'Birmingham AL 35283-0525 UPay By Phone (800) 841-4236',
       'Statement Date Account # AMOUNT DUE',
-      '10/16/26 647760 \$36.00',
+      r'10/16/26 647760 $36.00',
       'Toll Free: (800) 841-4236',
       '11130DD0647760000D0036001',
       'MAKE CHECK PAYABLE AND REMIT TO:',
@@ -640,7 +640,7 @@ void main() {
 
     test('the 7-day back edge is inclusive at any hour (finding K)', () {
       // now is a *local* instant here; the parsed due date is UTC midnight.
-      final lateMorning = DateTime(2026, 11, 4, 10, 0);
+      final lateMorning = DateTime(2026, 11, 4, 10);
       final r = BillDraft.guessDueDate(
         ['DUE DATE 10/28/2026', 'TOTAL 10.00'],
         now: lateMorning,

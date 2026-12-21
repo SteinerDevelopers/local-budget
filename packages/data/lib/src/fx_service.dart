@@ -18,12 +18,11 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:core/core.dart';
+import 'package:data/src/database.dart';
+import 'package:data/src/ledger_repository.dart';
 import 'package:drift/drift.dart';
 import 'package:http/http.dart' as http;
-
-import 'database.dart';
-import 'ledger_repository.dart';
-import 'package:core/core.dart';
 
 /// E5 §6 — the one network touch in the app, and its offline twin.
 ///
@@ -43,10 +42,9 @@ class FxService {
   FxService(
     this._db, {
     http.Client? client,
-    Duration budget = const Duration(seconds: 2),
+    this._budget = const Duration(seconds: 2),
   }) : _client = client ?? http.Client(),
-       _ownsClient = client == null,
-       _budget = budget;
+       _ownsClient = client == null;
 
   /// Manage-screen toggle (E5 §6); absent row means OFF — the opt-in
   /// default (owner ruling 2026-11-11: nothing reaches the network that
@@ -164,7 +162,7 @@ class FxService {
   /// The day suffix is generated, never user input.)
   Future<void> _purgeStaleRates(DateTime day) => _db.customUpdate(
     "DELETE FROM settings WHERE key LIKE 'fx.%' AND key NOT LIKE ?",
-    variables: [Variable<String>('%' + '.${dayKey(day)}')],
+    variables: [Variable<String>('%' '.${dayKey(day)}')],
     updateKind: UpdateKind.delete,
   );
 

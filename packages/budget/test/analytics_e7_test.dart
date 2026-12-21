@@ -23,7 +23,7 @@ import 'package:budget/budget.dart';
 import 'package:test/test.dart';
 
 EngineTx tx(int y, int m, int d, int minor,
-        {String? merchant, bool income = false}) =>
+        {String? merchant, bool income = false,}) =>
     EngineTx(
       dateDays: dayOf(DateTime.utc(y, m, d)),
       baseAmountMinor: minor,
@@ -36,28 +36,28 @@ void main() {
   group('DayRange', () {
     test('contains is closed-open, lengthDays is exact', () {
       final r = DayRange(
-        startDay: dayOf(DateTime.utc(2026, 3, 1)),
+        startDay: dayOf(DateTime.utc(2026, 3)),
         endDay: dayOf(DateTime.utc(2026, 3, 32)), // Mar 31 inclusive
       );
       expect(r.lengthDays, 31);
-      expect(r.contains(dayOf(DateTime.utc(2026, 3, 1))), isTrue);
+      expect(r.contains(dayOf(DateTime.utc(2026, 3))), isTrue);
       expect(r.contains(dayOf(DateTime.utc(2026, 3, 31))), isTrue);
-      expect(r.contains(dayOf(DateTime.utc(2026, 4, 1))), isFalse);
+      expect(r.contains(dayOf(DateTime.utc(2026, 4))), isFalse);
     });
 
     test('shiftedBackYear keeps civil anchors and can change day count', () {
       final leap = DayRange(
-        startDay: dayOf(DateTime.utc(2024, 2, 1)),
-        endDay: dayOf(DateTime.utc(2024, 3, 1)), // 29 days, leap
+        startDay: dayOf(DateTime.utc(2024, 2)),
+        endDay: dayOf(DateTime.utc(2024, 3)), // 29 days, leap
       );
       final back = leap.shiftedBackYear();
       expect(back.lengthDays, 28); // 2023 Feb — the normalization case
       final plain = DayRange(
-        startDay: dayOf(DateTime.utc(2026, 6, 1)),
-        endDay: dayOf(DateTime.utc(2026, 7, 1)),
+        startDay: dayOf(DateTime.utc(2026, 6)),
+        endDay: dayOf(DateTime.utc(2026, 7)),
       ).shiftedBackYear();
-      expect(plain.startDay, dayOf(DateTime.utc(2025, 6, 1)));
-      expect(plain.endDay, dayOf(DateTime.utc(2025, 7, 1)));
+      expect(plain.startDay, dayOf(DateTime.utc(2025, 6)));
+      expect(plain.endDay, dayOf(DateTime.utc(2025, 7)));
     });
 
     test('a one-day range on Feb 29 keeps a day (finding M)', () {
@@ -66,11 +66,11 @@ void main() {
       // release build, reachable from the E7 compare card in a leap year.
       final oneDay = DayRange(
         startDay: dayOf(DateTime.utc(2024, 2, 29)),
-        endDay: dayOf(DateTime.utc(2024, 3, 1)),
+        endDay: dayOf(DateTime.utc(2024, 3)),
       );
       final back = oneDay.shiftedBackYear();
       expect(back.startDay, dayOf(DateTime.utc(2023, 2, 28)));
-      expect(back.endDay, dayOf(DateTime.utc(2023, 3, 1)));
+      expect(back.endDay, dayOf(DateTime.utc(2023, 3)));
       expect(back.lengthDays, 1);
       final d = const ReportEngine().compareRanges(
         oneDay,
@@ -130,7 +130,7 @@ void main() {
         tx(2024, 12, 31, 9999), // outside
       ]);
       expect(buckets.map((b) => b.yearMonth),
-          ['2025-11', '2025-12', '2026-01', '2026-02']);
+          ['2025-11', '2025-12', '2026-01', '2026-02'],);
       expect(buckets.map((b) => b.spentMinor), [100, 0, 300, 0]);
     });
 
@@ -150,12 +150,12 @@ void main() {
       // Feb 2024 (29d, 2900 minor) vs Feb 2025 (28d, 2800 minor): same
       // daily run-rate, so the honest delta is zero.
       final base = DayRange(
-        startDay: dayOf(DateTime.utc(2025, 2, 1)),
-        endDay: dayOf(DateTime.utc(2025, 3, 1)),
+        startDay: dayOf(DateTime.utc(2025, 2)),
+        endDay: dayOf(DateTime.utc(2025, 3)),
       );
       final cmp = DayRange(
-        startDay: dayOf(DateTime.utc(2024, 2, 1)),
-        endDay: dayOf(DateTime.utc(2024, 3, 1)),
+        startDay: dayOf(DateTime.utc(2024, 2)),
+        endDay: dayOf(DateTime.utc(2024, 3)),
       );
       final rows = [
         for (var i = 0; i < 28; i++) tx(2025, 2, i + 1, 100),
@@ -172,8 +172,8 @@ void main() {
 
     test('delta sign and basis points', () {
       final base = DayRange(
-        startDay: dayOf(DateTime.utc(2026, 1, 1)),
-        endDay: dayOf(DateTime.utc(2026, 2, 1)),
+        startDay: dayOf(DateTime.utc(2026)),
+        endDay: dayOf(DateTime.utc(2026, 2)),
       );
       final cmp = base.shiftedBackYear();
       final rows = [tx(2026, 1, 5, 11250), tx(2025, 1, 5, 9000)];
@@ -183,13 +183,13 @@ void main() {
 
     test('zero baseline: null when base spent, 0 when both empty', () {
       final base = DayRange(
-        startDay: dayOf(DateTime.utc(2026, 4, 1)),
-        endDay: dayOf(DateTime.utc(2026, 5, 1)),
+        startDay: dayOf(DateTime.utc(2026, 4)),
+        endDay: dayOf(DateTime.utc(2026, 5)),
       );
       final cmp = base.shiftedBackYear();
-      final engine = const ReportEngine();
+      const engine = ReportEngine();
       expect(engine.compareRanges(base, cmp, [tx(2026, 4, 2, 100)]).deltaBp,
-          isNull);
+          isNull,);
       expect(engine.compareRanges(base, cmp, const []).deltaBp, 0);
     });
   });
@@ -197,7 +197,7 @@ void main() {
   group('RecurringDetector', () {
     List<EngineTx> monthly(
         String merchant, int startYear, int startMonth, List<int> amounts,
-        {int day = 14, int stepDays = 30}) {
+        {int day = 14, int stepDays = 30,}) {
       var d = DateTime.utc(startYear, startMonth, day);
       return [
         for (final a in amounts)
@@ -237,7 +237,7 @@ void main() {
     test('weekly cadence, sparse hits, and amount swing all reject', () {
       expect(
         RecurringDetector.suggest(
-            monthly('Gym', 2026, 1, [2000, 2000, 2000], stepDays: 7)),
+            monthly('Gym', 2026, 1, [2000, 2000, 2000], stepDays: 7),),
         isEmpty,
       );
       expect(
@@ -247,7 +247,7 @@ void main() {
       // ~26 % CoV: real utility-style variance is not a subscription.
       expect(
         RecurringDetector.suggest(
-            monthly('Power Co', 2026, 1, [8000, 9500, 6200, 9100])),
+            monthly('Power Co', 2026, 1, [8000, 9500, 6200, 9100]),),
         isEmpty,
       );
     });
@@ -255,13 +255,13 @@ void main() {
     test('within tolerance: +/-15 % band passes, gaps outside 27-33 fail', () {
       expect(
         RecurringDetector.suggest(
-            monthly('Insurance', 2026, 1, [5000, 5400, 4700])),
+            monthly('Insurance', 2026, 1, [5000, 5400, 4700]),),
         hasLength(1),
       );
       // 36-day step: no cadence is "one month late", it is out of band.
       expect(
         RecurringDetector.suggest(
-            monthly('LatePayer', 2025, 12, [3000, 3000, 3000], stepDays: 36)),
+            monthly('LatePayer', 2025, 12, [3000, 3000, 3000], stepDays: 36),),
         isEmpty,
       );
     });
@@ -293,7 +293,7 @@ void main() {
 
     test('canonicalMerchant collapses to alphanumeric lowercase', () {
       expect(RecurringDetector.canonicalMerchant('Costco #0451 Wholesale'),
-          'costco0451wholesale');
+          'costco0451wholesale',);
       expect(RecurringDetector.canonicalMerchant('---'), isEmpty);
     });
   });

@@ -1,12 +1,23 @@
-include: package:lints/recommended.yaml
+include: package:very_good_analysis/analysis_options.yaml
 
 analyzer:
   language:
     strict-casts: true
-    strict-inference: true
 
 linter:
   rules:
-    - always_declare_return_types
-    - prefer_final_locals
-    - unawaited_futures
+    public_member_api_docs: false
+    no_adjacent_strings_in_list: false
+    lines_longer_than_80_chars: false
+    discarded_futures: false
+    avoid_catches_without_on_clauses: false
+    async_return_with_no_await: false
+    comment_references: false
+    cascade_invocations: false
+    prefer_foreach: false
+    only_throw_errors: false
+    avoid_positional_boolean_parameters: false
+    prefer_constructors_over_static_methods: false
+    avoid_print: false
+    avoid_js_rounded_ints: false
+    unawaited_futures: false

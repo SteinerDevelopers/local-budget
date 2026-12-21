@@ -33,8 +33,8 @@ import 'package:local_budget/design/theme.dart';
 import 'package:local_budget/features/bills/bill_detail_sheet.dart';
 import 'package:local_budget/features/bills/bill_editor_sheet.dart';
 import 'package:local_budget/features/bills/bills_service.dart';
-import 'package:local_budget/features/budgets/budgets_sheet.dart';
 import 'package:local_budget/features/budgets/budgets_service.dart';
+import 'package:local_budget/features/budgets/budgets_sheet.dart';
 import 'package:local_budget/features/budgets/budgets_tab.dart' show BudgetsTab;
 import 'package:local_budget/features/budgets/limit_editor_sheet.dart';
 import 'package:local_budget/features/capture/capture_source_sheet.dart';
@@ -409,7 +409,7 @@ void main() {
     testWidgets('source sheet: 2.0× fits content, no dead half', (
       tester,
     ) async {
-      phoneView(tester, w: 800, h: 1280, scale: 2.0); // tablet portrait
+      phoneView(tester, w: 800, h: 1280, scale: 2); // tablet portrait
       await open(
         tester,
         (context) => showCaptureSourceSheet(context, showScreenshotRow: true),

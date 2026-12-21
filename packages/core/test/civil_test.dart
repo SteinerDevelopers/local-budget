@@ -80,13 +80,13 @@ void main() {
 
     test('month and year boundaries stay civil dates', () {
       expect(isoFromEpochDay(epochDay(addCivilDays(DateTime(2026, 1, 31), 1))),
-          '2026-02-01');
+          '2026-02-01',);
       expect(isoFromEpochDay(epochDay(addCivilDays(DateTime(2026, 2, 28), 1))),
-          '2026-03-01');
+          '2026-03-01',);
       expect(isoFromEpochDay(epochDay(addCivilDays(DateTime(2024, 2, 28), 1))),
-          '2024-02-29');
+          '2024-02-29',);
       expect(isoFromEpochDay(epochDay(addCivilDays(DateTime(2026, 12, 31), 1))),
-          '2027-01-01');
+          '2027-01-01',);
     });
   });
 
@@ -116,18 +116,18 @@ void main() {
       // The rule that anchors on the 31st is the reason this exists: a
       // schedule that kept "31" must land on the 28th in a common February
       // and the 29th in a leap one, and be back on the 31st in March.
-      final anchor = 31;
+      const anchor = 31;
       expect(
         [1, 2, 3]
             .map((m) =>
-                anchor > daysInMonth(2026, m) ? daysInMonth(2026, m) : anchor)
+                anchor > daysInMonth(2026, m) ? daysInMonth(2026, m) : anchor,)
             .toList(),
         [31, 28, 31],
       );
       expect(
         [1, 2, 3]
             .map((m) =>
-                anchor > daysInMonth(2024, m) ? daysInMonth(2024, m) : anchor)
+                anchor > daysInMonth(2024, m) ? daysInMonth(2024, m) : anchor,)
             .toList(),
         [31, 29, 31],
       );

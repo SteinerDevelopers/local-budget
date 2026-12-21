@@ -22,20 +22,16 @@
 // declarations, which a `show` clause would hide.
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
-
-import '../../design/panel_add_bar.dart';
-import '../../design/tokens.dart';
-import '../manage/icon_registry.dart';
-import 'goal_detail_sheet.dart';
-import 'goal_editor_sheet.dart';
-import 'goals_service.dart';
+import 'package:local_budget/design/panel_add_bar.dart';
+import 'package:local_budget/design/tokens.dart';
+import 'package:local_budget/features/goals/goal_detail_sheet.dart';
+import 'package:local_budget/features/goals/goal_editor_sheet.dart';
+import 'package:local_budget/features/goals/goals_service.dart';
+import 'package:local_budget/features/manage/icon_registry.dart';
 
 class GoalsTab extends StatelessWidget {
   const GoalsTab({
-    super.key,
-    required this.repository,
-    required this.goals,
-    required this.onChanged,
+    required this.repository, required this.goals, required this.onChanged, super.key,
   });
 
   final LedgerRepository repository;

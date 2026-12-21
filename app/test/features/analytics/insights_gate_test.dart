@@ -40,7 +40,7 @@ void main() {
     () => DynamicLibrary.open('libsqlite3.so.0'),
   );
 
-  final isPro = appFlavor == AppFlavor.pro;
+  const isPro = appFlavor == AppFlavor.pro;
   final usd = Currency.resolve('USD');
 
   ({AppDatabase db, LedgerRepository repo}) freshRepo() {

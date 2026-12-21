@@ -24,6 +24,9 @@
 /// nothing here rewrites stored data or skips the review sheet.
 library;
 
+import 'package:core/core.dart' show PayeeSanity;
+import 'package:core/src/payee_sanity.dart' show PayeeSanity;
+
 /// #44 — the OCR tail appendage: a rasterized logo trail lent the
 /// merchant an extra final character, so `Walmart` scanned as `Walmartk`
 /// and shipped a second, almost-the-same merchant row (tester report

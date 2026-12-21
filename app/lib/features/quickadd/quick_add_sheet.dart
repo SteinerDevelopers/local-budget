@@ -20,15 +20,15 @@ import 'dart:math' as math;
 import 'package:core/core.dart';
 import 'package:flutter/material.dart';
 
-import '../../design/tokens.dart';
-import '../ledger/day_label.dart';
-import '../ledger/view_models.dart';
-import 'amount_display.dart';
-import 'amount_pad.dart';
-import 'category_chips.dart';
-import 'currency_choice_sheet.dart';
-import 'keypad.dart';
-import 'quick_add_draft.dart';
+import 'package:local_budget/design/tokens.dart';
+import 'package:local_budget/features/ledger/day_label.dart';
+import 'package:local_budget/features/ledger/view_models.dart';
+import 'package:local_budget/features/quickadd/amount_display.dart';
+import 'package:local_budget/features/quickadd/amount_pad.dart';
+import 'package:local_budget/features/quickadd/category_chips.dart';
+import 'package:local_budget/features/quickadd/currency_choice_sheet.dart';
+import 'package:local_budget/features/quickadd/keypad.dart';
+import 'package:local_budget/features/quickadd/quick_add_draft.dart';
 
 /// A category as QuickAdd renders it (icon + label). #18 sources these from
 /// drift; the sheet only consumes the list.

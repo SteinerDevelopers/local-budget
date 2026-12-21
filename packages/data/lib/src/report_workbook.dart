@@ -29,8 +29,8 @@ import 'dart:typed_data';
 
 import 'package:core/core.dart' show Currency;
 
-import 'export_csv.dart' show CsvExport;
-import 'xlsx.dart';
+import 'package:data/src/export_csv.dart' show CsvExport;
+import 'package:data/src/xlsx.dart';
 
 /// One Months-sheet bucket; [compareSpentMinor] is the year-shifted
 /// compare-side value when the report was loaded with a comparison.

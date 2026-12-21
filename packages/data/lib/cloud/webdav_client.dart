@@ -25,11 +25,10 @@ import 'dart:convert';
 import 'dart:io' show HttpDate;
 import 'dart:typed_data';
 
+import 'package:data/cloud/cloud_target.dart';
+import 'package:data/cloud/retention.dart';
 import 'package:http/http.dart' as http;
 import 'package:xml/xml.dart';
-
-import 'cloud_target.dart';
-import 'retention.dart';
 
 /// §3.1: HTTPS always; plain HTTP only for RFC1918/loopback hosts — and
 /// then only with the red-banner warning the UI owes the user.
@@ -46,7 +45,8 @@ class WebdavUrlCheck {
 bool _isRfc1918(String host) {
   final parts = host.split('.').map(int.tryParse).toList();
   if (parts.length != 4 || parts.any((p) => p == null)) return false;
-  final a = parts[0]!, b = parts[1]!;
+  final a = parts[0]!;
+  final b = parts[1]!;
   return a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168);
 }
 
@@ -216,6 +216,7 @@ class WebdavClient implements CloudTarget {
 
   /// MKCOL [relPath]; 405/403-with-existing both mean "folder is there"
   /// (§6 calls out the MKCOL-405 dance explicitly).
+  @override
   Future<void> ensureCollection(String relPath) async {
     final r = await _send('MKCOL', _url(relPath));
     if (r.statusCode == 201 || r.statusCode == 405 || r.statusCode == 204) {
@@ -235,6 +236,7 @@ class WebdavClient implements CloudTarget {
   /// PROPFIND Depth:1 over [relPath]. The requesting folder itself is
   /// dropped; every child becomes a [CloudObject] with a dest-relative
   /// [CloudObject.path]. Foreign files are listed too — retention decides.
+  @override
   Future<List<CloudObject>> list(String relPath) async {
     const body =
         '<?xml version="1.0" encoding="utf-8"?>'
@@ -298,6 +300,7 @@ class WebdavClient implements CloudTarget {
   /// PUT with bounded retry (§6 partial-upload recovery). 5xx and wire
   /// failures back off and re-PUT; 4xx is final — wrong credentials or
   /// permissions must surface, not loop.
+  @override
   Future<void> put(String relPath, Uint8List bytes) async {
     final url = _url(relPath);
     Object? lastError;
@@ -325,6 +328,7 @@ class WebdavClient implements CloudTarget {
     throw WebdavTransportException('PUT', url, lastError ?? 'no attempt ran');
   }
 
+  @override
   Future<Uint8List> get(String relPath) async {
     final r = await _send('GET', _url(relPath));
     if (r.statusCode != 200) {
@@ -334,6 +338,7 @@ class WebdavClient implements CloudTarget {
   }
 
   /// DELETE; 404 counts as done (prune of an entry another prune got).
+  @override
   Future<void> delete(String relPath) async {
     final r = await _send('DELETE', _url(relPath));
     if (r.statusCode == 204 ||

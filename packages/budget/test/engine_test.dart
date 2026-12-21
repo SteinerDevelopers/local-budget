@@ -22,7 +22,7 @@ import 'package:test/test.dart';
 int d(int y, int m, int day) => dayOf(DateTime.utc(y, m, day));
 
 void main() {
-  test('one ruler: the budget name answers to core\'s', () {
+  test("one ruler: the budget name answers to core's", () {
     // Review 2026-12-15 SHOULD-2 collapsed seven re-derivations of this
     // expression into core's `epochDay`. The collapse is only real while the
     // layer's name keeps answering to that one implementation, so it is
@@ -32,7 +32,7 @@ void main() {
     for (final x in [
       DateTime.utc(1965, 6, 15),
       DateTime.utc(1969, 12, 31),
-      DateTime.utc(1970, 1, 1),
+      DateTime.utc(1970),
       DateTime.utc(2026, 3, 29),
       DateTime(2026, 3, 30),
       DateTime(2026, 3, 30, 23, 59, 59),
@@ -77,7 +77,7 @@ void main() {
       expect(sun.contains(d(2025, 12, 29)), isTrue);
       // A Thursday's week spans a year boundary.
       final thu =
-          BudgetPeriod(BudgetPeriodType.weekly, DateTime.utc(2026, 1, 1));
+          BudgetPeriod(BudgetPeriodType.weekly, DateTime.utc(2026));
       expect(thu.startDay, d(2025, 12, 29));
     });
 
@@ -105,11 +105,11 @@ void main() {
     test('keyFor pads and follows the anchor month for all types', () {
       final anchor = DateTime.utc(2026, 1, 4); // a Sunday of ISO week 1
       expect(BudgetPeriod(BudgetPeriodType.weekly, anchor).keyFor(anchor),
-          '2026-01');
+          '2026-01',);
       expect(
-          BudgetPeriod(BudgetPeriodType.yearly, DateTime.utc(7, 3, 1))
-              .keyFor(DateTime.utc(7, 3, 1)),
-          '0007-03');
+          BudgetPeriod(BudgetPeriodType.yearly, DateTime.utc(7, 3))
+              .keyFor(DateTime.utc(7, 3)),
+          '0007-03',);
     });
   });
 
@@ -127,25 +127,25 @@ void main() {
           dateDays: d(2026, 3, 9),
           baseAmountMinor: 5000,
           categoryId: 1,
-          isIncome: true),
+          isIncome: true,),
       EngineTx(
           dateDays: d(2026, 3, 9),
           baseAmountMinor: 4000,
           categoryId: 1,
-          isGoalTransfer: true),
+          isGoalTransfer: true,),
       // A refund as a negative expense counts back.
       EngineTx(dateDays: d(2026, 3, 11), baseAmountMinor: -200, categoryId: 1),
     ];
     final engine = BudgetEngine();
 
     test('filters by period, category, income and goal transfers', () {
-      final row = BudgetRow(
+      const row = BudgetRow(
           categoryId: 1,
           yearMonth: '2026-03',
           type: BudgetPeriodType.monthly,
-          limitMinor: 10000);
+          limitMinor: 10000,);
       final status = engine.statusFor(
-          period: period, row: row, rowFor: (p) => null, transactions: txs);
+          period: period, row: row, rowFor: (p) => null, transactions: txs,);
       expect(status.spentMinor, 1000); // 1200 - 200
     });
 
@@ -169,10 +169,10 @@ void main() {
         categoryId: 7,
         yearMonth: '$year-${month.toString().padLeft(2, '0')}',
         type: BudgetPeriodType.monthly,
-        limitMinor: limit);
+        limitMinor: limit,);
 
     EngineTx spent(int amount) => EngineTx(
-        dateDays: d(2026, 11, 15), baseAmountMinor: amount, categoryId: 7);
+        dateDays: d(2026, 11, 15), baseAmountMinor: amount, categoryId: 7,);
 
     BudgetStatus evaluate({
       required bool rollover,
@@ -201,7 +201,7 @@ void main() {
 
     test('surplus is capped at the current limit (never past 2x)', () {
       final s =
-          evaluate(rollover: true, novLimit: 5000, novSpent: 0, decLimit: 1000);
+          evaluate(rollover: true, novLimit: 5000, decLimit: 1000);
       expect(s.carryMinor, 1000);
       expect(s.effectiveLimitMinor, 2000);
     });
@@ -215,13 +215,13 @@ void main() {
     });
 
     test('a period without a row breaks the chain', () {
-      final s = evaluate(rollover: true, novLimit: null, novSpent: 0);
+      final s = evaluate(rollover: true);
       expect(s.carryMinor, 0);
       expect(s.effectiveLimitMinor, 5000);
     });
 
     test('the switch off means no carry at all', () {
-      final s = evaluate(rollover: false, novLimit: 5000, novSpent: 0);
+      final s = evaluate(rollover: false, novLimit: 5000);
       expect(s.carryMinor, 0);
       expect(s.effectiveLimitMinor, 5000);
     });
@@ -242,9 +242,9 @@ void main() {
         rowFor: (p) => rows[_key(p)],
         transactions: [
           EngineTx(
-              dateDays: d(2026, 10, 9), baseAmountMinor: 4000, categoryId: 7),
+              dateDays: d(2026, 10, 9), baseAmountMinor: 4000, categoryId: 7,),
           EngineTx(
-              dateDays: d(2026, 11, 9), baseAmountMinor: 1000, categoryId: 7),
+              dateDays: d(2026, 11, 9), baseAmountMinor: 1000, categoryId: 7,),
         ],
       );
       expect(s.carryMinor, 5000);
@@ -263,7 +263,7 @@ void main() {
             categoryId: 7,
             yearMonth: _key(p),
             type: BudgetPeriodType.monthly,
-            limitMinor: 1000);
+            limitMinor: 1000,);
       }
       final last = rows.keys.reduce((a, b) => a.compareTo(b) > 0 ? a : b);
       final engine = BudgetEngine(rolloverEnabled: true, maxChainDepth: 4);
@@ -287,7 +287,7 @@ void main() {
           categoryId: 3,
           yearMonth: 'w$startDay',
           type: BudgetPeriodType.weekly,
-          limitMinor: 2000);
+          limitMinor: 2000,);
       final s = BudgetEngine(rolloverEnabled: true).statusFor(
         period: w2,
         row: weekRow(w2.startDay),
@@ -296,7 +296,7 @@ void main() {
             : null,
         transactions: [
           EngineTx(
-              dateDays: w1.startDay + 1, baseAmountMinor: 500, categoryId: 3),
+              dateDays: w1.startDay + 1, baseAmountMinor: 500, categoryId: 3,),
         ],
       );
       expect(s.carryMinor, 1500);
@@ -356,5 +356,5 @@ DateTime _anchorOf(BudgetPeriod p) =>
 BudgetPeriod _periodForKey(String key) {
   final parts = key.split('-');
   return BudgetPeriod(BudgetPeriodType.monthly,
-      DateTime.utc(int.parse(parts[0]), int.parse(parts[1]), 15));
+      DateTime.utc(int.parse(parts[0]), int.parse(parts[1]), 15),);
 }

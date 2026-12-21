@@ -17,14 +17,14 @@
 
 import 'package:flutter/material.dart';
 
-import '../../design/tokens.dart';
-import 'view_models.dart';
+import 'package:local_budget/design/tokens.dart';
+import 'package:local_budget/features/ledger/view_models.dart';
 
 /// Month headline: Income / Expenses / Net in a single 56 dp row (design §2.1).
 /// Labels are `label-caps`; values are 16 pt tabular. Income & expenses render
 /// as positive numbers (the label carries the sign), net uses `primary`.
 class BalanceStrip extends StatelessWidget {
-  const BalanceStrip({super.key, required this.summary, this.onExpensesTap});
+  const BalanceStrip({required this.summary, super.key, this.onExpensesTap});
 
   final BalanceSummary summary;
 
@@ -56,7 +56,7 @@ class BalanceStrip extends StatelessWidget {
         valueColor: scheme.primary,
       ),
     ];
-    final scale = MediaQuery.textScalerOf(context).scale(1.0);
+    final scale = MediaQuery.textScalerOf(context).scale(1);
     return SizedBox(
       // E3 (#52, #48's precedent): the row grows with the OS text scale so
       // label and amount paint whole. 1.0 scale keeps the §2.1 56 dp box.
@@ -66,7 +66,6 @@ class BalanceStrip extends StatelessWidget {
         child: scale <= 1.0
             // §2.1 verbatim: equal thirds, goldens byte-pinned.
             ? Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [for (final s in stats) Expanded(child: s)],
               )
             // Owner review of #52: the thirds filled up at 200% and the
@@ -83,7 +82,6 @@ class BalanceStrip extends StatelessWidget {
                   alignment: Alignment.centerLeft,
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       stats[0],
                       const SizedBox(width: _gutter),
@@ -127,7 +125,7 @@ class _Stat extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(8),
-        child: MediaQuery.textScalerOf(context).scale(1.0) <= 1.0
+        child: MediaQuery.textScalerOf(context).scale(1) <= 1.0
             // §2.1 verbatim at the default scale (goldens byte-pinned;
             // the ellipsis is design-blessed at 1.0, not a bug there).
             ? Column(
@@ -172,6 +170,6 @@ class _Stat extends StatelessWidget {
 /// The strip's scale rule — #48's helper verbatim: 1.0 at the default font
 /// scale (the §2.1 56 dp box is untouched), the user's own scale above it.
 double _heightScale(BuildContext context) {
-  final scale = MediaQuery.textScalerOf(context).scale(1.0);
+  final scale = MediaQuery.textScalerOf(context).scale(1);
   return scale < 1.0 ? 1.0 : scale;
 }

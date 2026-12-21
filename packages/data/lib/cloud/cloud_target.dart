@@ -18,9 +18,11 @@
 /// The surface a cloud backup needs from a transport (§3.1 table):
 /// WebDAV ships in E7b, the Drive provider follows the same shape. The
 /// app layer codes against this so widget tests fake it in-memory.
+library;
+
 import 'dart:typed_data';
 
-import 'retention.dart';
+import 'package:data/cloud/retention.dart';
 
 abstract interface class CloudTarget {
   Future<void> ensureCollection(String relPath);

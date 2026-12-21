@@ -31,6 +31,6 @@ abstract final class SupportPolicy {
 
 /// Outbound links that grant nothing in-app (store-rule compliance).
 abstract final class SupportLinks {
-  /// TODO(store): final handle lands with E8 store content (open question 3).
+  // TODO(store): final handle lands with E8 store content (open question 3).
   static const bmc = 'https://buymeacoffee.com/localbudget';
 }

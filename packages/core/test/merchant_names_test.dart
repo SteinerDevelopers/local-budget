@@ -36,7 +36,7 @@ void main() {
       );
       expect(correctTailDuplication('Shells', ['Shell Market']), isNull);
       expect(correctTailDuplication('Walmar', ['Walmart']), isNull,
-          reason: 'truncation is not an appendage');
+          reason: 'truncation is not an appendage',);
     });
 
     test('documented trade: Target in the ledger resolves a scanned Targets',

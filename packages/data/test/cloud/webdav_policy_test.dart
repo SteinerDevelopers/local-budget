@@ -23,7 +23,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:data/cloud/cloud.dart';
-import 'package:shelf/shelf.dart' show Request, Response;
+import 'package:shelf/shelf.dart' show Response;
 import 'package:shelf/shelf_io.dart' as shelf_io;
 import 'package:test/test.dart';
 
@@ -79,7 +79,7 @@ void main() {
     setUp(() async {
       seen = [];
       final server = await shelf_io.serve(
-        (Request rq) async {
+        (rq) async {
           seen.add('${rq.method} ${rq.requestedUri.path}');
           if (rq.method == 'PROPFIND') {
             const body =

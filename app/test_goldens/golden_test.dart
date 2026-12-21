@@ -39,10 +39,8 @@ import 'package:core/core.dart';
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:local_budget/features/capture/capture_intake.dart';
 import 'package:local_budget/features/budgets/budgets_sheet.dart';
-import 'package:local_budget/features/ledger/ledger_screen.dart'
-    show LedgerScreen, monthIndexOf;
+import 'package:local_budget/features/capture/capture_intake.dart';
 import 'package:local_budget/features/capture/capture_services.dart';
 import 'package:local_budget/features/goals/goal_detail_sheet.dart';
 import 'package:local_budget/features/goals/goals_service.dart';
@@ -50,12 +48,14 @@ import 'package:local_budget/features/help/help_screen.dart';
 import 'package:local_budget/features/import/import_wizard_screen.dart';
 import 'package:local_budget/features/ledger/balance_strip.dart';
 import 'package:local_budget/features/ledger/empty_month.dart';
+import 'package:local_budget/features/ledger/ledger_screen.dart'
+    show LedgerScreen, monthIndexOf;
 import 'package:local_budget/features/ledger/transaction_row.dart';
 import 'package:local_budget/features/ledger/view_models.dart';
 import 'package:local_budget/features/manage/manage_screen.dart';
+import 'package:local_budget/features/reports/reports_screen.dart';
 import 'package:local_budget/features/support/get_pro_page.dart';
 import 'package:local_budget/features/support/transfer.dart';
-import 'package:local_budget/features/reports/reports_screen.dart';
 import 'package:local_budget/main.dart';
 import 'package:sqlite3/open.dart' as sqlite3_open;
 
@@ -505,7 +505,7 @@ void main() {
           );
           await repo.addTransaction(
             accountId: acc.id,
-            date: DateTime(now.year, now.month, 1),
+            date: DateTime(now.year, now.month),
             amount: usd(5000),
             source: TransactionSource.manual,
             categoryId: food,
@@ -518,7 +518,7 @@ void main() {
           );
           await repo.addTransaction(
             accountId: acc.id,
-            date: DateTime(now.year, now.month, 1),
+            date: DateTime(now.year, now.month),
             amount: usd(700),
             source: TransactionSource.manual,
             categoryId: rent,
@@ -557,8 +557,8 @@ void main() {
             currencyCode: 'USD',
             frequency: 'monthly',
             dayOfMonth: 1,
-            start: DateTime(2025, 3, 1),
-            nextDue: DateTime(2027, 3, 1),
+            start: DateTime(2025, 3),
+            nextDue: DateTime(2027, 3),
           );
           await repo.addRule(
             name: 'Internet',
@@ -662,7 +662,7 @@ void main() {
       final mode = modeName(brightness);
 
       Future<void> openReports(WidgetTester tester) async {
-        await tester.tap(find.byKey(Key('reports-open')));
+        await tester.tap(find.byKey(const Key('reports-open')));
         await tester.pumpAndSettle();
       }
 
@@ -712,7 +712,7 @@ void main() {
           await pumpFullApp(tester, brightness, repo);
           await openReports(tester);
           // A finished month: deterministic KPIs, honest denominators.
-          await tester.tap(find.byKey(Key('month-prev')));
+          await tester.tap(find.byKey(const Key('month-prev')));
           await tester.pumpAndSettle();
           await expectLater(
             find.byType(ReportsScreen),
@@ -799,7 +799,7 @@ void main() {
           );
           await repo.addTransaction(
             accountId: acc.id,
-            date: DateTime(now.year, now.month, 1),
+            date: DateTime(now.year, now.month),
             amount: usd(5000),
             source: TransactionSource.manual,
             categoryId: food,
@@ -812,7 +812,7 @@ void main() {
           );
           await repo.addTransaction(
             accountId: acc.id,
-            date: DateTime(now.year, now.month, 1),
+            date: DateTime(now.year, now.month),
             amount: usd(700),
             source: TransactionSource.manual,
             categoryId: rent,
@@ -1095,7 +1095,7 @@ void main() {
           final account = await repo.defaultAccount();
           await repo.addTransaction(
             accountId: account.id,
-            date: DateTime(2026, 12, 1),
+            date: DateTime(2026, 12),
             amount: usd(2460),
             source: TransactionSource.manual,
             merchant: 'Corner Food Mart',

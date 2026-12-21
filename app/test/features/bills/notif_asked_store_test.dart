@@ -75,7 +75,7 @@ void main() {
     final account = await repo.defaultAccount();
     await repo.addTransaction(
       accountId: account.id,
-      date: DateTime.utc(2026, 12, 1),
+      date: DateTime.utc(2026, 12),
       amount: Money(-120000, Currency.resolve('USD')),
       source: TransactionSource.manual,
     );

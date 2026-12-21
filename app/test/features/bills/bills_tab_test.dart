@@ -28,6 +28,7 @@ import 'dart:ffi' show DynamicLibrary;
 import 'package:capture/capture.dart' show TextExtractor;
 import 'package:core/core.dart' show Currency, Money, TransactionSource;
 import 'package:data/data.dart';
+import 'package:flutter/foundation.dart' show Uint8List;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_budget/design/theme.dart';
@@ -35,7 +36,6 @@ import 'package:local_budget/features/bills/bills_service.dart';
 import 'package:local_budget/features/budgets/budgets_sheet.dart';
 import 'package:local_budget/features/capture/capture_intake.dart';
 import 'package:local_budget/features/capture/capture_services.dart';
-import 'package:flutter/foundation.dart' show Uint8List;
 import 'package:local_budget/features/ledger/ledger_screen.dart'
     show monthIndexOf;
 import 'package:sqlite3/open.dart' as sqlite3_open;
@@ -293,7 +293,6 @@ void main() {
         repo,
         name: 'Wifi',
         due: far,
-        amountMinor: 4500,
         categoryId: home,
       );
       await openBillsTab(tester, repo);

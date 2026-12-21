@@ -18,15 +18,15 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 
-import 'category_edit_sheet.dart';
-import 'icon_registry.dart';
+import 'package:local_budget/features/manage/category_edit_sheet.dart';
+import 'package:local_budget/features/manage/icon_registry.dart';
 
 /// Spec §2.4: category management is two sections (Expense / Income), each a
 /// plain reorderable list with drag handles; tap renames, the header `+`
 /// adds. Sections are separate [ReorderableListView]s on purpose — an item
 /// can never be dragged across the section line.
 class CategoryListScreen extends StatefulWidget {
-  const CategoryListScreen({super.key, required this.repository});
+  const CategoryListScreen({required this.repository, super.key});
 
   final LedgerRepository repository;
 
@@ -130,7 +130,7 @@ class _Section extends StatelessWidget {
     // The label is smaller than the button, so the row is the button's height.
     const headerHeight = 12.0 + kMinInteractiveDimension;
     // A ListTile with a leading icon and no subtitle is 56dp at textScaleFactor 1.
-    final scale = MediaQuery.textScalerOf(context).scale(1.0);
+    final scale = MediaQuery.textScalerOf(context).scale(1);
     final rowHeight = 56.0 * scale;
     return headerHeight + rowHeight * categories.length;
   }

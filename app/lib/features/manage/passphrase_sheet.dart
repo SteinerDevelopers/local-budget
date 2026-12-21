@@ -17,7 +17,7 @@
 
 import 'package:flutter/material.dart';
 
-import '../../design/tokens.dart';
+import 'package:local_budget/design/tokens.dart';
 
 /// One honest passphrase prompt (E5 §3): the sheet is the only place a
 /// passphrase is ever typed — backup asks for it twice (type it right, or

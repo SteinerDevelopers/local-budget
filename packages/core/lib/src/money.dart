@@ -15,7 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-import 'currency.dart';
+import 'package:core/src/currency.dart';
 
 /// Money as an immutable integer count of **minor units** (cents, sen, …).
 ///
@@ -41,7 +41,7 @@ final class Money implements Comparable<Money> {
 
   bool get isZero => minorUnits == 0;
   bool get isPositive => minorUnits > 0;
-  bool get isNegative => minorUnits == 0 ? false : minorUnits < 0;
+  bool get isNegative => !(minorUnits == 0) && minorUnits < 0;
 
   Money operator +(Money other) {
     _sameCurrency(other, '+');
@@ -61,7 +61,7 @@ final class Money implements Comparable<Money> {
     for (final a in amounts) {
       if (a.currency.code != currency.code) {
         throw ArgumentError(
-            'cannot sum ${a.currency.code} into ${currency.code}');
+            'cannot sum ${a.currency.code} into ${currency.code}',);
       }
       total += a.minorUnits;
     }
@@ -165,7 +165,7 @@ final class Money implements Comparable<Money> {
     // Strip leading symbols/ISO codes: "$", "US$", "€ ", "USD ", "kr ", "R$".
     s = s.replaceFirst(RegExp(r'^(?:[A-Z]{3}\s?|[^\d.,\-\s]){1,4}\s?'), '');
     // Strip any remaining non-digit/non-separator chars.
-    s = s.replaceAll(RegExp(r'[^0-9.,]'), '');
+    s = s.replaceAll(RegExp('[^0-9.,]'), '');
     if (s.isEmpty) return null;
 
     final lastComma = s.lastIndexOf(',');
@@ -192,7 +192,7 @@ final class Money implements Comparable<Money> {
     // Total-contract guard (hardening #21): the int.parse calls below throw
     // FormatException once the digits exceed int64 (a 40-digit barcode run
     // parses fine as a *string* — as a number it is simply "not an amount").
-    intPart = intPart.replaceFirst(RegExp('^0+(?=\\d)'), '');
+    intPart = intPart.replaceFirst(RegExp(r'^0+(?=\d)'), '');
     if (intPart.length > 18 - currency.minorUnits) return null;
 
     // More fraction digits than the currency has => round the excess.
@@ -229,18 +229,18 @@ final class Money implements Comparable<Money> {
     if (lastComma == -1 && lastDot == -1) return false;
     final sep = lastComma != -1 ? ',' : '.';
     final grouped = RegExp(r'^\d{1,3}(?:[' + sep + r']\d{3})+$');
-    if (grouped.hasMatch(s)) return sep == ',' ? false : false; // grouping
+    if (grouped.hasMatch(s)) return false; // grouping
     return sep ==
         ','; // lone comma => decimal comma locale; lone dot => decimal
   }
 
   static int _roundHalfAway(double v) =>
-      v >= 0 ? (v + 0.5).floor() : -((-v + 0.5).floor());
+      v >= 0 ? (v + 0.5).floor() : -(-v + 0.5).floor();
 
   void _sameCurrency(Money other, String op) {
     if (currency.code != other.currency.code) {
       throw ArgumentError(
-          'cannot $op ${currency.code} with ${other.currency.code}');
+          'cannot $op ${currency.code} with ${other.currency.code}',);
     }
   }
 

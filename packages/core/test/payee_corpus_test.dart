@@ -62,7 +62,7 @@ void main() {
     'PO Box 830525 Dept #SF128',
     'Birmingham AL 35283-0525',
     'Statement Date 10/16/26',
-    'AMOUNT DUE \$36.00',
+    r'AMOUNT DUE $36.00',
     'NAKE CHECK PAYABLE AND REMIT T0:', // the small blue label, garbled
     'Montgomery Radiology Associates PA',
     'PO Box 830525 Dept #SF128',
@@ -76,7 +76,7 @@ void main() {
     'Montgomery Radiology Associates PA Access#: 19803282-1-6282',
     'PO Box 830525 Dept #SF128',
     'Birmingham AL 35283-0525 UPay By Phone (800) 841-4236',
-    '10/16/26 647760 \$36.00',
+    r'10/16/26 647760 $36.00',
     'MAKE CHECK PAYABLE AND REMIT TO:',
     'JANICE PUBLIC 647760 Montgomery Radiology Associates PA',
   ];

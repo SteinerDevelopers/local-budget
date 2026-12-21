@@ -18,11 +18,10 @@
 import 'dart:io' show File;
 
 import 'package:core/core.dart' show TransactionSource;
+import 'package:data/src/converters.dart';
+import 'package:data/src/tables.dart';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart' show NativeDatabase;
-
-import 'converters.dart';
-import 'tables.dart';
 
 part 'database.g.dart';
 

@@ -19,8 +19,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../design/tokens.dart';
-import 'capture_intake.dart';
+import 'package:local_budget/design/tokens.dart';
+import 'package:local_budget/features/capture/capture_intake.dart';
 
 /// E2 §2.1 — the capture source sheet. Same 48 % frame rules as QuickAdd;
 /// four full-width rows, one row per tap, sheet closes as the picker opens.
@@ -44,8 +44,7 @@ Future<CaptureChoice?> showCaptureSourceSheet(
 
 class CaptureSourceSheet extends StatelessWidget {
   const CaptureSourceSheet({
-    super.key,
-    required this.showScreenshotRow,
+    required this.showScreenshotRow, super.key,
     this.title = 'Add from receipt',
     this.subtitle =
         'One receipt at a time — you review before it\u2019s saved.',

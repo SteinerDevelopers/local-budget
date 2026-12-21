@@ -20,7 +20,7 @@
 /// oldest first; stale rules ask "paused?" instead of inserting.
 library;
 
-import 'rules.dart';
+import 'package:budget/src/rules.dart';
 
 /// One occurrence to insert: a transaction *as if typed by the user*
 /// (source manual, note `Bill: <name>` — spec §3.4). The repository does
@@ -88,7 +88,7 @@ MaterializationPlan planMaterialization({
       categoryId: rule.categoryId,
       dueEpochDay: rule.nextDueEpochDay,
       nextDueEpochDay: nextDueAfter(rule, rule.nextDueEpochDay),
-    ));
+    ),);
   }
   due.sort((a, b) {
     final byDate = a.dueEpochDay.compareTo(b.dueEpochDay);

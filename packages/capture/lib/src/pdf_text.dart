@@ -18,6 +18,10 @@
 import 'dart:io' show BytesBuilder, ZLibCodec;
 import 'dart:typed_data';
 
+import 'package:capture/capture.dart' show TextExtractor;
+
+import 'package:capture/src/interfaces.dart' show TextExtractor;
+
 /// Tier-1 alternative for PDFs with a real text layer (e2-capture.md §3,
 /// feasibility §2.5). Adapters in the app may delegate to richer extractors;
 /// the pure-Dart implementation below covers ordinary generated e-receipts.
@@ -209,7 +213,7 @@ class SimplePdfText implements PdfText {
       r'|\[[^\[\]]*\]' // TJ array
       r'|<[0-9A-Fa-f\s]*>' // hex string
       r'|BT|ET|Td|TD|Tm|T\*|Tj|TJ' // block/position/show operators
-      r'''|['"]''', // quote show-and-next-line operators
+      '''|['"]''', // quote show-and-next-line operators
     );
     const flushers = {'Td', 'TD', 'Tm', 'T*', 'BT', 'ET', "'", '"'};
     void flush() {
@@ -254,7 +258,7 @@ class SimplePdfText implements PdfText {
   /// walk, for the `[(Total (net)) -260 (12.34)]` a real generator emits.
   static List<String> _stringTokens(String arr) {
     final out = <String>[];
-    final open = RegExp(r'[(<]');
+    final open = RegExp('[(<]');
     var at = 0;
     while (at < arr.length) {
       final m = _next(open, arr, at);

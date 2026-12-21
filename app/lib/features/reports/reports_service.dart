@@ -114,7 +114,7 @@ class ReportsService {
 
   final LedgerRepository _repo;
 
-  static final ReportEngine _engine = const ReportEngine();
+  static const ReportEngine _engine = ReportEngine();
 
   Future<MonthReport> loadMonth(DateTime monthStart, {DateTime? now}) async {
     final clock = now ?? AppClock.now();

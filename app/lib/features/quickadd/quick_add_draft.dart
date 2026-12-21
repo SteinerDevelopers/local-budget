@@ -17,7 +17,7 @@
 
 import 'dart:convert';
 
-import '../ledger/view_models.dart';
+import 'package:local_budget/features/ledger/view_models.dart';
 
 /// Ruling 2 (owner decision sheet, 2026-11-11): "auto-saved drafts"
 /// extends to QuickAdd — a half-typed entry must survive process death.

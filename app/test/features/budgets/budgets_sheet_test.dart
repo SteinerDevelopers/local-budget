@@ -172,7 +172,7 @@ void main() {
         await press(tester, d);
       }
       await save(tester);
-      expect(find.text('Spent \$0.00 of \$1,200.00'), findsOneWidget);
+      expect(find.text(r'Spent $0.00 of $1,200.00'), findsOneWidget);
       await db.close();
     });
 
@@ -191,7 +191,7 @@ void main() {
       await tester.pump();
       await press(tester, '5'); // $5.00 — one major-unit digit
       await save(tester);
-      expect(find.textContaining('\$0.00 / \$5.00'), findsOneWidget);
+      expect(find.textContaining(r'$0.00 / $5.00'), findsOneWidget);
       await db.close();
     });
 
@@ -207,14 +207,14 @@ void main() {
         currencyCode: 'USD',
       );
       await openSheet(tester, repo);
-      expect(find.textContaining('\$0.00 / \$30.00'), findsOneWidget);
-      await tester.tap(find.textContaining('\$0.00 / \$30.00'));
+      expect(find.textContaining(r'$0.00 / $30.00'), findsOneWidget);
+      await tester.tap(find.textContaining(r'$0.00 / $30.00'));
       await tester.pumpAndSettle();
       expect(amountText(tester), contains('30'));
       await press(tester, '9');
       expect(amountText(tester), contains('309'));
       await save(tester);
-      expect(find.textContaining('\$0.00 / \$309.00'), findsOneWidget);
+      expect(find.textContaining(r'$0.00 / $309.00'), findsOneWidget);
       await db.close();
     });
 
@@ -228,7 +228,7 @@ void main() {
         currencyCode: 'USD',
       );
       await openSheet(tester, repo);
-      await tester.tap(find.textContaining('\$0.00 / \$30.00'));
+      await tester.tap(find.textContaining(r'$0.00 / $30.00'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('limit-delete')));
       await settle(tester);
@@ -260,9 +260,9 @@ void main() {
         currencyCode: 'USD',
       );
       await openSheet(tester, repo);
-      expect(find.textContaining('+\$200.00 from'), findsOneWidget);
+      expect(find.textContaining(r'+$200.00 from'), findsOneWidget);
       // Effective limit is shown, so the bar and the number agree (§3.3).
-      expect(find.textContaining('\$0.00 / \$400.00'), findsOneWidget);
+      expect(find.textContaining(r'$0.00 / $400.00'), findsOneWidget);
       await db.close();
     });
 
@@ -279,7 +279,7 @@ void main() {
       );
       await spend(repo, catId: food, date: now, minor: 700);
       await openSheet(tester, repo);
-      expect(find.textContaining('\$7.00 / \$5.00'), findsOneWidget);
+      expect(find.textContaining(r'$7.00 / $5.00'), findsOneWidget);
       final bar = tester.widget<LinearProgressIndicator>(
         find.byType(LinearProgressIndicator),
       );
@@ -332,9 +332,9 @@ void main() {
       await tester.tap(find.byKey(const Key('budget-copy')));
       await settle(tester);
       // Rent copied; Food kept its own number.
-      expect(find.textContaining('\$0.00 / \$40.00'), findsOneWidget);
-      expect(find.textContaining('\$0.00 / \$9.00'), findsOneWidget);
-      expect(find.textContaining('\$0.00 / \$5.00'), findsNothing);
+      expect(find.textContaining(r'$0.00 / $40.00'), findsOneWidget);
+      expect(find.textContaining(r'$0.00 / $9.00'), findsOneWidget);
+      expect(find.textContaining(r'$0.00 / $5.00'), findsNothing);
       await db.close();
     });
 
@@ -384,8 +384,8 @@ void main() {
 
       expect(repo.passes, 1); // the second tap never started a second pass
       expect(repo.writes, 2); // this month's two rows, once each
-      expect(find.textContaining('\$0.00 / \$40.00'), findsOneWidget);
-      expect(find.textContaining('\$0.00 / \$5.00'), findsOneWidget);
+      expect(find.textContaining(r'$0.00 / $40.00'), findsOneWidget);
+      expect(find.textContaining(r'$0.00 / $5.00'), findsOneWidget);
       await db.close();
     });
 
@@ -493,7 +493,7 @@ void main() {
       await openSheet(tester, repo);
       expect(find.text('Weekly'), findsOneWidget);
       expect(find.text('Monthly'), findsNothing);
-      expect(find.textContaining('\$5.00 / \$30.00'), findsOneWidget);
+      expect(find.textContaining(r'$5.00 / $30.00'), findsOneWidget);
       await db.close();
     });
 
@@ -534,7 +534,7 @@ void main() {
       await spend(repo, catId: food, date: now, minor: 500);
       await openSheet(tester, repo);
       // Nominal limit and no carry badge anywhere (§3.3).
-      expect(find.textContaining('\$5.00 / \$30.00'), findsOneWidget);
+      expect(find.textContaining(r'$5.00 / $30.00'), findsOneWidget);
       expect(find.textContaining('from'), findsNothing);
       await db.close();
     });
@@ -561,7 +561,7 @@ void main() {
       );
       await openSheet(tester, repo);
       expect(find.text('Yearly'), findsOneWidget);
-      expect(find.textContaining('\$12.00 / \$100.00'), findsOneWidget);
+      expect(find.textContaining(r'$12.00 / $100.00'), findsOneWidget);
       await db.close();
     });
   });
@@ -610,10 +610,7 @@ class _CopyRepo extends LedgerRepository {
 
   @override
   Future<void> setBudget({
-    int? categoryId,
-    required String yearMonth,
-    required int limitMinor,
-    required String currencyCode,
+    required String yearMonth, required int limitMinor, required String currencyCode, int? categoryId,
     String periodType = 'monthly',
     int? rolloverCapMinor,
   }) async {

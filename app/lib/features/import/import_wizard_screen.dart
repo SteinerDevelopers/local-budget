@@ -22,14 +22,14 @@ import 'package:core/core.dart';
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 
-import '../../design/money_display.dart';
-import '../../design/tokens.dart';
-import '../bills/bill_editor_sheet.dart';
-import '../capture/capture_intake.dart';
-import '../capture/capture_services.dart';
-import '../capture/capture_source_sheet.dart';
-import '../capture/scanner_consent.dart';
-import '../manage/io.dart';
+import 'package:local_budget/design/money_display.dart';
+import 'package:local_budget/design/tokens.dart';
+import 'package:local_budget/features/bills/bill_editor_sheet.dart';
+import 'package:local_budget/features/capture/capture_intake.dart';
+import 'package:local_budget/features/capture/capture_services.dart';
+import 'package:local_budget/features/capture/capture_source_sheet.dart';
+import 'package:local_budget/features/capture/scanner_consent.dart';
+import 'package:local_budget/features/manage/io.dart';
 
 /// What the wizard is importing (E5 §4; E11 §5 adds documents). The three
 /// formats share one Preview and one Done — only how lines get *in* differs.
@@ -44,10 +44,7 @@ enum ImportFormat { csv, ofx, document }
 /// [CsvImport.commit] unchanged so the duplicate tuple stays one thing.
 class ImportWizardScreen extends StatefulWidget {
   const ImportWizardScreen({
-    super.key,
-    required this.repository,
-    required this.db,
-    required this.io,
+    required this.repository, required this.db, required this.io, super.key,
     this.capture,
   });
 
@@ -468,7 +465,8 @@ class _ImportWizardScreenState extends State<ImportWizardScreen> {
   // ---- map → preview ----------------------------------------------------------
 
   Future<void> _buildPreview() async {
-    final file = _file, accountId = _accountId;
+    final file = _file;
+    final accountId = _accountId;
     if (file == null || accountId == null) return;
     setState(() => _busy = true);
     try {
@@ -511,7 +509,9 @@ class _ImportWizardScreenState extends State<ImportWizardScreen> {
   // ---- commit -----------------------------------------------------------------
 
   Future<void> _commit() async {
-    final preview = _preview, accountId = _accountId, doc = _sel;
+    final preview = _preview;
+    final accountId = _accountId;
+    final doc = _sel;
     if (preview == null || accountId == null || doc == null || _busy) return;
     if (doc.committed) return; // one commit per batch tab
     final rows = [
@@ -835,7 +835,7 @@ class _ImportWizardScreenState extends State<ImportWizardScreen> {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
             child: Text(
               '${preview.errors.length} rows skipped — '
-              '${(preview.errors.take(2).map((e) => e.reason).toList()).join('; ')}'
+              '${preview.errors.take(2).map((e) => e.reason).toList().join('; ')}'
               '${preview.errors.length > 2 ? '…' : ''}',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,

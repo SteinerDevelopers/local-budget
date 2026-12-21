@@ -72,8 +72,8 @@ void main() {
       currencyCode: 'USD',
       frequency: 'monthly',
       dayOfMonth: 1,
-      start: DateTime.utc(2026, 12, 1),
-      nextDue: DateTime.utc(2026, 12, 1),
+      start: DateTime.utc(2026, 12),
+      nextDue: DateTime.utc(2026, 12),
       notify: false,
     );
     return (db: db, repo: repo, ruleId: ruleId, accountId: account.id);
@@ -119,8 +119,8 @@ void main() {
           await book(
             f,
             dueEpochDay: dec1,
-            date: DateTime.utc(2026, 12, 1),
-            nextDue: DateTime.utc(2027, 1, 1),
+            date: DateTime.utc(2026, 12),
+            nextDue: DateTime.utc(2027),
           ),
           isTrue,
         );
@@ -128,22 +128,22 @@ void main() {
         expect(rows, hasLength(1));
         expect(rows.single.note, 'Bill: Rent');
         expect(rows.single.amountMinor, -120000);
-        expect(await cursor(f), DateTime.utc(2027, 1, 1));
+        expect(await cursor(f), DateTime.utc(2027));
       },
     );
 
     test('a second tap on the same occurrence writes nothing', () async {
       final f = await fixture();
-      final attempt = () => book(
+      Future<bool> attempt() => book(
         f,
         dueEpochDay: dec1,
-        date: DateTime.utc(2026, 12, 1),
-        nextDue: DateTime.utc(2027, 1, 1),
+        date: DateTime.utc(2026, 12),
+        nextDue: DateTime.utc(2027),
       );
       expect(await attempt(), isTrue);
       expect(await attempt(), isFalse);
       expect(await txs(f.db), hasLength(1), reason: 'the rent was booked once');
-      expect(await cursor(f), DateTime.utc(2027, 1, 1));
+      expect(await cursor(f), DateTime.utc(2027));
     });
 
     test('the marker, not the cursor, decides', () async {
@@ -155,12 +155,12 @@ void main() {
       await book(
         f,
         dueEpochDay: dec1,
-        date: DateTime.utc(2026, 12, 1),
-        nextDue: DateTime.utc(2027, 1, 1),
+        date: DateTime.utc(2026, 12),
+        nextDue: DateTime.utc(2027),
       );
       await f.repo.updateRuleDue(
         id: f.ruleId,
-        nextDue: DateTime.utc(2026, 12, 1),
+        nextDue: DateTime.utc(2026, 12),
       );
 
       expect(
@@ -171,8 +171,8 @@ void main() {
         await book(
           f,
           dueEpochDay: dec1,
-          date: DateTime.utc(2026, 12, 1),
-          nextDue: DateTime.utc(2027, 1, 1),
+          date: DateTime.utc(2026, 12),
+          nextDue: DateTime.utc(2027),
         ),
         isFalse,
       );
@@ -184,20 +184,20 @@ void main() {
       await book(
         f,
         dueEpochDay: dec1,
-        date: DateTime.utc(2026, 12, 1),
-        nextDue: DateTime.utc(2027, 1, 1),
+        date: DateTime.utc(2026, 12),
+        nextDue: DateTime.utc(2027),
       );
       expect(
         await book(
           f,
           dueEpochDay: jan1,
-          date: DateTime.utc(2027, 1, 1),
-          nextDue: DateTime.utc(2027, 2, 1),
+          date: DateTime.utc(2027),
+          nextDue: DateTime.utc(2027, 2),
         ),
         isTrue,
       );
       expect(await txs(f.db), hasLength(2));
-      expect(await cursor(f), DateTime.utc(2027, 2, 1));
+      expect(await cursor(f), DateTime.utc(2027, 2));
     });
 
     test('two rules with the same due day are independent', () async {
@@ -208,8 +208,8 @@ void main() {
         currencyCode: 'USD',
         frequency: 'monthly',
         dayOfMonth: 1,
-        start: DateTime.utc(2026, 12, 1),
-        nextDue: DateTime.utc(2026, 12, 1),
+        start: DateTime.utc(2026, 12),
+        nextDue: DateTime.utc(2026, 12),
         notify: false,
       );
       expect(
@@ -217,9 +217,9 @@ void main() {
           ruleId: other,
           dueEpochDay: dec1,
           accountId: f.accountId,
-          date: DateTime.utc(2026, 12, 1),
+          date: DateTime.utc(2026, 12),
           amount: Money(-5900, usd),
-          nextDue: DateTime.utc(2027, 1, 1),
+          nextDue: DateTime.utc(2027),
         ),
         isTrue,
       );
@@ -241,8 +241,8 @@ void main() {
       await book(
         f,
         dueEpochDay: dec1,
-        date: DateTime.utc(2026, 12, 1),
-        nextDue: DateTime.utc(2027, 1, 1),
+        date: DateTime.utc(2026, 12),
+        nextDue: DateTime.utc(2027),
       );
       await FxService(f.db).setLiveRatesEnabled(false);
       expect(

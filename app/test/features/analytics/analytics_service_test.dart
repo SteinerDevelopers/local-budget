@@ -151,7 +151,7 @@ void main() {
       await spend(
         r.repo,
         catId: pay,
-        date: DateTime(2026, 3, 1),
+        date: DateTime(2026, 3),
         minor: 9999,
         isIncome: true,
       );

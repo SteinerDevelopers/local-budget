@@ -21,7 +21,11 @@
 /// means. Integer minor units, no clocks, no I/O — testing tier 1.
 library;
 
-import 'period.dart';
+import 'package:budget/budget.dart' show BudgetEngine;
+
+import 'package:budget/src/engine.dart' show BudgetEngine;
+
+import 'package:budget/src/period.dart';
 
 /// Spend/income/net for one period. Base-currency minor units throughout
 /// (§4.2 — per-device base, converted once at save time).
@@ -197,13 +201,13 @@ final class ReportEngine {
     for (final t in transactions) {
       if (!month.contains(t.dateDays) || !t.countsTowardBudgets) continue;
       byId.update(t.categoryId, (v) => v + t.baseAmountMinor,
-          ifAbsent: () => t.baseAmountMinor);
+          ifAbsent: () => t.baseAmountMinor,);
     }
     final rows = byId.entries.where((e) => e.value > 0).toList()
       ..sort((a, b) => a.value != b.value
           ? b.value.compareTo(a.value)
-          : a.key.compareTo(b.key));
-    final total = rows.fold(0, (int s, e) => s + e.value);
+          : a.key.compareTo(b.key),);
+    final total = rows.fold(0, (s, e) => s + e.value);
     if (rows.isEmpty || total <= 0) return const [];
     final result = <CategoryTotal>[];
     var assigned = 0;
@@ -216,7 +220,7 @@ final class ReportEngine {
         categoryId: rows[i].key,
         spentMinor: rows[i].value,
         shareBp: share,
-      ));
+      ),);
     }
     return result;
   }
@@ -235,13 +239,13 @@ final class ReportEngine {
       if (name == null || name.isEmpty) continue;
       if (!month.contains(t.dateDays) || !t.countsTowardBudgets) continue;
       spent.update(name, (v) => v + t.baseAmountMinor,
-          ifAbsent: () => t.baseAmountMinor);
+          ifAbsent: () => t.baseAmountMinor,);
       counts.update(name, (v) => v + 1, ifAbsent: () => 1);
     }
     final rows = spent.entries.where((e) => e.value > 0).toList()
       ..sort((a, b) => a.value != b.value
           ? b.value.compareTo(a.value)
-          : a.key.compareTo(b.key));
+          : a.key.compareTo(b.key),);
     return [
       for (final e in rows.take(limit))
         MerchantTotal(
@@ -278,7 +282,7 @@ final class ReportEngine {
   /// is complete or the day hasn't started (spec §3: the UI only asks for
   /// the current month, these guards keep the math total).
   Pace? pacing(BudgetPeriod month, List<EngineTx> transactions,
-      {required int todayDays}) {
+      {required int todayDays,}) {
     if (todayDays < month.startDay || todayDays >= month.endDay) return null;
     final spent = monthTotals(month, transactions).spentMinor;
     final daysInMonth = month.endDay - month.startDay;

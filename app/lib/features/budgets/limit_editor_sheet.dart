@@ -20,15 +20,14 @@ import 'dart:math' as math;
 import 'package:budget/budget.dart' show BudgetPeriodType;
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
-
-import '../../design/tokens.dart';
-import '../manage/icon_registry.dart';
-import '../quickadd/amount_display.dart';
-import '../quickadd/amount_pad.dart';
-import '../quickadd/category_chips.dart';
-import '../quickadd/keypad.dart';
-import '../quickadd/quick_add_sheet.dart' show CategoryOption;
-import 'budgets_service.dart';
+import 'package:local_budget/design/tokens.dart';
+import 'package:local_budget/features/budgets/budgets_service.dart';
+import 'package:local_budget/features/manage/icon_registry.dart';
+import 'package:local_budget/features/quickadd/amount_display.dart';
+import 'package:local_budget/features/quickadd/amount_pad.dart';
+import 'package:local_budget/features/quickadd/category_chips.dart';
+import 'package:local_budget/features/quickadd/keypad.dart';
+import 'package:local_budget/features/quickadd/quick_add_sheet.dart' show CategoryOption;
 
 /// Limit editor (design e3 §2.2): the QuickAdd keypad reused for limits.
 /// One sheet for all three modes — set the overall target, edit an existing

@@ -17,7 +17,7 @@
 
 import 'package:core/core.dart';
 
-import 'tokens.dart';
+import 'package:local_budget/design/tokens.dart';
 
 /// Display-layer amount assembly (design spec §2.1 + §3).
 ///

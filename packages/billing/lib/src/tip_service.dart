@@ -21,8 +21,8 @@ library;
 
 import 'dart:async';
 
-import 'gateway.dart';
-import 'models.dart';
+import 'package:billing/src/gateway.dart';
+import 'package:billing/src/models.dart';
 
 class TipService {
   TipService({required this.gateway, required this.kv}) {

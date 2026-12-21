@@ -86,7 +86,7 @@ void main() {
       final account = await repo.defaultAccount();
 
       // 5k rows spread over Jan–Jun 2026 (~28/day), March fully covered.
-      final day0 = DateTime.utc(2026, 1, 1);
+      final day0 = DateTime.utc(2026);
       final watch = Stopwatch()..start();
       await db.batch((b) {
         b.insertAll(

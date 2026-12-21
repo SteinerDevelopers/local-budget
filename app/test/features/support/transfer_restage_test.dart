@@ -60,7 +60,7 @@ void main() {
   }
 
   test('no Pro installed: nothing stages, even with a fresh wal', () async {
-    final t = FakeFreeTransfer(pro: false, snapshot: Uint8List(4));
+    final t = FakeFreeTransfer(snapshot: Uint8List(4));
     await touchWalNewerThan(t.metaMs);
     await make(t).restageIfStale();
     expect(t.staged, isNull);

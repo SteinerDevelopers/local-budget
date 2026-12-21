@@ -153,7 +153,7 @@ void main() {
     tester,
   ) async {
     final (:repo, :db) = freshRepo();
-    final goalId = await seedGoal(repo, targetMinor: 5000); // $50
+    final goalId = await seedGoal(repo); // $50
     await openGoalsTab(tester, repo);
 
     await tapKey(tester, Key('goal-row-$goalId'));
@@ -168,33 +168,33 @@ void main() {
     await tapKey(tester, const Key('goal-amount-confirm'));
 
     // Detail updates in place: +$25 row, 50 % progress.
-    expect(find.text('+\$25.00'), findsOneWidget);
+    expect(find.text(r'+$25.00'), findsOneWidget);
     expect(find.text('50% saved'), findsOneWidget);
 
     // Dismiss the detail via its scrim (top strip above the 72 % sheet);
     // the row and its bar catch up.
     await tester.tapAt(const Offset(10, 10));
     await settle(tester);
-    expect(find.text('\$25.00 / \$50.00'), findsOneWidget);
+    expect(find.text(r'$25.00 / $50.00'), findsOneWidget);
     await db.close();
   });
 
   testWidgets('withdraw reverses the total; disabled at zero', (tester) async {
     final (:repo, :db) = freshRepo();
-    final goalId = await seedGoal(repo, targetMinor: 5000);
-    await seedTransfer(repo, goalId, minor: 1000); // +$10
+    final goalId = await seedGoal(repo);
+    await seedTransfer(repo, goalId); // +$10
     await openGoalsTab(tester, repo);
     await tapKey(tester, Key('goal-row-$goalId'));
 
     expect(find.text('Deposit'), findsOneWidget);
-    expect(find.text('+\$10.00'), findsOneWidget);
+    expect(find.text(r'+$10.00'), findsOneWidget);
 
     await tapKey(tester, const Key('goal-withdraw'));
     await typeAmount(tester, '4');
     await tapKey(tester, const Key('goal-amount-confirm'));
-    expect(find.text('−\$4.00'), findsOneWidget); // U+2212 minus
+    expect(find.text(r'−$4.00'), findsOneWidget); // U+2212 minus
     expect(find.text('Deposit'), findsOneWidget); // still there
-    expect(find.text('\$6.00 / \$50.00'), findsOneWidget); // detail header
+    expect(find.text(r'$6.00 / $50.00'), findsOneWidget); // detail header
     await db.close();
   });
 
@@ -216,7 +216,7 @@ void main() {
     tester,
   ) async {
     final (:repo, :db) = freshRepo();
-    final goalId = await seedGoal(repo, targetMinor: 5000, note: '35mm first');
+    final goalId = await seedGoal(repo, note: '35mm first');
     await openGoalsTab(tester, repo);
     await tapKey(tester, Key('goal-row-$goalId'));
 
@@ -236,7 +236,7 @@ void main() {
     expect(goal.targetMinor, isNull); // Value(null) really cleared it
     expect(goal.note, '35mm first');
     // Open-ended rows show a bare total — no '/ target', no bar (§2.4).
-    expect(find.textContaining('/ \$'), findsNothing);
+    expect(find.textContaining(r'/ $'), findsNothing);
     await db.close();
   });
 
@@ -245,12 +245,12 @@ void main() {
   ) async {
     final (:repo, :db) = freshRepo();
     await repo.ensureDefaults();
-    final goalId = await seedGoal(repo, targetMinor: 5000);
+    final goalId = await seedGoal(repo);
     await seedTransfer(repo, goalId, minor: 2500);
     // The repository guarantees the exclusion (data/goals_read_test); here
     // the tab must agree with the repository about the goal's own totals.
     await openGoalsTab(tester, repo);
-    expect(find.text('\$25.00 / \$50.00'), findsOneWidget);
+    expect(find.text(r'$25.00 / $50.00'), findsOneWidget);
     final rows = await repo.transactionsInRange(
       epochDayOf(DateTime.now()) - 2,
       epochDayOf(DateTime.now()) + 2,

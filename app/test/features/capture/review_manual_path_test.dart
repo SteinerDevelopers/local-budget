@@ -67,9 +67,9 @@ class _FakeExtractor implements TextExtractor {
 }
 
 class _FakeIntake implements CaptureIntake {
+  _FakeIntake({this.showScreenshot = true});
   @override
   bool allowScanner = true;
-  _FakeIntake({this.showScreenshot = true});
   final bool showScreenshot;
   @override
   bool get hasScreenshotRow => showScreenshot;

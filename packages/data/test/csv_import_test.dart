@@ -314,7 +314,7 @@ void main() {
 
     test('export output re-imports as 100% duplicates', () async {
       await seedTx(
-        date: DateTime(2026, 11, 1),
+        date: DateTime(2026, 11),
         amount: '12.34',
         merchant: 'Corner Store',
       );
@@ -353,7 +353,7 @@ void main() {
       expect(await imp.profileMatching(['date', 'amount']), isNull);
 
       // Corruption behaves like no profile, never throws.
-      await repo.setSetting(CsvImport.profileKeyPrefix + 'Broken', '{oops');
+      await repo.setSetting('${CsvImport.profileKeyPrefix}Broken', '{oops');
       expect(await imp.loadProfile('Broken'), isNull);
 
       await imp.deleteProfile('My Bank');
@@ -501,7 +501,7 @@ void main() {
       expect(guessRole('Current balance'), isNot(ImportRole.currency));
     });
 
-    test('item lines carry the row currency, not the account\'s', () async {
+    test("item lines carry the row currency, not the account's", () async {
       // A statement line under a declared currency used to be stored in the
       // account's, so an item list and its own transaction disagreed about
       // what currency the money was in — the same mistake, one table down.

@@ -79,7 +79,7 @@ class _FakePages {
   Future<List<Uint8List>> renderPages(Uint8List pdf) async {
     if (throwFrom > 0) throw StateError('pdf broken');
     return [
-      for (var i = 1; i <= count; i++) Uint8List.fromList([i])
+      for (var i = 1; i <= count; i++) Uint8List.fromList([i]),
     ];
   }
 }
@@ -88,7 +88,7 @@ final _bytes = Uint8List.fromList([1, 2, 3]);
 final _img = Uint8List.fromList([9]);
 
 /// ≥ kTextLayerMinChars characters so page 1 counts as born-digital.
-final _rich = 'BANK OF TEST — STATEMENT PAGE ONE 001'; // 37 chars
+const _rich = 'BANK OF TEST — STATEMENT PAGE ONE 001'; // 37 chars
 
 void main() {
   group('DocumentExtractor.fromImage', () {
@@ -104,7 +104,7 @@ void main() {
 
     test('no extractor, a throw, or zero lines all read as null', () async {
       expect(await const DocumentExtractor(extractor: null).fromImage(_img),
-          isNull);
+          isNull,);
       expect(
         await DocumentExtractor(
           extractor: _FakeExtractor((_) => const [], throwOn: const {9}),
@@ -161,7 +161,7 @@ void main() {
         extractor: _FakeExtractor((tag) => ['row $tag']),
         scannedPdfPages: pages.renderPages,
         pdfText: _FakePdfText([
-          ['x']
+          ['x'],
         ]),
       ).fromPdf(_bytes);
       expect(read!.pagesRead, kRenderedPageCap);
@@ -175,7 +175,7 @@ void main() {
         extractor: _FakeExtractor((_) => ['only page']),
         renderer: _FakeRenderer(png: const [42]),
         pdfText: _FakePdfText([
-          ['x']
+          ['x'],
         ]),
       ).fromPdf(_bytes);
       expect(read!.lines, ['only page']);
@@ -210,7 +210,7 @@ void main() {
           extractor: _FakeExtractor((_) => ['x']),
           renderer: _FakeRenderer(throws: true),
           pdfText: _FakePdfText([
-            ['x']
+            ['x'],
           ]),
         ).fromPdf(_bytes),
         isNull,
@@ -231,7 +231,7 @@ void main() {
           extractor: _FakeExtractor((_) => ['x']),
           scannedPdfPages: _FakePages(3, throwFrom: 1).renderPages,
           pdfText: _FakePdfText([
-            ['x']
+            ['x'],
           ]),
         ).fromPdf(_bytes),
         isNull,
@@ -244,7 +244,7 @@ void main() {
         extractor: _FakeExtractor((tag) => ['ok $tag'], throwOn: const {2}),
         scannedPdfPages: pages.renderPages,
         pdfText: _FakePdfText([
-          ['x']
+          ['x'],
         ]),
       ).fromPdf(_bytes);
       expect(read!.lines, ['ok 1']);

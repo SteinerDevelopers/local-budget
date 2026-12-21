@@ -88,7 +88,7 @@ class PayeeSanity {
   /// Balanced parentheses stay legal (`WALMART (SUPERCTR)`). This runs
   /// before the brand pass — no printed brand carries these characters.
   static bool _strayPunct(String line) =>
-      line.contains(RegExp(r'[|~_]')) ||
+      line.contains(RegExp('[|~_]')) ||
       RegExp(r'[)\]}]').allMatches(line).length >
           RegExp(r'[(\[{]').allMatches(line).length;
 
@@ -99,7 +99,7 @@ class PayeeSanity {
     for (final brand in _brandPass) {
       if (up.contains(brand)) return false;
     }
-    for (final m in RegExp(r'[A-Za-zÀ-ÿ]{3,}').allMatches(line)) {
+    for (final m in RegExp('[A-Za-zÀ-ÿ]{3,}').allMatches(line)) {
       if (_junkToken(m.group(0)!)) return true;
     }
     return false;
@@ -137,7 +137,7 @@ class PayeeSanity {
 
   static final RegExp _merchantWordRe = RegExp(
     r'\b(MARKET|STORE|SHOP|CAF[EÉ]|DELI|DINER|PIZZA|FOODS|FLOWERS|BURGER|'
-    r'BAR|SALON|PHARMACY|STATION|GARAGE|LAUNDROMAT|MOTEL|WORKS|SUPPLY|'
+    'BAR|SALON|PHARMACY|STATION|GARAGE|LAUNDROMAT|MOTEL|WORKS|SUPPLY|'
     r'ONLY|CO|INC|LLC)\b',
     caseSensitive: false,
   );

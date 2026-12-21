@@ -66,7 +66,7 @@ void main() {
     });
 
     test('amount prose with digits is caught by the total guard', () {
-      expect(PayeeSanity.totalishWithDigits('TOTAL: \$45.99'), isTrue);
+      expect(PayeeSanity.totalishWithDigits(r'TOTAL: $45.99'), isTrue);
       expect(PayeeSanity.totalishWithDigits('BALANCE 1,204.00'), isTrue);
       expect(PayeeSanity.totalishWithDigits('TOTAL WINE'), isFalse);
     });
@@ -102,7 +102,7 @@ void main() {
     test('TOTAL-with-digits lines never mint a merchant', () {
       expect(
         heur().guessMerchant(
-            ['TOTAL: \$45.99', 'CORNER CAFE', 'TOTAL 45.99'])!.name,
+            [r'TOTAL: $45.99', 'CORNER CAFE', 'TOTAL 45.99'],)!.name,
         'CORNER CAFE',
       );
     });

@@ -18,13 +18,12 @@
 import 'dart:convert';
 
 import 'package:core/core.dart';
+import 'package:data/src/csv_codec.dart';
+import 'package:data/src/database.dart';
+import 'package:data/src/ledger_repository.dart';
+import 'package:data/src/sql_errors.dart';
+import 'package:data/src/statement_lines.dart';
 import 'package:drift/drift.dart';
-
-import 'csv_codec.dart';
-import 'database.dart';
-import 'ledger_repository.dart';
-import 'sql_errors.dart';
-import 'statement_lines.dart';
 
 /// Column roles the import wizard can map a CSV column to (E5 spec §4).
 enum ImportRole {
@@ -66,7 +65,9 @@ const csvDateFormats = ['yyyy-MM-dd', 'dd/MM/yyyy', 'MM/dd/yyyy', 'dd.MM.yyyy'];
 DateTime? parseDateWithFormat(String raw, String format) {
   final s = raw.trim();
   final RegExp re;
-  final int yPart, mPart, dPart;
+  final int yPart;
+  final int mPart;
+  final int dPart;
   switch (format) {
     case 'yyyy-MM-dd':
       re = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})$');
@@ -174,7 +175,7 @@ ImportRole guessRole(String header) {
   }
   if (s.startsWith('+')) s = s.substring(1);
   // Strip any letters left over (currency codes like EUR12,34 or 12,34EUR).
-  s = s.replaceAll(RegExp(r'[A-Za-z]'), '');
+  s = s.replaceAll(RegExp('[A-Za-z]'), '');
   if (s.isEmpty) return null;
 
   final lastComma = s.lastIndexOf(',');
@@ -462,7 +463,7 @@ class CsvImport {
   final AppDatabase db;
   LedgerRepository get _repo => LedgerRepository(db);
 
-  static const profileKeyPrefix = CsvProfile.keyPrefix;
+  static const String profileKeyPrefix = CsvProfile.keyPrefix;
 
   // ---- profiles -----------------------------------------------------------
 
@@ -681,7 +682,7 @@ class CsvImport {
       if (v == null) return null;
       return (
         minor: v.minor,
-        isIncome: mapping.debitMeansExpense ? true : false,
+        isIncome: mapping.debitMeansExpense,
       );
     }
     final v = parseAmountCell(debitRaw!, currency);

@@ -16,10 +16,11 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:core/core.dart';
+import 'package:data/data.dart' show Transactions;
+import 'package:data/src/database.dart';
+import 'package:data/src/sql_errors.dart';
+import 'package:data/src/tables.dart' show Transactions;
 import 'package:drift/drift.dart';
-
-import 'database.dart';
-import 'sql_errors.dart';
 
 /// Calendar helpers — dates are stored as epoch days (UTC midnight) so month
 /// math never drifts with device timezones.
@@ -179,7 +180,7 @@ class LedgerRepository {
   Future<void> setAccountArchived(int id, {required bool archived}) async {
     if (!archived) {
       await (db.update(db.accounts)..where((t) => t.id.equals(id))).write(
-        AccountsCompanion(isArchived: const Value(false)),
+        const AccountsCompanion(isArchived: Value(false)),
       );
       return;
     }
@@ -190,7 +191,7 @@ class LedgerRepository {
       throw const LastActiveAccountException();
     }
     await (db.update(db.accounts)..where((t) => t.id.equals(id))).write(
-      AccountsCompanion(isArchived: const Value(true)),
+      const AccountsCompanion(isArchived: Value(true)),
     );
   }
 
@@ -557,10 +558,7 @@ class LedgerRepository {
   /// overall budget. Handled manually because SQLite treats NULLs as distinct
   /// inside unique indexes. E3: keyed by (category, anchor, periodType).
   Future<void> setBudget({
-    int? categoryId,
-    required String yearMonth,
-    required int limitMinor,
-    required String currencyCode,
+    required String yearMonth, required int limitMinor, required String currencyCode, int? categoryId,
     String periodType = 'monthly',
     int? rolloverCapMinor,
   }) async {
@@ -631,11 +629,7 @@ class LedgerRepository {
   }
 
   Future<void> _setBudgetInside({
-    int? categoryId,
-    required String yearMonth,
-    required int limitMinor,
-    required String currencyCode,
-    required String periodType,
+    required String yearMonth, required int limitMinor, required String currencyCode, required String periodType, int? categoryId,
     int? rolloverCapMinor,
   }) async {
     // Same rule as `budgetFor`: newest row wins, and the read is a list
@@ -673,8 +667,7 @@ class LedgerRepository {
   }
 
   Future<Budget?> budgetFor({
-    int? categoryId,
-    required String yearMonth,
+    required String yearMonth, int? categoryId,
     String periodType = 'monthly',
   }) async {
     final rows = await _budgetRows(
@@ -1029,13 +1022,9 @@ class LedgerEntryData {
     required this.day,
     required this.amountMinor,
     required this.currencyCode,
-    this.baseAmountMinor,
+    required this.isIncome, required this.categoryId, required this.categoryName, required this.note, this.baseAmountMinor,
     this.fxRate,
-    required this.isIncome,
-    required this.categoryId,
-    required this.categoryName,
     this.categoryIcon,
-    required this.note,
     this.merchant,
     this.imageRef,
   });
@@ -1311,7 +1300,7 @@ extension LedgerE1 on LedgerRepository {
       )..where((t) => t.categoryId.equals(id))).get();
       final future = all.where((t) => t.dateDays > today).toList();
       final futureIds = future.map((t) => t.id).toList();
-      List<LineItemRow> futureItems = const [];
+      var futureItems = const <LineItemRow>[];
       // Nothing cascades (drift declares no foreign keys), so the item
       // lines of the removed rows go first — the same order `deleteEntry`
       // learned the hard way, and the same damage the v7 sweep repaired.
@@ -1737,7 +1726,7 @@ extension LedgerE1 on LedgerRepository {
       // present, in the form the import wrote — so undo becomes a no-op rather
       // than an unhandled UNIQUE exception five seconds after a tap. Anything
       // else still propagates (review lane, MINOR).
-      if (!isUniqueConflict(e)) throw e;
+      if (!isUniqueConflict(e)) rethrow;
     }
     // The item lines come back with the row (#80). `insertOrIgnore` because a
     // whole-store restore landing inside the snack's window would have written

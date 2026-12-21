@@ -114,21 +114,21 @@ Future<void> main(List<String> args) async {
   }
   final manifest =
       jsonDecode(manifestFile.readAsStringSync()) as Map<String, Object?>;
-  final images = (manifest['images'] as List).cast<Map<String, Object?>>();
+  final images = (manifest['images']! as List).cast<Map<String, Object?>>();
 
   final cells = <String, _Cell>{};
   final allLatenciesUs = <int>[];
   var missingSidecars = 0;
 
   for (final img in images) {
-    final file = img['file'] as String;
+    final file = img['file']! as String;
     // E11 statement/bill frames are scored by the data package's
     // document_bench.dart; this harness measures the receipt pipeline only.
     if ((img['kind'] ?? 'receipt') != 'receipt') continue;
     final bytes = File('$corpusDir/$file').readAsBytesSync();
     final List<String> lines;
     if (backend == 'gold') {
-      lines = (img['lines'] as List).cast<String>();
+      lines = (img['lines']! as List).cast<String>();
     } else {
       final sf = File('$sidecars/${file.replaceAll('.png', '.lines.txt')}');
       if (!sf.existsSync()) {
@@ -141,15 +141,15 @@ Future<void> main(List<String> args) async {
           .toList();
     }
 
-    final exp = img['expected'] as Map<String, Object?>;
-    final expDate = DateTime.parse(exp['date'] as String);
+    final exp = img['expected']! as Map<String, Object?>;
+    final expDate = DateTime.parse(exp['date']! as String);
     final cell = cells.putIfAbsent(
-        '${img['script']}/${img['mode']}/${img['resolution']}', () => _Cell());
+        '${img['script']}/${img['mode']}/${img['resolution']}', _Cell.new,);
     cell.images++;
 
     for (var rep = 0; rep < reps; rep++) {
       final pipeline = CapturePipeline(
-        currency: Currency.resolve(img['currency'] as String),
+        currency: Currency.resolve(img['currency']! as String),
         extractor: _ReplayExtractor(lines),
         // No structurer: Tier 3 is device-gated and not part of this matrix.
       );
@@ -173,7 +173,7 @@ Future<void> main(List<String> args) async {
             final p = draft.merchant?.trim().toUpperCase();
             predicted = p != null && p.isNotEmpty;
             correct =
-                predicted && p == (exp['merchant'] as String).toUpperCase();
+                predicted && p == (exp['merchant']! as String).toUpperCase();
           case 'date':
             final d = draft.date;
             predicted = d != null;
@@ -184,7 +184,7 @@ Future<void> main(List<String> args) async {
           default:
             final t = draft.total;
             predicted = t != null;
-            correct = predicted && t.minorUnits == exp['totalCents'] as int;
+            correct = predicted && t.minorUnits == exp['totalCents']! as int;
         }
         if (predicted) tally.predictedCount++;
         if (correct) tally.correctCount++;
@@ -198,14 +198,15 @@ Future<void> main(List<String> args) async {
 }
 
 void _report(Map<String, _Cell> cells, List<int> lats, String backend,
-    double budget, int missing) {
+    double budget, int missing,) {
   stdout.writeln(
       'benchmark backend=$backend  images=${cells.values.fold<int>(0, (a, c) => a + c.images)}'
       '${missing > 0 ? "  missing-sidecars=$missing" : ""}');
   stdout.writeln(
-      'script/mode/res        n    merchant P/R   date P/R    total P/R    p50ms  p95ms');
+      'script/mode/res        n    merchant P/R   date P/R    total P/R    p50ms  p95ms',);
   final keys = cells.keys.toList()..sort();
-  var totalPred = 0, totalCorrect = 0;
+  var totalPred = 0;
+  var totalCorrect = 0;
   for (final k in keys) {
     final c = cells[k]!;
     totalPred += c.total.predictedCount;
@@ -244,7 +245,7 @@ Future<void> _maybeLog(
     Map<String, Object?> manifest,
     Map<String, _Cell> cells,
     List<int> lats,
-    double budget) async {
+    double budget,) async {
   if (logPath.isEmpty) return;
   String sha;
   try {

@@ -15,12 +15,14 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-import 'currency.dart';
-import 'civil.dart';
-import 'money.dart';
-import 'payee_sanity.dart';
-import 'receipt.dart';
-import 'clock.dart';
+import 'package:core/core.dart' show BillDraft;
+import 'package:core/src/bill_heuristics.dart' show BillDraft;
+import 'package:core/src/civil.dart';
+import 'package:core/src/clock.dart';
+import 'package:core/src/currency.dart';
+import 'package:core/src/money.dart';
+import 'package:core/src/payee_sanity.dart';
+import 'package:core/src/receipt.dart';
 
 /// Paper kind driving the totals vocabulary (e2-capture.md §3 v1.1).
 enum DocType { receipt, cardStatement, utilityBill }
@@ -133,23 +135,23 @@ class ReceiptHeuristics {
   }
 
   static final List<RegExp> _cardSignatures = [
-    RegExp(r'STATEMENT BALANCE'),
-    RegExp(r'(NEW|PREVIOUS|OPENING|PRESENT|CURRENT) BALANCE'),
+    RegExp('STATEMENT BALANCE'),
+    RegExp('(NEW|PREVIOUS|OPENING|PRESENT|CURRENT) BALANCE'),
     RegExp(r'MINIMUM (PAYMENT|PYMT|DUE)|MIN(?!U)\.? ?(PAYMENT|PYMT)'),
-    RegExp(r'CREDIT LIMIT'),
-    RegExp(r'FINANCE CHARGE'),
-    RegExp(r'PAYMENT CREDIT'),
-    RegExp(r'ANNUAL FEE'),
+    RegExp('CREDIT LIMIT'),
+    RegExp('FINANCE CHARGE'),
+    RegExp('PAYMENT CREDIT'),
+    RegExp('ANNUAL FEE'),
     RegExp(r'\bAPR\b|ANNUAL PERCENTAGE RATE'),
-    RegExp(r'CASH ADVANCE'),
-    RegExp(r'ACCOUNT SUMMARY'),
+    RegExp('CASH ADVANCE'),
+    RegExp('ACCOUNT SUMMARY'),
   ];
 
   static final List<RegExp> _utilitySignatures = [
-    RegExp(r'SERVICE PERIOD|BILLING PERIOD|BILLING DATES'),
-    RegExp(r'METER READ'),
+    RegExp('SERVICE PERIOD|BILLING PERIOD|BILLING DATES'),
+    RegExp('METER READ'),
     RegExp(r'KILOWATT|\bKWH\b|THERMS?|CU FT|GALLONS'),
-    RegExp(r'DUE BY|PAY BY|DUE DATE'),
+    RegExp('DUE BY|PAY BY|DUE DATE'),
     // Account number *plus* the word BILL somewhere — utilities print both;
     // a lone "account number" line is too generic to count (spec §3 v1.1).
     RegExp(r'ACCOUNT\s*(NUMBER|NO\.?|#)'),
@@ -160,8 +162,8 @@ class ReceiptHeuristics {
     // signature must not hinge on them: the service-statement heading and
     // the payment stub survive on every scan of the paper.
     RegExp(
-        r'STATEMENT OF SERVICE|MEDICAL STATEMENT|PATIENT (?:ACCOUNT|NAME|ID)'),
-    RegExp(r'MAKE CHECK PAYABLE|REMIT(?:TANCE)? TO'),
+        'STATEMENT OF SERVICE|MEDICAL STATEMENT|PATIENT (?:ACCOUNT|NAME|ID)',),
+    RegExp('MAKE CHECK PAYABLE|REMIT(?:TANCE)? TO'),
   ];
 
   /// Anchors per document type — classification only *replaces* the list;
@@ -172,7 +174,7 @@ class ReceiptHeuristics {
   /// payment due — the check a cardholder actually writes (tester bounce,
   /// 2026-11-05).
   static List<({RegExp re, FieldConfidence confidence})> _anchorsFor(
-          DocType type) =>
+          DocType type,) =>
       switch (type) {
         DocType.receipt => _totalAnchors,
         DocType.cardStatement => _cardAnchors,
@@ -246,21 +248,21 @@ class ReceiptHeuristics {
   /// credit lines, limits and finance charges (spec §3 v1.1).
   static const String _cardBlacklistSrc =
       r'MINIMUM (PAYMENT|PYMT|DUE)|MIN(?!U)\.? ?(PAYMENT|PYMT)'
-      r'|LAST PAYMENT|PARTIAL PAYMENT|CREDIT PAYMENT|PAYMENT RECEIVED'
-      r'|PREVIOUS BALANCE|OPENING BALANCE|NEW CHARGES|CREDIT LIMIT'
-      r'|AVAILABLE CREDIT|FINANCE CHARGE|CASH ADVANCE|ANNUAL FEE';
+      '|LAST PAYMENT|PARTIAL PAYMENT|CREDIT PAYMENT|PAYMENT RECEIVED'
+      '|PREVIOUS BALANCE|OPENING BALANCE|NEW CHARGES|CREDIT LIMIT'
+      '|AVAILABLE CREDIT|FINANCE CHARGE|CASH ADVANCE|ANNUAL FEE';
 
   /// Components of a utility bill that are not the check you write.
   static const String _utilityBlacklistSrc =
-      r'PREVIOUS BALANCE|AMOUNT PAID|PAYMENT RECEIVED|PAST DUE'
-      r'|AMOUNT ENCLOSED|BALANCE FORWARD';
+      'PREVIOUS BALANCE|AMOUNT PAID|PAYMENT RECEIVED|PAST DUE'
+      '|AMOUNT ENCLOSED|BALANCE FORWARD';
 
   /// Merchant heuristic: first line with letters, short, not address-like,
   /// not a pure number/date. `high` when the very first line is already
   /// plausible (the usual printed-receipt layout), `medium` when the guess
   /// had to skip noise to find it (e2-capture.md §3).
   ({String name, FieldConfidence confidence})? guessMerchant(
-      List<String> lines) {
+      List<String> lines,) {
     var index = 0;
     for (final raw in lines.take(6)) {
       final line = raw.trim();
@@ -284,13 +286,13 @@ class ReceiptHeuristics {
         );
       }
       if (RegExp(r'\b(ST|STREET|RD|ROAD|AVE|AVENUE|BLVD|SUITE|STE|INC|LLC|LTD|BOX)\b',
-                  caseSensitive: false)
+                  caseSensitive: false,)
               .hasMatch(line) &&
           RegExp(r'\d').hasMatch(line)) {
         continue; // address or legal tail
       }
       if (RegExp(r'https?://|www\.|\.(?:COM|NET|ORG|INFO)\b',
-              caseSensitive: false)
+              caseSensitive: false,)
           .hasMatch(line)) {
         continue; // URL or browser chrome — a photo of a webpage leads with
         // the address bar, and that is not a merchant (bounce,
@@ -302,8 +304,8 @@ class ReceiptHeuristics {
               // Device trace 2026-11-05 (SL219A, CFPB raster): labelled field
               // lines of a template statement led the page and minted a junk
               // payee — labelled data is never a merchant name.
-              r'|NAME|ADDRESS|ACCOUNT|DATE|PAYMENT)',
-              caseSensitive: false)
+              '|NAME|ADDRESS|ACCOUNT|DATE|PAYMENT)',
+              caseSensitive: false,)
           .hasMatch(line)) {
         continue;
       }
@@ -436,7 +438,7 @@ class ReceiptHeuristics {
   /// confidence level. A bare negative integer (`-1` in a qty column) is a
   /// count, not money, and stays out.
   ({String token, Money amount, bool negative})? _bestAmount(String s,
-      {required bool requireExact}) {
+      {required bool requireExact,}) {
     ({String token, Money amount, bool negative})? firstInt;
     for (final m in _amountRe.allMatches(s)) {
       final token = m.namedGroup('amount')!;
@@ -499,14 +501,14 @@ class ReceiptHeuristics {
   /// Date extraction with explicit ambiguity reporting (feasibility §2: dates
   /// are locale-ambiguous — flag, don't guess).
   ({DateTime date, bool ambiguous, FieldConfidence confidence})? guessDate(
-      List<String> lines) {
+      List<String> lines,) {
     final text = lines.join('\n');
 
     // ISO first — unambiguous.
     final iso = RegExp(r'(\d{4})-(\d{2})-(\d{2})').firstMatch(text);
     if (iso != null) {
       final d = _safeDate(int.parse(iso.group(1)!), int.parse(iso.group(2)!),
-          int.parse(iso.group(3)!));
+          int.parse(iso.group(3)!),);
       if (d != null) {
         return (date: d, ambiguous: false, confidence: FieldConfidence.high);
       }
@@ -517,7 +519,7 @@ class ReceiptHeuristics {
     // `$_identifier` — verified on Dart 3.13.
     final monthName = RegExp(
       r'\b(?<d1>\d{1,2})[\s\-]'
-      r'(?<m1>jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)'
+      '(?<m1>jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)'
       r'[\s\-,]*(?<y1>\d{2,4})\b'
       r'|\b(?<m2>jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)'
       r'[\s\-](?<d2>\d{1,2}),?\s*(?<y2>\d{2,4})\b',
@@ -541,9 +543,11 @@ class ReceiptHeuristics {
         .allMatches(text)
         .toList();
     for (final m in numeric) {
-      final a = int.parse(m.group(1)!), b = int.parse(m.group(2)!);
+      final a = int.parse(m.group(1)!);
+      final b = int.parse(m.group(2)!);
       final year = _expandYear(m.group(3)!);
-      int? day, month;
+      int? day;
+      int? month;
       var ambiguous = false;
       if (a > 12 && b <= 12) {
         day = a;

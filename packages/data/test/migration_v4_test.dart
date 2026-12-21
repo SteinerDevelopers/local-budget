@@ -99,20 +99,20 @@ void main() {
       db.execute(ddl);
     }
     db.execute(
-      "INSERT INTO accounts (name, currency_code, created_at_ms) "
+      'INSERT INTO accounts (name, currency_code, created_at_ms) '
       "VALUES ('Cash', 'USD', 1)",
     );
     db.execute("INSERT INTO categories (name) VALUES ('Food')");
     db.execute(
-      "INSERT INTO budgets (category_id, year_month, limit_minor, currency_code) "
+      'INSERT INTO budgets (category_id, year_month, limit_minor, currency_code) '
       "VALUES (1, '2026-11', 25000, 'USD')",
     );
     db.execute(
-      "INSERT INTO budgets (category_id, year_month, limit_minor, currency_code) "
+      'INSERT INTO budgets (category_id, year_month, limit_minor, currency_code) '
       "VALUES (NULL, '2026-11', 400000, 'USD')",
     );
     db.execute(
-      "INSERT INTO transactions (account_id, category_id, date_days, amount_minor, "
+      'INSERT INTO transactions (account_id, category_id, date_days, amount_minor, '
       "currency_code, source) VALUES (1, 1, 20760, 1234, 'USD', 'manual')",
     ); // date_days 20760 = 2026-11-03
     db.dispose();
@@ -206,8 +206,8 @@ void main() {
       amountMinor: 90000,
       currencyCode: 'USD',
       frequency: 'monthly',
-      start: DateTime.utc(2026, 1, 1),
-      nextDue: DateTime.utc(2026, 11, 1),
+      start: DateTime.utc(2026),
+      nextDue: DateTime.utc(2026, 11),
       categoryId: 1,
       dayOfMonth: 1,
     );
@@ -217,10 +217,10 @@ void main() {
     expect(rules.single.notify, isTrue);
     expect(rules.single.archived, isFalse);
 
-    await repo.updateRuleDue(id: ruleId, nextDue: DateTime.utc(2026, 12, 1));
+    await repo.updateRuleDue(id: ruleId, nextDue: DateTime.utc(2026, 12));
     expect(
       (await repo.rules()).single.nextDueMs,
-      DateTime.utc(2026, 12, 1).millisecondsSinceEpoch,
+      DateTime.utc(2026, 12).millisecondsSinceEpoch,
     );
     await repo.archiveRule(ruleId);
     expect(await repo.rules(), isEmpty);

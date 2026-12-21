@@ -88,7 +88,7 @@ void main() {
       amountMinor: 150000,
       currencyCode: 'USD',
       frequency: 'monthly',
-      start: DateTime(today.year, today.month - 1, 1),
+      start: DateTime(today.year, today.month - 1),
       nextDue: today,
       dayOfMonth: today.day,
       notify: false,

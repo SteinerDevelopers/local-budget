@@ -53,9 +53,9 @@ void main() {
           for (var day = 1; day <= 31; day++) {
             final c = clampDay(y, m, day);
             expect(c, inInclusiveRange(1, daysInMonth(y, m)),
-                reason: 'clampDay($y, $m, $day)');
+                reason: 'clampDay($y, $m, $day)',);
             expect(c, lessThanOrEqualTo(day),
-                reason: 'clamping must never move a date later');
+                reason: 'clamping must never move a date later',);
           }
         }
       }

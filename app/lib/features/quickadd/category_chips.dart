@@ -17,8 +17,8 @@
 
 import 'package:flutter/material.dart';
 
-import '../../design/tokens.dart';
-import 'quick_add_sheet.dart' show CategoryOption;
+import 'package:local_budget/design/tokens.dart';
+import 'package:local_budget/features/quickadd/quick_add_sheet.dart' show CategoryOption;
 
 /// §2.2 item 4: single scrolling FilterChip row, `⚙︎` chip last.
 ///
@@ -27,11 +27,7 @@ import 'quick_add_sheet.dart' show CategoryOption;
 /// for: one widget, one look, tested once.
 class CategoryChips extends StatelessWidget {
   const CategoryChips({
-    super.key,
-    required this.categories,
-    required this.selectedId,
-    required this.onSelect,
-    required this.onManage,
+    required this.categories, required this.selectedId, required this.onSelect, required this.onManage, super.key,
   });
 
   final List<CategoryOption> categories;

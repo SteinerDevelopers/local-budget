@@ -17,17 +17,14 @@
 
 import 'package:flutter/material.dart';
 
-import '../../design/tokens.dart';
+import 'package:local_budget/design/tokens.dart';
 
 /// 3×4 custom keypad — 1–9, `.`, 0, ⌫ (design §2.2 item 3: the system
 /// keyboard never exists on this screen). Keys are borderless and ≥ touch-min
 /// so the pad reads as a surface, not a form.
 class Keypad extends StatelessWidget {
   const Keypad({
-    super.key,
-    required this.onDigit,
-    required this.onDot,
-    required this.onBackspace,
+    required this.onDigit, required this.onDot, required this.onBackspace, super.key,
     this.dotEnabled = true,
   });
 
@@ -97,11 +94,10 @@ class Keypad extends StatelessWidget {
 
 class _Key extends StatelessWidget {
   const _Key({
-    super.key,
+    required this.onPressed, super.key,
     this.label,
     this.icon,
     this.semanticLabel,
-    required this.onPressed,
     this.enabled = true,
   });
 

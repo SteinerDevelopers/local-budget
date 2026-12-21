@@ -22,11 +22,10 @@
 // declarations, which a `show` clause would hide.
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
-
-import '../../design/tokens.dart';
-import '../manage/icon_registry.dart';
-import 'bill_notifier.dart';
-import 'bills_service.dart';
+import 'package:local_budget/design/tokens.dart';
+import 'package:local_budget/features/bills/bill_notifier.dart';
+import 'package:local_budget/features/bills/bills_service.dart';
+import 'package:local_budget/features/manage/icon_registry.dart';
 
 /// Returns a result token: 'paid' | 'deleted' | 'edit' | null.
 Future<String?> showBillDetail(
@@ -159,12 +158,12 @@ class _BillDetailSheetState extends State<_BillDetailSheet> {
               Expanded(
                 child: Text(
                   line.rule.name,
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
+                  style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
                 ),
               ),
               Text(
                 line.amount.format(),
-                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
+                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
               ),
             ],
           ),
@@ -188,7 +187,7 @@ class _BillDetailSheetState extends State<_BillDetailSheet> {
                 ),
               ],
             ),
-            style: TextStyle(fontSize: Tokens.bodySize),
+            style: const TextStyle(fontSize: Tokens.bodySize),
           ),
           const SizedBox(height: Tokens.space1),
           Text(
@@ -250,7 +249,7 @@ class _BillDetailSheetState extends State<_BillDetailSheet> {
                 context: context,
                 builder: (ctx) => AlertDialog(
                   title: const Text('Delete this bill?'),
-                  content: Text(
+                  content: const Text(
                     'The rule goes away. Payments already recorded stay '
                     'in your list.',
                   ),

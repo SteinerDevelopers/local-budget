@@ -135,7 +135,7 @@ void main() {
       expect(latin1.decode(bytes.sublist(0, 5)), backupMagic);
       expect(bytes[5], backupFormatVersion);
       expect(
-        ByteData.sublistView(bytes, 22, 26).getUint32(0, Endian.big),
+        ByteData.sublistView(bytes, 22, 26).getUint32(0),
         cheapKdf,
       );
 
@@ -278,7 +278,7 @@ void main() {
         );
         await fileRepo.addTransaction(
           accountId: a,
-          date: DateTime(2026, 11, 1),
+          date: DateTime(2026, 11),
           amount: Money.tryParse('5.00', Currency.resolve('USD'))!,
           source: TransactionSource.manual,
           merchant: 'Before',

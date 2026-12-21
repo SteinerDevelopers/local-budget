@@ -19,7 +19,7 @@
 // newest 12, collapse everything older to the newest per UTC calendar day.
 // Pruning runs AFTER a successful upload (call-site contract, asserted in
 // the client test), and never touches files that are not ours.
-import 'backup_naming.dart';
+import 'package:data/cloud/backup_naming.dart';
 
 /// One entry of a destination listing. [path] is what to GET/DELETE,
 /// [name] the last path segment the naming grammar reads.

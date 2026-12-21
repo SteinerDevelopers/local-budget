@@ -54,16 +54,16 @@ void main() {
           final parts = months[i].split('-');
           txs.add(EngineTx(
             dateDays: dayOf(
-                DateTime.utc(int.parse(parts[0]), int.parse(parts[1]), 10)),
+                DateTime.utc(int.parse(parts[0]), int.parse(parts[1]), 10),),
             baseAmountMinor: s,
             categoryId: 42,
-          ));
+          ),);
         }
       }
       final lastKey = months.last;
       final parts = lastKey.split('-');
       final period = BudgetPeriod(BudgetPeriodType.monthly,
-          DateTime.utc(int.parse(parts[0]), int.parse(parts[1]), 15));
+          DateTime.utc(int.parse(parts[0]), int.parse(parts[1]), 15),);
       final status =
           BudgetEngine(rolloverEnabled: kase['rollover']! as bool).statusFor(
         period: period,

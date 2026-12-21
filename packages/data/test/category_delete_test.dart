@@ -68,14 +68,14 @@ void main() {
   // rather than ids: a run that duplicated a budget, dropped an item line or
   // rewrote an amount would be counted as unchanged by an id comparison, and
   // it is not unchanged.
-  final _tables = [
+  final tables = [
     'transactions',
     'categories',
     'budgets',
     'recurring_rules',
     'line_items',
   ];
-  Future<List<Object?>> _allRows(String table) async {
+  Future<List<Object?>> allRows(String table) async {
     final rows = await db
         .customSelect(
           'SELECT * FROM $table ORDER BY id',
@@ -131,8 +131,8 @@ void main() {
           amountMinor: 3000,
           currencyCode: 'USD',
           frequency: 'monthly',
-          start: DateTime(2026, 6, 1),
-          nextDue: DateTime(2026, 7, 1),
+          start: DateTime(2026, 6),
+          nextDue: DateTime(2026, 7),
           categoryId: fun,
         );
         await repo.setBudget(
@@ -206,7 +206,7 @@ void main() {
         await repo.ensureDefaults();
         final side = await category('Freelance', isIncome: true);
         await entry(
-          date: DateTime(2026, 6, 1),
+          date: DateTime(2026, 6),
           categoryId: side,
           isIncome: true,
         );
@@ -269,7 +269,7 @@ void main() {
       // copies of a reserved name the way an unguarded insert would.
       final a = await category('A');
       final b = await category('B');
-      await entry(date: DateTime(2026, 6, 1), categoryId: a);
+      await entry(date: DateTime(2026, 6), categoryId: a);
       await entry(date: DateTime(2026, 6, 2), categoryId: b);
       await deleteImpact(a, now: DateTime(2026, 6, 15));
       final impact = await deleteImpact(b, now: DateTime(2026, 6, 15));
@@ -303,9 +303,9 @@ void main() {
       final impact = await deleteImpact(fun, now: DateTime(2026, 3, 29, 12));
       expect(impact!.keptPast, 2);
       expect(impact.removedFuture, 1);
-      final keptIds = (await (db.select(
+      final keptIds = (await db.select(
         db.transactions,
-      )).get()).map((t) => t.id).toList();
+      ).get()).map((t) => t.id).toList();
       expect(keptIds, containsAll([early, late]));
       expect(keptIds, isNot(contains(tomorrow)));
     });
@@ -322,10 +322,10 @@ void main() {
       await repo.ensureDefaults();
       final fun = await category('Fun');
       final food = await category('Food');
-      await entry(date: DateTime(2026, 6, 1), categoryId: fun, minor: 100);
+      await entry(date: DateTime(2026, 6), categoryId: fun, minor: 100);
       await entry(date: DateTime(2026, 6, 20), categoryId: fun, minor: 100);
       final foodId = await entry(
-        date: DateTime(2026, 6, 1),
+        date: DateTime(2026, 6),
         categoryId: food,
         minor: 4300,
       );
@@ -345,7 +345,7 @@ void main() {
     test('a preview writes nothing, not even the reserved row', () async {
       await repo.ensureDefaults();
       final fun = await category('Fun');
-      await entry(date: DateTime(2026, 6, 1), categoryId: fun);
+      await entry(date: DateTime(2026, 6), categoryId: fun);
       await repo.previewCategoryDelete(fun, now: DateTime(2026, 6, 15));
       // The dialog opens on a tap and is often cancelled: a preview that
       // seeds "General" would leave a category behind that the user never
@@ -360,7 +360,7 @@ void main() {
       await repo.ensureDefaults();
       final fun = await category('Fun');
       final id = await entry(
-        date: DateTime(2026, 6, 1),
+        date: DateTime(2026, 6),
         categoryId: fun,
         minor: 5000,
       );
@@ -395,8 +395,8 @@ void main() {
     test('a removed future entry leaves the sums, not just the list', () async {
       await repo.ensureDefaults();
       final fun = await category('Fun');
-      await entry(date: DateTime(2026, 6, 1), categoryId: fun, minor: 1100);
-      await entry(date: DateTime(2026, 7, 1), categoryId: fun, minor: 700);
+      await entry(date: DateTime(2026, 6), categoryId: fun, minor: 1100);
+      await entry(date: DateTime(2026, 7), categoryId: fun, minor: 700);
       await deleteImpact(fun, now: DateTime(2026, 6, 15));
       final rows = await db.select(db.transactions).get();
       expect(rows.map((t) => t.amountMinor), isNot(contains(700)));
@@ -407,8 +407,8 @@ void main() {
       await repo.ensureDefaults();
       final past = await category('Coffee');
       final future = await category('Trip');
-      await entry(date: DateTime(2026, 6, 1), categoryId: past);
-      await entry(date: DateTime(2026, 7, 1), categoryId: future);
+      await entry(date: DateTime(2026, 6), categoryId: past);
+      await entry(date: DateTime(2026, 7), categoryId: future);
       final moved = await deleteImpact(past, now: DateTime(2026, 6, 15));
       final destroyed = await deleteImpact(future, now: DateTime(2026, 6, 15));
       // The snackbar branches on this: "moved" over a row that was deleted
@@ -420,7 +420,7 @@ void main() {
     test("a user's own general row is reused instead of duplicated", () async {
       await repo.ensureDefaults();
       final mine = await category('general');
-      await entry(date: DateTime(2026, 6, 1), categoryId: mine, minor: 900);
+      await entry(date: DateTime(2026, 6), categoryId: mine, minor: 900);
       final fun = await category('Fun');
       await entry(date: DateTime(2026, 6, 2), categoryId: fun, minor: 800);
 
@@ -444,7 +444,7 @@ void main() {
       // would repoint history onto an id about to vanish, which is exactly
       // the orphan class the v7 sweep had to repair.
       final mine = await category('general');
-      await entry(date: DateTime(2026, 6, 1), categoryId: mine, minor: 900);
+      await entry(date: DateTime(2026, 6), categoryId: mine, minor: 900);
 
       final impact = await deleteImpact(mine, now: DateTime(2026, 6, 15));
 
@@ -459,8 +459,8 @@ void main() {
     test('the ruler travels with the numbers it measured', () async {
       await repo.ensureDefaults();
       final fun = await category('Fun');
-      await entry(date: DateTime(2026, 6, 1), categoryId: fun, minor: 100);
-      await entry(date: DateTime(2026, 7, 1), categoryId: fun, minor: 200);
+      await entry(date: DateTime(2026, 6), categoryId: fun, minor: 100);
+      await entry(date: DateTime(2026, 7), categoryId: fun, minor: 200);
 
       final preview = await repo.previewCategoryDelete(
         fun,
@@ -520,8 +520,8 @@ void main() {
         amountMinor: 900,
         currencyCode: 'USD',
         frequency: 'monthly',
-        start: DateTime(2026, 6, 1),
-        nextDue: DateTime(2026, 7, 1),
+        start: DateTime(2026, 6),
+        nextDue: DateTime(2026, 7),
         categoryId: fun,
       );
       final result = await repo.deleteCategory(fun, now: DateTime(2026, 6, 15));
@@ -530,7 +530,7 @@ void main() {
     }
 
     Future<Transaction?> rowOf(int id) async =>
-        (await db.select(db.transactions)
+        (db.select(db.transactions)
               ..where((t) => t.id.equals(id)))
             .getSingleOrNull();
 
@@ -629,12 +629,12 @@ void main() {
       final d = await deleted();
       await repo.restoreCategory(d.undo);
       final afterRows = {
-        for (final table in _tables) table: await _allRows(table),
+        for (final table in tables) table: await allRows(table),
       };
       await repo.restoreCategory(d.undo); // the impatient second tap
-      for (final table in _tables) {
+      for (final table in tables) {
         expect(
-          await _allRows(table),
+          await allRows(table),
           afterRows[table],
           reason: 'a second tap changed $table',
         );

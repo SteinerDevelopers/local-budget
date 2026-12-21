@@ -20,21 +20,20 @@ import 'dart:async' show unawaited;
 import 'package:core/core.dart';
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
-
-import '../../design/tokens.dart';
-import '../bills/bill_detail_sheet.dart';
-import '../bills/bill_editor_sheet.dart';
-import '../bills/bills_service.dart';
-import '../bills/bills_tab.dart';
-import '../capture/capture_services.dart';
-import '../goals/goals_service.dart';
-import '../goals/goals_tab.dart';
-import '../help/help_screen.dart';
-import '../ledger/ledger_screen.dart' show monthTitle;
-import '../reports/reports_screen.dart';
-import 'budgets_service.dart';
-import 'budgets_tab.dart';
-import 'limit_editor_sheet.dart';
+import 'package:local_budget/design/tokens.dart';
+import 'package:local_budget/features/bills/bill_detail_sheet.dart';
+import 'package:local_budget/features/bills/bill_editor_sheet.dart';
+import 'package:local_budget/features/bills/bills_service.dart';
+import 'package:local_budget/features/bills/bills_tab.dart';
+import 'package:local_budget/features/budgets/budgets_service.dart';
+import 'package:local_budget/features/budgets/budgets_tab.dart';
+import 'package:local_budget/features/budgets/limit_editor_sheet.dart';
+import 'package:local_budget/features/capture/capture_services.dart';
+import 'package:local_budget/features/goals/goals_service.dart';
+import 'package:local_budget/features/goals/goals_tab.dart';
+import 'package:local_budget/features/help/help_screen.dart';
+import 'package:local_budget/features/ledger/ledger_screen.dart' show monthTitle;
+import 'package:local_budget/features/reports/reports_screen.dart';
 
 /// Budgets & bills sheet — from the ledger's Expenses stat or Reports
 /// (design e3 §2.1; the duplicate Manage entry point was removed
@@ -67,9 +66,7 @@ Future<void> showBudgetsSheet(
 
 class BudgetsSheet extends StatefulWidget {
   const BudgetsSheet({
-    super.key,
-    required this.repository,
-    required this.initialMonthIndex,
+    required this.repository, required this.initialMonthIndex, super.key,
     this.currency,
     this.focusBillId,
     this.capture,
@@ -254,7 +251,7 @@ class _BudgetsSheetState extends State<BudgetsSheet> {
                     child: Center(
                       child: Text(
                         monthTitle(_index),
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontSize: Tokens.monthLabelSize,
                           fontWeight: FontWeight.w500,
                         ),
@@ -349,7 +346,7 @@ class _BudgetsSheetState extends State<BudgetsSheet> {
                           snapshot: _snapshot!,
                           onEditOverall: () => _edit(overall: true),
                           onEditLine: (line) => _edit(line: line),
-                          onAdd: () => _edit(),
+                          onAdd: _edit,
                           onToggleRollover: (v) async {
                             await widget.repository.setBudgetRollover(v);
                             await _load();

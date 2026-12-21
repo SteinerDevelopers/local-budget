@@ -17,14 +17,13 @@
 
 import 'dart:io';
 
+import 'package:core/core.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mlkit_document_scanner/google_mlkit_document_scanner.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:local_budget/features/capture/capture_intake.dart';
+import 'package:local_budget/features/capture/capture_services.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
-
-import 'capture_intake.dart';
-import 'capture_services.dart';
-import 'package:core/core.dart';
 
 /// Real-device intake (issue #28, design sections 2.2/5). Every path here is
 /// the permission-less system story: ML Kit's scanner activity, the system
@@ -83,8 +82,7 @@ class AndroidCaptureIntake implements CaptureIntake {
       try {
         final scanner = DocumentScanner(
           options: DocumentScannerOptions(
-            documentFormats: const {DocumentFormat.jpeg},
-            pageLimit: 1,
+            
           ),
         );
         final result = await scanner.scanDocument();

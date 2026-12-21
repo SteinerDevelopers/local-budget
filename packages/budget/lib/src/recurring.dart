@@ -28,7 +28,7 @@ library;
 
 import 'dart:math' as math;
 
-import 'period.dart';
+import 'package:budget/src/period.dart';
 
 /// One detected pattern. Amounts are base-currency minor units; days are
 /// epoch days (engine convention — the UI formats).
@@ -73,7 +73,7 @@ abstract final class RecurringDetector {
   /// pattern; anything fancier belongs in the capture normalizer, not the
   /// report engine.
   static String canonicalMerchant(String raw) =>
-      raw.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '');
+      raw.toLowerCase().replaceAll(RegExp('[^a-z0-9]+'), '');
 
   static List<RecurringSuggestion> suggest(
     List<EngineTx> transactions, {
@@ -93,7 +93,7 @@ abstract final class RecurringDetector {
       if (key.isEmpty) continue;
       byDay.putIfAbsent(key, () => <int, int>{}).update(
           t.dateDays, (v) => v + t.baseAmountMinor,
-          ifAbsent: () => t.baseAmountMinor);
+          ifAbsent: () => t.baseAmountMinor,);
       if (t.dateDays >= (displayDay[key] ?? -1)) {
         display[key] = raw;
         displayDay[key] = t.dateDays;
@@ -105,7 +105,7 @@ abstract final class RecurringDetector {
       final days = entry.value.keys.toList()..sort();
       if (days.length < minHits) continue;
       final gaps = [
-        for (var i = 1; i < days.length; i++) days[i] - days[i - 1]
+        for (var i = 1; i < days.length; i++) days[i] - days[i - 1],
       ];
       // Strict cadence band (spec §2.2): every spacing must be monthly.
       if (gaps.any((g) => g < minGapDays || g > maxGapDays)) continue;
@@ -123,18 +123,18 @@ abstract final class RecurringDetector {
         merchantName: display[entry.key]!,
         hits: days.length,
         cadenceDays: gaps[gaps.length ~/ 2],
-        amountAvgMinor: (total ~/ amounts.length),
+        amountAvgMinor: total ~/ amounts.length,
         amountCoVbp: coVbp,
         firstDay: days.first,
         lastDay: days.last,
         totalMinor: total,
-      ));
+      ),);
     }
     // Biggest recurring footprint first; ties by display name (deterministic
     // for goldens).
     out.sort((a, b) => a.totalMinor != b.totalMinor
         ? b.totalMinor.compareTo(a.totalMinor)
-        : a.merchantName.compareTo(b.merchantName));
+        : a.merchantName.compareTo(b.merchantName),);
     return out;
   }
 }

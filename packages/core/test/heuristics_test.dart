@@ -18,7 +18,7 @@
 import 'package:core/core.dart';
 import 'package:test/test.dart';
 
-final usd = Currency.resolve('USD');
+final Currency usd = Currency.resolve('USD');
 
 ReceiptHeuristics h(List<String>? _, DateTime now) =>
     ReceiptHeuristics(currency: usd, now: now);
@@ -78,7 +78,7 @@ void main() {
     });
 
     test('currency-symbol amounts', () {
-      final lines = ['CAFE', 'TOTAL \$12.99'];
+      final lines = ['CAFE', r'TOTAL $12.99'];
       expect(heur().guessTotal(lines)!.amount.minorUnits, 1299);
     });
   });
@@ -93,7 +93,7 @@ void main() {
 
     test('month-name formats', () {
       expect(heur().guessDate(['Mar 5, 2026', 'TOTAL 2.00'])!.date,
-          DateTime(2026, 3, 5));
+          DateTime(2026, 3, 5),);
       expect(heur().guessDate(['5 March 2026'])!.date, DateTime(2026, 3, 5));
     });
 
@@ -171,17 +171,17 @@ void main() {
               .amount
               .currency
               .code,
-          'EUR');
+          'EUR',);
       expect(
           heur().guessTotal(['SHOP', 'TOTAL \u00A34.20'])!.amount.currency.code,
-          'GBP');
+          'GBP',);
       expect(
           heur()
               .guessTotal(['KIRANA', 'TOTAL \u20B9950.00'])!
               .amount
               .currency
               .code,
-          'INR');
+          'INR',);
     });
 
     test('yen without decimals is JPY, with decimals is CNY', () {
@@ -191,24 +191,24 @@ void main() {
               .amount
               .currency
               .code,
-          'JPY');
+          'JPY',);
       expect(
           heur().guessTotal(['RAMEN', 'TOTAL \u00A51,200'])!.amount.minorUnits,
-          1200);
+          1200,);
       expect(
           heur()
               .guessTotal(['MARKET', 'TOTAL \u00A512.40'])!
               .amount
               .currency
               .code,
-          'CNY');
+          'CNY',);
       expect(
           heur().guessTotal(['MARKET', 'TOTAL \u00A512.40'])!.amount.minorUnits,
-          1240);
+          1240,);
     });
 
     test('dollar stays base currency — never re-guessed', () {
-      final t = heur().guessTotal(['CAFE', 'TOTAL \$12.99'])!;
+      final t = heur().guessTotal(['CAFE', r'TOTAL $12.99'])!;
       expect(t.amount.currency.code, 'USD');
     });
 
@@ -237,7 +237,7 @@ void main() {
               .guessTotal(['CLUB', 'AMOUNT PAID 100.00', 'BALANCE DUE 40.00'])!
               .amount
               .minorUnits,
-          4000);
+          4000,);
     });
   });
 

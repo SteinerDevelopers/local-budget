@@ -90,7 +90,7 @@ void main() {
       // same day and amount. The dedupe tuple must recognise it on import.
       await repo.addTransaction(
         accountId: account.id,
-        date: DateTime(2026, 12, 1),
+        date: DateTime(2026, 12),
         amount: Money(2460, Currency.resolve('USD')),
         source: TransactionSource.manual,
         merchant: 'Corner Food Mart',

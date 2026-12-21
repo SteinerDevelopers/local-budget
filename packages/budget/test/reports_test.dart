@@ -83,7 +83,7 @@ void main() {
         tx(2026, 11, 3, 100, cat: 5),
       ]);
       expect(rows.map((r) => r.shareBp), [3333, 3333, 3334]);
-      expect(rows.fold(0, (int s, r) => s + r.shareBp), 10000);
+      expect(rows.fold(0, (s, r) => s + r.shareBp), 10000);
     });
 
     test('sorted by spend desc, ties by category id asc', () {
@@ -97,7 +97,7 @@ void main() {
 
     test('zero net categories drop out; empty month returns no rows', () {
       final rows = engine.categoryTotals(nov, [
-        tx(2026, 11, 1, 700, cat: 1),
+        tx(2026, 11, 1, 700),
         tx(2026, 11, 2, -700, cat: 2), // refund ate the category
       ]);
       expect(rows.map((r) => r.categoryId), [1]);
@@ -107,7 +107,7 @@ void main() {
 
     test('income and transfers never enter the donut', () {
       final rows = engine.categoryTotals(nov, [
-        tx(2026, 11, 1, 400, cat: 1, income: true),
+        tx(2026, 11, 1, 400, income: true),
         tx(2026, 11, 2, 400, cat: 2, transfer: true),
         tx(2026, 11, 3, 400, cat: 3),
       ]);
@@ -129,9 +129,9 @@ void main() {
             tx(2026, 11, 6, 100, merchant: 'Fun Place'),
             tx(2026, 11, 7, 100, merchant: 'Other Spot'),
           ],
-          limit: 4);
+          limit: 4,);
       expect(rows.map((r) => r.merchantName),
-          ['Rent LLC', 'Food Co', 'GasGo', 'Fun Place']);
+          ['Rent LLC', 'Food Co', 'GasGo', 'Fun Place'],);
       final food = rows[1];
       expect(food.spentMinor, 500);
       expect(food.count, 2);
@@ -148,8 +148,8 @@ void main() {
     test('income never counts toward merchant spend', () {
       expect(
           engine.topMerchants(
-              nov, [tx(2026, 11, 1, 900, income: true, merchant: 'Employer')]),
-          isEmpty);
+              nov, [tx(2026, 11, 1, 900, income: true, merchant: 'Employer')],),
+          isEmpty,);
     });
   });
 
@@ -169,7 +169,7 @@ void main() {
       expect(buckets[1].spentMinor, 250);
       expect(buckets[10].spentMinor, 0); // income-only November
       expect(buckets[11].spentMinor, 70);
-      expect(buckets.fold(0, (int s, b) => s + b.spentMinor), 420);
+      expect(buckets.fold(0, (s, b) => s + b.spentMinor), 420);
     });
 
     test('leap-day row lands in February', () {
@@ -189,25 +189,25 @@ void main() {
 
     test('mid-month run-rate scales linearly', () {
       final pace = engine.pacing(nov, [tx(2026, 11, 5, 900)],
-          todayDays: d(2026, 11, 15));
+          todayDays: d(2026, 11, 15),);
       // 900 × 30 ÷ 15 = 1800.
       expect(pace!.projectedMinor, 1800);
     });
 
     test('last day projects the actuals back to themselves', () {
       final pace = engine.pacing(nov, [tx(2026, 11, 30, 1234)],
-          todayDays: d(2026, 11, 30));
+          todayDays: d(2026, 11, 30),);
       expect(pace!.projectedMinor, 1234);
     });
 
     test('null for a complete month or a day that has not started', () {
       expect(
           engine.pacing(nov, [tx(2026, 11, 5, 900)], todayDays: d(2026, 12, 1)),
-          isNull);
+          isNull,);
       expect(
           engine.pacing(nov, [tx(2026, 11, 5, 900)],
-              todayDays: d(2026, 10, 31)),
-          isNull);
+              todayDays: d(2026, 10, 31),),
+          isNull,);
     });
 
     test('a net-negative month clamps the projection at zero', () {
@@ -217,7 +217,7 @@ void main() {
             tx(2026, 11, 2, 100),
             tx(2026, 11, 3, -300),
           ],
-          todayDays: d(2026, 11, 3));
+          todayDays: d(2026, 11, 3),);
       expect(pace!.projectedMinor, 0);
     });
   });

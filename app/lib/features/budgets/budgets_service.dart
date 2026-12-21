@@ -91,7 +91,7 @@ class BudgetsService {
     // engine will ever walk with the maxChainDepth = 24 cap.
     final stored = rollover
         ? await _repo.budgetsBetween(
-            yearMonthOf(DateTime(monthStart.year - 26, 1)),
+            yearMonthOf(DateTime(monthStart.year - 26)),
             ym,
           )
         : rows;
