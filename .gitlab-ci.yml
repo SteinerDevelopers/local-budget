@@ -679,6 +679,8 @@ sonarqube-check:
   allow_failure: true              # report-only; escalating is the owner's call
   variables:
     SONAR_USER_HOME: "/tmp/sonar-home"
+    JAVA_HOME: "/usr/lib/jvm/java-21-openjdk-amd64"
+    PATH: "/usr/lib/jvm/java-21-openjdk-amd64/bin:${PATH}"
     GIT_DEPTH: "0"                 # sonar-scanner needs full history for blame data
   cache:
     key: sonar-cache
@@ -695,6 +697,7 @@ sonarqube-check:
       find /tmp/sonar-home -name java -type f 2>/dev/null | xargs chmod +x 2>/dev/null || true
       # Run sonar-scanner with project properties (no pub get needed — sonar analyzes source, not compiled output)
       sonar-scanner \
+        -Dson.scanner.javaHome="$JAVA_HOME" \
         -Dsonar.projectKey=steiner-budget \
         -Dsonar.sources=app/lib,packages/billing/lib,packages/budget/lib,packages/capture/lib,packages/core/lib,packages/data/lib \
         -Dsonar.tests=app/test,packages/billing/test,packages/budget/test,packages/capture/test,packages/core/test,packages/data/test \
@@ -703,11 +706,14 @@ sonarqube-check:
         -Dsonar.host.url="$SONAR_HOST_URL" \
         -Dsonar.login="$SONAR_TOKEN" \
         -Dsonar.scanner.scanAll=false
+      # Copy sonar logs to project dir for artifact upload
+      mkdir -p sonar-logs
+      cp -r /tmp/sonar-home/.sonar/logs/* sonar-logs/ 2>/dev/null || true
   artifacts:
     when: always
     expire_in: 1 week
     paths:
-      - /tmp/sonar-home/.sonar/logs/
+      - sonar-logs/
 
 union-preflight:
   stage: test
