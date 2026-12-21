@@ -658,6 +658,51 @@ opengrep-scan:
     when: always
     expire_in: 4 weeks
 
+# ---------------------------------------------------------------------------
+# sonarqube-check — static analysis via SonarQube Community Build on .17.
+#
+# Report-only: runs sonar-scanner against the SonarQube server, uploads results.
+# Does not block merges. The verdict stays with app-test and the package test jobs.
+# This job adds: duplication detection across monorepo packages, cumulative
+# technical debt tracking, coverage integration (cobertura), and quality gate.
+#
+# Prerequisites (owner action on .17):
+#   1. docker compose up -d in infra/sonarqube/
+#   2. Generate SONAR_TOKEN in SonarQube UI (Project Settings → Analysis Method)
+#   3. Add SONAR_HOST_URL and SONAR_TOKEN as CI/CD variables in GitLab project settings
+# ---------------------------------------------------------------------------
+sonarqube-check:
+  stage: test
+  image: sonarsource/sonar-scanner-cli:latest
+  tags: [SteinerRunner]
+  needs: []
+  allow_failure: true              # report-only; escalating is the owner's call
+  variables:
+    SONAR_USER_HOME: "$CI_PROJECT_DIR/.sonar"
+    GIT_DEPTH: "0"                 # sonar-scanner needs full history for blame data
+  cache:
+    key: sonar-cache
+    paths:
+      - .sonar/cache
+  script:
+    - |
+      set -e
+      # Run sonar-scanner with project properties
+      sonar-scanner \
+        -Dsonar.projectKey=steiner-budget \
+        -Dsonar.sources=app/lib,packages/billing/lib,packages/budget/lib,packages/capture/lib,packages/core/lib,packages/data/lib \
+        -Dsonar.tests=app/test,packages/billing/test,packages/budget/test,packages/capture/test,packages/core/test,packages/data/test \
+        -Dsonar.exclusions='**/*.g.dart,**/*.freezed.dart,**/generated/**,**/build/**,**/android/**,**/ios/**' \
+        -Dsonar.language=dart \
+        -Dsonar.host.url="$SONAR_HOST_URL" \
+        -Dsonar.login="$SONAR_TOKEN" \
+        -Dsonar.scanner.scanAll=false
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths:
+      - .sonar/
+
 union-preflight:
   stage: test
   # Same image and same floor as app-test (its comment explains why the version is
