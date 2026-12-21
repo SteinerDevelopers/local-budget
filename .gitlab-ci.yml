@@ -673,7 +673,7 @@ opengrep-scan:
 # ---------------------------------------------------------------------------
 sonarqube-check:
   stage: test
-  image: sonarsource/sonar-scanner-cli:latest
+  image: ghcr.io/cirruslabs/flutter:3.44.0
   tags: [SteinerRunner]
   needs: []
   allow_failure: true              # report-only; escalating is the owner's call
@@ -684,9 +684,24 @@ sonarqube-check:
     key: sonar-cache
     paths:
       - .sonar/cache
+  before_script:
+    - |
+      # Install sonar-scanner (not in the flutter image)
+      curl -sfL https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-6.2.0.4574-linux.zip -o /tmp/sonar-scanner.zip
+      apt-get update -qq && apt-get install -yqq unzip >/dev/null 2>&1
+      unzip -qo /tmp/sonar-scanner.zip -d /opt/
+      ln -sf /opt/sonar-scanner-6.2.0.4574-linux/bin/sonar-scanner /usr/local/bin/sonar-scanner
+      # Install dart analysis plugin for sonar-scanner
+      sonar-scanner --init || true
   script:
     - |
       set -e
+      cd app
+      flutter pub get
+      cd ..
+      for pkg in packages/*/; do
+        cd "$pkg" && flutter pub get && cd ../..
+      done
       # Run sonar-scanner with project properties
       sonar-scanner \
         -Dsonar.projectKey=steiner-budget \
