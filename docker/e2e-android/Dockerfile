@@ -16,8 +16,16 @@ FROM ghcr.io/cirruslabs/flutter:3.44.0
 # stdlib python3 for tools/ci/widget_dex_gate.py (Glance dex gate, launch
 # blocker 2026-11-23). The wrapper can apt-install at runtime, but the
 # release jobs should not bet the pipeline on package mirrors.
-RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 \
- && rm -rf /var/lib/apt/lists/*
+#
+# openjdk-17-jdk-headless: AGP 9.1.0 + android.builtInKotlin=true hits a
+# NullPointerException during Gradle configuration on JDK 21 (the base image's
+# default); local JDK 17 builds fine. Measured: pipelines 1399/1401/1402/1403
+# all NPE at assembleFreeDebug on java-21-openjdk-amd64. The CI stop-gap in
+# .gitlab-ci.yml installs the same package at job time until this image is
+# re-baked on both fleet members.
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 openjdk-17-jdk-headless \
+ && rm -rf /var/lib/apt/lists/* \
+ && update-alternatives --set java /usr/lib/jvm/java-17-openjdk-amd64/bin/java 2>/dev/null || true
 
 # Emulator + x86_64 Google-APIs system image (boots under the KVM device the
 # runner passes into job containers) + platforms covering the 3.44 floor's
