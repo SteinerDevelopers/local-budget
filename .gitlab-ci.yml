@@ -686,13 +686,11 @@ sonarqube-check:
       - .sonar/cache
   before_script:
     - |
-      # Install sonar-scanner (not in the flutter image)
-      curl -sfL https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-6.2.0.4574-linux.zip -o /tmp/sonar-scanner.zip
+      # Install sonar-scanner from Maven (binaries.sonarsource.com is behind CloudFront with 403)
+      curl -sfL "https://repo1.maven.org/maven2/org/sonarsource/scanner/cli/sonar-scanner-cli/8.5.0.16571/sonar-scanner-cli-8.5.0.16571-linux-x64.zip" -o /tmp/sonar-scanner.zip
       apt-get update -qq && apt-get install -yqq unzip >/dev/null 2>&1
       unzip -qo /tmp/sonar-scanner.zip -d /opt/
-      ln -sf /opt/sonar-scanner-6.2.0.4574-linux/bin/sonar-scanner /usr/local/bin/sonar-scanner
-      # Install dart analysis plugin for sonar-scanner
-      sonar-scanner --init || true
+      ln -sf /opt/sonar-scanner-cli-8.5.0.16571-linux-x64/bin/sonar-scanner /usr/local/bin/sonar-scanner
   script:
     - |
       set -e
