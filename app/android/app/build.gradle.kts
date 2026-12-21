@@ -8,10 +8,10 @@ plugins {
 
 android {
     namespace = "dev.steiner.local_budget"
-    // Highest *released* platform. 37 does not exist in the sdkmanager repo
-    // yet (pipeline 43), and the share plugin is pinned to 1.8.1 (compileSdk
-    // 34), so nothing in the graph demands 37.
-    compileSdk = 36
+    // Highest *released* platform. `platforms;android-37.2` is a stable release
+    // in Google's repository2-3.xml (measured 2026-12-21), and receive_sharing_intent
+    // 1.9.0 declares compileSdk 37, so the graph now demands it.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
