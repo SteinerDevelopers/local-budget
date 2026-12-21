@@ -1,0 +1,13 @@
+rules:
+  - id: no-raw-sql-outside-data
+    patterns:
+      - pattern-either:
+          - pattern: db.customStatement(...)
+          - pattern: db.customSelect(...)
+          - pattern: db.execute(...)
+    message: "Raw SQL outside packages/data — use the DAO layer"
+    languages: [dart]
+    severity: WARNING
+    paths:
+      exclude:
+        - packages/data/**

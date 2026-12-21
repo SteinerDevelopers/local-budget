@@ -1,0 +1,10 @@
+rules:
+  - id: no-dynamic-outside-tests
+    pattern: $X as dynamic
+    message: "dynamic cast outside tests — use explicit types"
+    languages: [dart]
+    severity: INFO
+    paths:
+      include:
+        - app/lib/**
+        - packages/*/lib/**

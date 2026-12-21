@@ -625,6 +625,39 @@ code-quality:
     when: always
     expire_in: 4 weeks
 
+# ---------------------------------------------------------------------------
+# opengrep — cross-file pattern enforcement for repo-specific laws.
+#
+# Report-only: scans with 5 custom rules (no raw SQL outside packages/data,
+# no SharedPreferences outside secret_store.dart, no print in lib/, no dynamic
+# casts in lib/, drift table DAO check). Does not block merges. The verdict
+# stays with app-test and the package test jobs. This job makes architectural
+# violations visible as MR annotations.
+# ---------------------------------------------------------------------------
+opengrep-scan:
+  stage: test
+  image: ghcr.io/cirruslabs/flutter:3.44.0
+  tags: [SteinerRunner]
+  needs: []
+  allow_failure: true              # report-only; escalating is the owner's call
+  before_script:
+    - |
+      # Install opengrep binary (not in the flutter image)
+      curl -sL "https://github.com/opengrep/opengrep/releases/download/v2.2.0/opengrep_linux_x86" -o /usr/local/bin/opengrep
+      chmod +x /usr/local/bin/opengrep
+  script:
+    - |
+      set -e
+      opengrep scan --config .semgrep/rules/ --json > "$CI_PROJECT_DIR/opengrep-findings.json" || true
+      # Convert to SARIF for GitLab security report (optional, report-only)
+      # For now, just upload the raw JSON as an artifact
+      cp "$CI_PROJECT_DIR/opengrep-findings.json" "$CI_PROJECT_DIR/opengrep.json"
+  artifacts:
+    paths:
+      - opengrep.json
+    when: always
+    expire_in: 4 weeks
+
 union-preflight:
   stage: test
   # Same image and same floor as app-test (its comment explains why the version is
