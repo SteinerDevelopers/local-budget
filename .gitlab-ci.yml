@@ -592,6 +592,39 @@ app-test:
 # for the owner to approve — escalating a report-only gate is his call, not an
 # agent's (AGENTS.md Law 4) — and the flip should wait until it has run on real
 # merge requests without a false red.
+# ---------------------------------------------------------------------------
+# code-quality — dart analyze JSON → CodeClimate artifact for MR diff annotations.
+#
+# Report-only: produces a GitLab Code Quality artifact that shows lint findings
+# inline on MR diffs. Does not block merges. The verdict stays with app-test and
+# the package test jobs. This job just makes the findings visible where reviewers
+# look — in the MR diff view, not buried in job logs.
+# ---------------------------------------------------------------------------
+code-quality:
+  stage: test
+  image: ghcr.io/cirruslabs/flutter:3.44.0
+  tags: [SteinerRunner]
+  needs: []
+  allow_failure: true              # report-only; escalating is the owner's call
+  script:
+    - |
+      set -e
+      cd app
+      dart analyze --format=json > "$CI_PROJECT_DIR/analyze-app.json" || true
+      cd ..
+      for pkg in packages/*/; do
+        cd "$pkg"
+        dart analyze --format=json > "$CI_PROJECT_DIR/analyze-$(basename $pkg).json" || true
+        cd ../..
+      done
+      python3 ci/merge-analyze-json.py "$CI_PROJECT_DIR/analyze-*.json" "$CI_PROJECT_DIR/analyze-all.json"
+      dart run ci/dart_analyze_to_codeclimate.dart "$CI_PROJECT_DIR/analyze-all.json" "$CI_PROJECT_DIR/codequality.json" --project-root "$CI_PROJECT_DIR"
+  artifacts:
+    reports:
+      codequality: codequality.json
+    when: always
+    expire_in: 4 weeks
+
 union-preflight:
   stage: test
   # Same image and same floor as app-test (its comment explains why the version is
