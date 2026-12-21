@@ -680,7 +680,6 @@ sonarqube-check:
   variables:
     SONAR_USER_HOME: "/tmp/sonar-home"
     JAVA_HOME: "/usr/lib/jvm/java-21-openjdk-amd64"
-    PATH: "/usr/lib/jvm/java-21-openjdk-amd64/bin:${PATH}"
     GIT_DEPTH: "0"                 # sonar-scanner needs full history for blame data
   cache:
     key: sonar-cache
