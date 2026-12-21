@@ -690,13 +690,23 @@ sonarqube-check:
   script:
     - |
       set -e
-      # Fix JRE permissions — sonar-scanner downloads its own JRE to SONAR_USER_HOME/cache
-      # and the java binary lacks execute permission after extraction
-      mkdir -p /tmp/sonar-home
-      find /tmp/sonar-home -name java -type f 2>/dev/null | xargs chmod +x 2>/dev/null || true
-      # Run sonar-scanner with project properties (no pub get needed — sonar analyzes source, not compiled output)
+      # First pass: let sonar-scanner download and extract its JRE (will fail on permission)
       sonar-scanner \
-        -Dson.scanner.javaHome="$JAVA_HOME" \
+        -Dsonar.projectKey=steiner-budget \
+        -Dsonar.sources=app/lib,packages/billing/lib,packages/budget/lib,packages/capture/lib,packages/core/lib,packages/data/lib \
+        -Dsonar.tests=app/test,packages/billing/test,packages/budget/test,packages/capture/test,packages/core/test,packages/data/test \
+        -Dsonar.exclusions='**/*.g.dart,**/*.freezed.dart,**/generated/**,**/build/**,**/android/**,**/ios/**' \
+        -Dsonar.language=dart \
+        -Dsonar.host.url="$SONAR_HOST_URL" \
+        -Dsonar.login="$SONAR_TOKEN" \
+        -Dsonar.scanner.scanAll=false || true
+      
+      # Fix JRE permissions — the extracted java binary lacks +x
+      find /tmp/sonar-home/cache -name java -type f -exec chmod +x {} \; 2>/dev/null || true
+      find /tmp/sonar-home/cache -path "*/bin/*" -type f -exec chmod +x {} \; 2>/dev/null || true
+      
+      # Second pass: now the JRE is executable, run the actual scan
+      sonar-scanner \
         -Dsonar.projectKey=steiner-budget \
         -Dsonar.sources=app/lib,packages/billing/lib,packages/budget/lib,packages/capture/lib,packages/core/lib,packages/data/lib \
         -Dsonar.tests=app/test,packages/billing/test,packages/budget/test,packages/capture/test,packages/core/test,packages/data/test \
@@ -705,6 +715,7 @@ sonarqube-check:
         -Dsonar.host.url="$SONAR_HOST_URL" \
         -Dsonar.login="$SONAR_TOKEN" \
         -Dsonar.scanner.scanAll=false
+      
       # Copy sonar logs to project dir for artifact upload
       mkdir -p sonar-logs
       cp -r /tmp/sonar-home/.sonar/logs/* sonar-logs/ 2>/dev/null || true
