@@ -158,7 +158,13 @@ class StatementLines {
     final derivedDayFirst = _dayFirst(cleaned);
     final dayFirst = layout?.dayFirst ?? derivedDayFirst;
 
-    final parser = _StatementParser(cleaned, shapes, dayFirst, at, balanceColumn);
+    final parser = _StatementParser(
+      cleaned,
+      shapes,
+      dayFirst,
+      at,
+      balanceColumn,
+    );
     final rows = parser.parse();
 
     return StatementParse(
@@ -622,7 +628,13 @@ final class _LineShape {
 
 /// Internal parser for statement lines with item block reconciliation.
 class _StatementParser {
-  const _StatementParser(this.cleaned, this.shapes, this.dayFirst, this.at, this.balanceColumn);
+  const _StatementParser(
+    this.cleaned,
+    this.shapes,
+    this.dayFirst,
+    this.at,
+    this.balanceColumn,
+  );
 
   final List<String> cleaned;
   final List<_LineShape> shapes;
@@ -677,7 +689,10 @@ class _StatementParser {
       }
 
       (itemOwner, itemBlock) = _closeItemBlock(rows, itemOwner, itemBlock);
-      final amount = StatementLines._pickAmount(shape, balanceColumn: balanceColumn);
+      final amount = StatementLines._pickAmount(
+        shape,
+        balanceColumn: balanceColumn,
+      );
       if (amount == null) {
         skipped++;
         continue;
@@ -720,20 +735,28 @@ class _StatementParser {
       date: prev.date,
       minor: prev.minor,
       isIncome: prev.isIncome,
-      description: prev.description == null ? line : '${prev.description} $line',
+      description: prev.description == null
+          ? line
+          : '${prev.description} $line',
       ambiguous: prev.ambiguous,
       items: prev.items,
     );
   }
 
   /// Build a statement row from parsed components.
-  StatementRow _buildRow(String line, _LineShape shape, DateTime date, ({int minor, bool ambiguous, bool? explicitSign}) amount) {
+  StatementRow _buildRow(
+    String line,
+    _LineShape shape,
+    DateTime date,
+    ({int minor, bool ambiguous, bool? explicitSign}) amount,
+  ) {
     return StatementRow(
       date: date,
       minor: amount.minor,
       isIncome: StatementLines._direction(line, amount.explicitSign),
       description: StatementLines._describe(line, shape),
-      ambiguous: amount.ambiguous || !StatementLines._hasYearOnPaper(shape.dateToken!),
+      ambiguous:
+          amount.ambiguous || !StatementLines._hasYearOnPaper(shape.dateToken!),
     );
   }
 }

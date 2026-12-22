@@ -271,7 +271,7 @@ class ReceiptHeuristics {
       final line = raw.trim();
       index++;
       if (!_isPlausibleMerchantLine(line)) continue;
-      
+
       final result = _evaluateMerchantCandidate(line, lines, index);
       if (result != null) return result;
     }
@@ -298,9 +298,8 @@ class ReceiptHeuristics {
       final twice = _isLineTwicePrinted(line, lines);
       return (
         name: line,
-        confidence: index == 1 && twice
-            ? FieldConfidence.high
-            : FieldConfidence.medium,
+        confidence:
+            index == 1 && twice ? FieldConfidence.high : FieldConfidence.medium,
       );
     }
 

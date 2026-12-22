@@ -126,7 +126,8 @@ class BudgetsService {
             period: periodFor(BudgetPeriodType.monthly),
             targetMinor: overallRow.limitMinor,
             yearMonth: ym,
-            targetFor: (p) => overallByKey['-1|${_ymOfDay(p.startDay)}|monthly'],
+            targetFor: (p) =>
+                overallByKey['-1|${_ymOfDay(p.startDay)}|monthly'],
             transactions: txs,
           )
         : null;
@@ -254,7 +255,11 @@ class BudgetsService {
   }
 
   /// Load transactions in the computed window.
-  Future<List<EngineTx>> _loadTransactions(int from, int to, Currency base) async {
+  Future<List<EngineTx>> _loadTransactions(
+    int from,
+    int to,
+    Currency base,
+  ) async {
     final txs = <EngineTx>[];
     if (from > to) return txs;
 
