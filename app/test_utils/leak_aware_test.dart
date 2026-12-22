@@ -5,7 +5,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 /// Run a widget test with leak tracking enabled.
-/// 
+///
 /// Automatically detects memory leaks in widget trees.
 /// Usage:
 ///   testWidgets('my test', (tester) async {

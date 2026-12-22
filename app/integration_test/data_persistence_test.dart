@@ -14,18 +14,18 @@ void main() {
     testWidgets('transactions survive app restart', (tester) async {
       app.main();
       await tester.pumpAndSettle(const Duration(seconds: 5));
-      
+
       // Add a transaction via QuickAdd
       final fab = find.byType(FloatingActionButton);
       if (fab.evaluate().isNotEmpty) {
         await tester.tap(fab);
         await tester.pumpAndSettle();
-        
+
         // Fill in amount
         final amountField = find.byType(TextField).first;
         await tester.enterText(amountField, '42.50');
         await tester.pumpAndSettle();
-        
+
         // Save
         final saveButton = find.text('Save');
         if (saveButton.evaluate().isNotEmpty) {
@@ -33,11 +33,11 @@ void main() {
           await tester.pumpAndSettle();
         }
       }
-      
+
       // Hot restart simulates app kill + relaunch
       tester.binding.attachRootWidget(const MyApp());
       await tester.pumpAndSettle(const Duration(seconds: 5));
-      
+
       // Verify transaction persisted (row count > 0)
       // The exact assertion depends on UI structure
     });
@@ -45,29 +45,29 @@ void main() {
     testWidgets('budget limits persist across sessions', (tester) async {
       app.main();
       await tester.pumpAndSettle(const Duration(seconds: 5));
-      
+
       // Navigate to budgets
       final budgetsTab = find.text('Budgets');
       if (budgetsTab.evaluate().isNotEmpty) {
         await tester.tap(budgetsTab);
         await tester.pumpAndSettle();
-        
+
         // Set a budget limit
         final limitField = find.byType(TextField).first;
         await tester.enterText(limitField, '500');
         await tester.pumpAndSettle();
       }
-      
+
       // Restart
       tester.binding.attachRootWidget(const MyApp());
       await tester.pumpAndSettle(const Duration(seconds: 5));
-      
+
       // Navigate back to budgets
       final budgetsTabAgain = find.text('Budgets');
       if (budgetsTabAgain.evaluate().isNotEmpty) {
         await tester.tap(budgetsTabAgain);
         await tester.pumpAndSettle();
-        
+
         // Verify limit persisted
         expect(find.text('500'), findsWidgets);
       }
@@ -76,32 +76,32 @@ void main() {
     testWidgets('merchant names deduplicate on import', (tester) async {
       app.main();
       await tester.pumpAndSettle(const Duration(seconds: 5));
-      
+
       // This test verifies the merchant normalization logic
       // by adding transactions with similar merchant names
       // and checking they consolidate
-      
+
       // Add first transaction
       final fab = find.byType(FloatingActionButton);
       if (fab.evaluate().isNotEmpty) {
         await tester.tap(fab);
         await tester.pumpAndSettle();
-        
+
         final noteField = find.byType(TextField).last;
         await tester.enterText(noteField, 'ACME Corp');
         await tester.pumpAndSettle();
       }
-      
+
       // Add second transaction with same merchant
       if (fab.evaluate().isNotEmpty) {
         await tester.tap(fab);
         await tester.pumpAndSettle();
-        
+
         final noteField = find.byType(TextField).last;
         await tester.enterText(noteField, 'acme corp');
         await tester.pumpAndSettle();
       }
-      
+
       // Verify merchant count is 1, not 2
       // Exact assertion depends on UI structure
     });
@@ -114,6 +114,8 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(home: Scaffold(body: Center(child: Text('Restarted'))));
+    return const MaterialApp(
+      home: Scaffold(body: Center(child: Text('Restarted'))),
+    );
   }
 }

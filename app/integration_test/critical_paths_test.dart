@@ -14,7 +14,7 @@ void main() {
     testWidgets('app launches and shows ledger screen', (tester) async {
       app.main();
       await tester.pumpAndSettle(const Duration(seconds: 5));
-      
+
       // Verify main UI elements are present
       expect(find.byType(NavigationBar), findsOneWidget);
     });
@@ -22,13 +22,13 @@ void main() {
     testWidgets('can add a quick expense', (tester) async {
       app.main();
       await tester.pumpAndSettle(const Duration(seconds: 5));
-      
+
       // Tap QuickAdd button
       final quickAddButton = find.byIcon(Icons.add);
       if (quickAddButton.evaluate().isNotEmpty) {
         await tester.tap(quickAddButton);
         await tester.pumpAndSettle();
-        
+
         // Verify expense form appears
         expect(find.text('Amount'), findsOneWidget);
       }
@@ -37,13 +37,13 @@ void main() {
     testWidgets('can navigate to settings', (tester) async {
       app.main();
       await tester.pumpAndSettle(const Duration(seconds: 5));
-      
+
       // Tap settings/menu
       final menuButton = find.byIcon(Icons.menu);
       if (menuButton.evaluate().isNotEmpty) {
         await tester.tap(menuButton);
         await tester.pumpAndSettle();
-        
+
         // Verify navigation occurred
         expect(find.text('Settings'), findsWidgets);
       }
@@ -52,13 +52,13 @@ void main() {
     testWidgets('backup configuration screen loads', (tester) async {
       app.main();
       await tester.pumpAndSettle(const Duration(seconds: 5));
-      
+
       // Navigate to backup settings
       final backupTile = find.text('Cloud Backup');
       if (backupTile.evaluate().isNotEmpty) {
         await tester.tap(backupTile);
         await tester.pumpAndSettle();
-        
+
         // Verify backup screen loaded
         expect(find.text('WebDAV'), findsWidgets);
       }
@@ -67,13 +67,13 @@ void main() {
     testWidgets('capture flow opens camera', (tester) async {
       app.main();
       await tester.pumpAndSettle(const Duration(seconds: 5));
-      
+
       // Tap capture button
       final captureButton = find.byIcon(Icons.camera_alt);
       if (captureButton.evaluate().isNotEmpty) {
         await tester.tap(captureButton);
         await tester.pumpAndSettle();
-        
+
         // Verify capture UI appeared
         expect(find.text('Capture'), findsWidgets);
       }

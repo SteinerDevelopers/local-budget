@@ -43,7 +43,6 @@ Budget createTestBudget({
     limitMinor: limitMinor,
     currencyCode: currencyCode,
     periodType: periodType,
-    
   );
 }
 
