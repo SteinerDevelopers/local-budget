@@ -606,7 +606,7 @@ app-test:
 # ---------------------------------------------------------------------------
 code-quality:
   stage: test
-  image: ghcr.io/cirruslabs/flutter:3.44.0
+  image: dart:stable               # matches test jobs; Dart 3.13 analyzer produces 0 INFO noise vs cirruslabs 3.44 (Dart 3.12) which fires 22883
   tags: [SteinerRunner]
   needs: []
   allow_failure: true              # report-only; escalating is the owner's call
