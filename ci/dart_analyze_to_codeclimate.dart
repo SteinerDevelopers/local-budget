@@ -44,6 +44,9 @@ void main(List<String> args) {
     final range = diag['range'] as Map<String, dynamic>?;
     final startLine = (range?['startLine'] as num?)?.toInt() ?? 1;
 
+    // Skip diagnostics with no file association (project-level analyzer hints)
+    if (file.isEmpty) continue;
+
     // Strip project root prefix to get relative path
     if (projectRoot != null && file.startsWith(projectRoot)) {
       file = file.substring(projectRoot.length);
