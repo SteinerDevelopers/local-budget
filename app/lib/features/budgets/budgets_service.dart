@@ -86,17 +86,88 @@ class BudgetsService {
     final rollover = await _repo.budgetRollover();
     final rows = await _repo.budgetsIn(ym);
 
-    // The chain can only extend across periods that actually have rows, so
-    // one floor two years (and one day two decades) back is the deepest the
-    // engine will ever walk with the maxChainDepth = 24 cap.
     final stored = rollover
         ? await _repo.budgetsBetween(
             yearMonthOf(DateTime(monthStart.year - 26)),
             ym,
           )
         : rows;
-    // The engine's BudgetRow is category-only; the overall target lives in
-    // its own lookup and existence-checking uses plain keys.
+
+    final (rowExists, engineRows, overallByKey) = _buildRowLookups(stored);
+
+    final sameMonth =
+        clock.year == monthStart.year && clock.month == monthStart.month;
+    final weeklyAnchor = sameMonth ? clock : monthStart;
+    BudgetPeriod periodFor(BudgetPeriodType t) => BudgetPeriod(
+      t,
+      t == BudgetPeriodType.weekly ? weeklyAnchor : monthStart,
+    );
+
+    final (from, to, chains, overallRow) = _computeTransactionWindow(
+      rows: rows,
+      monthStart: monthStart,
+      periodFor: periodFor,
+      rollover: rollover,
+      rowExists: rowExists,
+    );
+
+    final hasTarget = overallRow != null;
+    if (rows.isEmpty && !hasTarget) {
+      // Nothing to sum anywhere: skip the transaction read entirely.
+      return _buildEmptySnapshot(ym, base, rollover, rows, monthStart);
+    }
+
+    final txs = await _loadTransactions(from, to, base);
+
+    final engine = BudgetEngine(rolloverEnabled: rollover);
+    final progressEngine = BudgetEngine();
+    final overall = overallRow != null
+        ? engine.overallStatus(
+            period: periodFor(BudgetPeriodType.monthly),
+            targetMinor: overallRow.limitMinor,
+            yearMonth: ym,
+            targetFor: (p) => overallByKey['-1|${_ymOfDay(p.startDay)}|monthly'],
+            transactions: txs,
+          )
+        : null;
+
+    final cats = await _repo.categories(income: false);
+    final lines = _buildBudgetLines(
+      rows: rows,
+      engineRows: engineRows,
+      periodFor: periodFor,
+      txs: txs,
+      cats: cats,
+      ym: ym,
+      engine: engine,
+      progressEngine: progressEngine,
+    );
+
+    final budgeted = {for (final b in rows) b.categoryId};
+    final prevYm = yearMonthOf(DateTime(monthStart.year, monthStart.month - 1));
+    final prevRows = await _repo.budgetsIn(prevYm);
+
+    return BudgetsSnapshot(
+      yearMonth: ym,
+      currency: base,
+      rollover: rollover,
+      overall: overall,
+      lines: lines,
+      unbudgetedCategories: [
+        for (final c in cats)
+          if (!budgeted.contains(c.id)) c,
+      ],
+      canCopyLastMonth: prevRows.any(
+        (b) => b.categoryId != null && b.periodType == 'monthly',
+      ),
+      previousMonthName: _monthNames[(monthStart.month + 10) % 12],
+    );
+  }
+
+  /// Build row existence set, engine rows map, and overall-by-key map.
+  (Set<String>, Map<String, BudgetRow>, Map<String, int>) _buildRowLookups(
+    List<Budget> stored,
+  ) {
     final rowExists = <String>{};
     final engineRows = <String, BudgetRow>{};
     final overallByKey = <String, int>{};
@@ -115,25 +186,22 @@ class BudgetsService {
         );
       }
     }
+    return (rowExists, engineRows, overallByKey);
+  }
 
-    // §3.1 anchors: monthly/yearly key off the visible month; weekly is the
-    // ISO week containing the visible month's today (month-level switcher).
-    final sameMonth =
-        clock.year == monthStart.year && clock.month == monthStart.month;
-    final weeklyAnchor = sameMonth ? clock : monthStart;
-    BudgetPeriod periodFor(BudgetPeriodType t) => BudgetPeriod(
-      t,
-      t == BudgetPeriodType.weekly ? weeklyAnchor : monthStart,
-    );
-
-    // Transaction window: the visible periods, plus every period the
-    // rollover chains will actually sum (chain-walkable rows only — the
-    // engine's chain break at a missing row means deeper history is never
-    // read, so it is never loaded either).
+  /// Compute transaction window bounds and chain list.
+  (int, int, List<(int, BudgetPeriodType)>, Budget?) _computeTransactionWindow({
+    required List<Budget> rows,
+    required DateTime monthStart,
+    required BudgetPeriod Function(BudgetPeriodType) periodFor,
+    required bool rollover,
+    required Set<String> rowExists,
+  }) {
     var from = dayOf(DateTime.utc(2100));
     var to = 0;
     final chains = <(int, BudgetPeriodType)>[];
     Budget? overallRow;
+
     for (final b in rows) {
       final type = BudgetPeriodType.fromStorage(b.periodType);
       final p = periodFor(type);
@@ -143,18 +211,17 @@ class BudgetsService {
         overallRow = b;
         chains.add((-1, BudgetPeriodType.monthly));
       } else if (type == BudgetPeriodType.monthly) {
-        // §3.3: chains are monthly — a yearMonth key cannot name a
-        // predecessor week or year, so non-monthly rows load no history.
         chains.add((b.categoryId!, type));
       }
     }
+
     final hasTarget = overallRow != null;
     if (!hasTarget) {
-      // The target hint row still shows month spent; keep the month window.
       final m = BudgetPeriod(BudgetPeriodType.monthly, monthStart);
       if (m.startDay < from) from = m.startDay;
       if (m.endDay - 1 > to) to = m.endDay - 1;
     }
+
     if (rollover) {
       for (final (catKey, type) in chains) {
         var p = periodFor(type);
@@ -170,50 +237,47 @@ class BudgetsService {
         if (p.startDay < from) from = p.startDay;
       }
     }
-    if (rows.isEmpty && !hasTarget) {
-      // Nothing to sum anywhere: skip the transaction read entirely.
-      from = 0;
-      to = -1;
-    }
 
+    return (from, to, chains, overallRow);
+  }
+
+  /// Load transactions in the computed window.
+  Future<List<EngineTx>> _loadTransactions(int from, int to, Currency base) async {
     final txs = <EngineTx>[];
-    if (from <= to) {
-      for (final t in await _repo.transactionsInRange(from, to)) {
-        // §3.1: stored base amount at save time, never re-converted; a row
-        // without one (legacy FX gap) is skipped rather than guessed.
-        final minor = t.currencyCode == base.code
-            ? t.amountMinor
-            : t.baseAmountMinor;
-        if (minor == null) continue;
-        txs.add(
-          EngineTx(
-            dateDays: t.dateDays,
-            baseAmountMinor: minor,
-            categoryId: t.categoryId ?? -1,
-            isIncome: t.isIncome,
-            isGoalTransfer: t.goalId != null, // §3.5: transfers are not spend
-          ),
-        );
-      }
-    }
+    if (from > to) return txs;
 
-    final engine = BudgetEngine(rolloverEnabled: rollover);
-    // Non-monthly rows are progress rows (§3.3): rollover off, carry 0.
-    final progressEngine = BudgetEngine();
-    BudgetStatus? overall;
-    if (overallRow != null) {
-      overall = engine.overallStatus(
-        period: periodFor(BudgetPeriodType.monthly),
-        targetMinor: overallRow.limitMinor,
-        yearMonth: ym,
-        targetFor: (p) => overallByKey['-1|${_ymOfDay(p.startDay)}|monthly'],
-        transactions: txs,
+    for (final t in await _repo.transactionsInRange(from, to)) {
+      final minor = t.currencyCode == base.code
+          ? t.amountMinor
+          : t.baseAmountMinor;
+      if (minor == null) continue;
+      txs.add(
+        EngineTx(
+          dateDays: t.dateDays,
+          baseAmountMinor: minor,
+          categoryId: t.categoryId ?? -1,
+          isIncome: t.isIncome,
+          isGoalTransfer: t.goalId != null,
+        ),
       );
     }
+    return txs;
+  }
 
-    final cats = await _repo.categories(income: false);
+  /// Build budget lines with statuses.
+  List<BudgetLine> _buildBudgetLines({
+    required List<Budget> rows,
+    required Map<String, BudgetRow> engineRows,
+    required BudgetPeriod Function(BudgetPeriodType) periodFor,
+    required List<EngineTx> txs,
+    required List<Category> cats,
+    required String ym,
+    required BudgetEngine engine,
+    required BudgetEngine progressEngine,
+  }) {
     final catById = {for (final c in cats) c.id: c};
     final lines = <BudgetLine>[];
+
     for (final b in rows) {
       final catId = b.categoryId;
       if (catId == null) continue;
@@ -236,6 +300,7 @@ class BudgetsService {
         ),
       );
     }
+
     lines.sort((a, b) {
       final byOrder = (catById[a.row.categoryId]?.sortOrder ?? 9999).compareTo(
         catById[b.row.categoryId]?.sortOrder ?? 9999,
@@ -243,7 +308,18 @@ class BudgetsService {
       return byOrder != 0 ? byOrder : a.name.compareTo(b.name);
     });
 
-    final budgeted = {for (final b in rows) b.categoryId};
+    return lines;
+  }
+
+  /// Build an empty snapshot when there are no rows and no target.
+  Future<BudgetsSnapshot> _buildEmptySnapshot(
+    String ym,
+    Currency base,
+    bool rollover,
+    List<Budget> rows,
+    DateTime monthStart,
+  ) async {
+    final cats = await _repo.categories(income: false);
     final prevYm = yearMonthOf(DateTime(monthStart.year, monthStart.month - 1));
     final prevRows = await _repo.budgetsIn(prevYm);
 
@@ -251,12 +327,9 @@ class BudgetsService {
       yearMonth: ym,
       currency: base,
       rollover: rollover,
-      overall: overall,
-      lines: lines,
-      unbudgetedCategories: [
-        for (final c in cats)
-          if (!budgeted.contains(c.id)) c,
-      ],
+      overall: null,
+      lines: [],
+      unbudgetedCategories: cats,
       canCopyLastMonth: prevRows.any(
         (b) => b.categoryId != null && b.periodType == 'monthly',
       ),

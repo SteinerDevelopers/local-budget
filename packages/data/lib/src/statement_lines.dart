@@ -150,128 +150,35 @@ class StatementLines {
       ..removeWhere((l) => l.isEmpty);
     if (cleaned.isEmpty) return null;
 
-    // Document-level decimal style: provable marks must not contradict —
-    // unless a saved profile for this issuer settles the dispute (e12 §3).
     final (commaDecimal, dotDecimal) = _styleProbe(cleaned);
     if (commaDecimal && dotDecimal && layout == null) return null;
 
     final shapes = [for (final l in cleaned) _shape(l, currency)];
-    final rowish = shapes.where((s) => s.dateToken != null && s.hasAmount);
-
-    // Column layout is a property of the statement, not of a row: when
-    // most rows print two numerals there is a running-balance column.
-    final twoNum = rowish.where((s) => s.amounts.length >= 2).length;
-    final balanceColumn = rowish.isNotEmpty && twoNum * 2 >= rowish.length;
+    final balanceColumn = _hasBalanceColumn(shapes);
     final derivedDayFirst = _dayFirst(cleaned);
     final dayFirst = layout?.dayFirst ?? derivedDayFirst;
 
-    final rows = <StatementRow>[];
-    var skipped = 0;
-    // e12 §5 — an item block is the run of dateless, priced, lettered lines
-    // directly under a row. It is attached only when it closes reconciling
-    // exactly to that row's amount; otherwise it is silently dropped.
-    var itemOwner = -1;
-    var itemBlock = <ItemLine>[];
-    void closeItemBlock() {
-      if (itemOwner >= 0 && itemBlock.length >= 2) {
-        final owner = rows[itemOwner];
-        final sum = itemBlock.fold<int>(0, (s, it) => s + it.totalMinor);
-        if (sum == owner.minor) {
-          rows[itemOwner] = StatementRow(
-            date: owner.date,
-            minor: owner.minor,
-            isIncome: owner.isIncome,
-            description: owner.description,
-            ambiguous: owner.ambiguous,
-            items: List.unmodifiable(itemBlock),
-          );
-        }
-      }
-      itemOwner = -1;
-      itemBlock = [];
-    }
+    final parser = _StatementParser(cleaned, shapes, dayFirst, at, balanceColumn);
+    final rows = parser.parse();
 
-    for (var i = 0; i < cleaned.length; i++) {
-      final line = cleaned[i];
-      final shape = shapes[i];
-      if (shape.dateToken == null && shape.hasAmount) {
-        // Dateless priced line: candidate item, or whatever ends a block —
-        // a total line, a carried balance, anything untrustworthy.
-        final item = shape.hasLetters && itemOwner == rows.length - 1
-            ? _itemFrom(line, shape)
-            : null;
-        if (item != null) {
-          itemBlock.add(item);
-          continue;
-        }
-        closeItemBlock();
-        skipped++;
-        continue;
-      }
-      if (shape.dateToken == null || !shape.hasAmount) {
-        // A letters-only line directly under a row is that row's
-        // description wrapped by the OCR (statements do this at every
-        // column width); anything else counts as skipped.
-        if (rows.isNotEmpty && !shape.hasAmount && shape.hasLetters) {
-          final prev = rows.last;
-          rows[rows.length - 1] = StatementRow(
-            date: prev.date,
-            minor: prev.minor,
-            isIncome: prev.isIncome,
-            description: prev.description == null
-                ? line
-                : '${prev.description} $line',
-            ambiguous: prev.ambiguous,
-            items: prev.items,
-          );
-          continue;
-        }
-        skipped++;
-        continue;
-      }
-      final date = _resolveDate(
-        shape.dateToken!,
-        dayFirst: dayFirst,
-        previous: rows.isEmpty ? null : rows.last.date,
-        now: at,
-      );
-      if (date == null) {
-        skipped++;
-        continue;
-      }
-      // A dated line — whatever item block hung off the previous row ends
-      // here on paper, reconciled or not (e12 §5).
-      closeItemBlock();
-      final amount = _pickAmount(shape, balanceColumn: balanceColumn);
-      if (amount == null) {
-        skipped++;
-        continue;
-      }
-      rows.add(
-        StatementRow(
-          date: date,
-          minor: amount.minor,
-          isIncome: _direction(line, amount.explicitSign),
-          description: _describe(line, shape),
-          ambiguous: amount.ambiguous || !_hasYearOnPaper(shape.dateToken!),
-        ),
-      );
-      itemOwner = rows.length - 1;
-    }
-    closeItemBlock();
     return StatementParse(
-      rows: rows,
-      skippedLines: skipped,
+      rows: rows.rows,
+      skippedLines: rows.skipped,
       layout:
           layout ??
           StatementLayout(
-            // Undecidable documents default to the dot style the strict
-            // CSV helpers already assume; only a *proven* comma mark says
-            // comma (e12 §3 keeps the snapshot honest).
             decimalComma: commaDecimal && !dotDecimal,
             dayFirst: derivedDayFirst,
           ),
     );
+  }
+
+  /// Check if the statement has a running-balance column (most rows have 2+ amounts).
+  static bool _hasBalanceColumn(List<_LineShape> shapes) {
+    final rowish = shapes.where((s) => s.dateToken != null && s.hasAmount);
+    if (rowish.isEmpty) return false;
+    final twoNum = rowish.where((s) => s.amounts.length >= 2).length;
+    return twoNum * 2 >= rowish.length;
   }
 
   // --- decimal style -----------------------------------------------------
@@ -711,4 +618,110 @@ final class _LineShape {
   final bool hasLetters;
 
   bool get hasAmount => amounts.isNotEmpty;
+}
+
+/// Internal parser for statement lines with item block reconciliation.
+class _StatementParser {
+  const _StatementParser(this.cleaned, this.shapes, this.dayFirst, this.at, this.balanceColumn);
+
+  final List<String> cleaned;
+  final List<_LineShape> shapes;
+  final bool dayFirst;
+  final DateTime at;
+  final bool balanceColumn;
+
+  ({List<StatementRow> rows, int skipped}) parse() {
+    final rows = <StatementRow>[];
+    var skipped = 0;
+    var itemOwner = -1;
+    var itemBlock = <ItemLine>[];
+
+    void closeItemBlock() {
+      if (itemOwner >= 0 && itemBlock.length >= 2) {
+        final owner = rows[itemOwner];
+        final sum = itemBlock.fold<int>(0, (s, it) => s + it.totalMinor);
+        if (sum == owner.minor) {
+          rows[itemOwner] = StatementRow(
+            date: owner.date,
+            minor: owner.minor,
+            isIncome: owner.isIncome,
+            description: owner.description,
+            ambiguous: owner.ambiguous,
+            items: List.unmodifiable(itemBlock),
+          );
+        }
+      }
+      itemOwner = -1;
+      itemBlock = [];
+    }
+
+    for (var i = 0; i < cleaned.length; i++) {
+      final line = cleaned[i];
+      final shape = shapes[i];
+
+      if (shape.dateToken == null && shape.hasAmount) {
+        final item = shape.hasLetters && itemOwner == rows.length - 1
+            ? StatementLines._itemFrom(line, shape)
+            : null;
+        if (item != null) {
+          itemBlock.add(item);
+          continue;
+        }
+        closeItemBlock();
+        skipped++;
+        continue;
+      }
+
+      if (shape.dateToken == null || !shape.hasAmount) {
+        if (rows.isNotEmpty && !shape.hasAmount && shape.hasLetters) {
+          final prev = rows.last;
+          rows[rows.length - 1] = StatementRow(
+            date: prev.date,
+            minor: prev.minor,
+            isIncome: prev.isIncome,
+            description: prev.description == null
+                ? line
+                : '${prev.description} $line',
+            ambiguous: prev.ambiguous,
+            items: prev.items,
+          );
+          continue;
+        }
+        skipped++;
+        continue;
+      }
+
+      final date = StatementLines._resolveDate(
+        shape.dateToken!,
+        dayFirst: dayFirst,
+        previous: rows.isEmpty ? null : rows.last.date,
+        now: at,
+      );
+      if (date == null) {
+        skipped++;
+        continue;
+      }
+
+      closeItemBlock();
+      final amount = StatementLines._pickAmount(shape, balanceColumn: balanceColumn);
+      if (amount == null) {
+        skipped++;
+        continue;
+      }
+
+      rows.add(
+        StatementRow(
+          date: date,
+          minor: amount.minor,
+          isIncome: StatementLines._direction(line, amount.explicitSign),
+          description: StatementLines._describe(line, shape),
+          ambiguous: amount.ambiguous || !StatementLines._hasYearOnPaper(shape.dateToken!),
+        ),
+      );
+      itemOwner = rows.length - 1;
+    }
+
+    closeItemBlock();
+    return (rows: rows, skipped: skipped);
+  }
 }

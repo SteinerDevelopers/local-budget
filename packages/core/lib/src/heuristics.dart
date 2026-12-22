@@ -270,76 +270,101 @@ class ReceiptHeuristics {
     for (final raw in lines.take(6)) {
       final line = raw.trim();
       index++;
-      if (line.length < 2 || line.length > 40) continue;
-      final letters = line.replaceAll(RegExp('[^A-Za-zÀ-ÿ]'), '').length;
-      if (letters < 2) continue; // pure numbers/dates/punctuation
-      if (RegExp(r'^\d').hasMatch(line)) {
-        // E13 §4 — the old blanket reject killed `99¢ ONLY` and
-        // `24 HOUR MARKET`. Survivors enter at medium; only a doubled
-        // first-line mark earns high, same bar as everything else.
-        if (!PayeeSanity.digitLeadingMerchant(line, lines)) continue;
-        final up = line.trim().toUpperCase();
-        final twice =
-            lines.where((l) => l.trim().toUpperCase() == up).length >= 2;
-        return (
-          name: line,
-          confidence: index == 1 && twice
-              ? FieldConfidence.high
-              : FieldConfidence.medium,
-        );
-      }
-      if (RegExp(
-            r'\b(ST|STREET|RD|ROAD|AVE|AVENUE|BLVD|SUITE|STE|INC|LLC|LTD|BOX)\b',
-            caseSensitive: false,
-          ).hasMatch(line) &&
-          RegExp(r'\d').hasMatch(line)) {
-        continue; // address or legal tail
-      }
-      if (RegExp(
-        r'https?://|www\.|\.(?:COM|NET|ORG|INFO)\b',
-        caseSensitive: false,
-      ).hasMatch(line)) {
-        continue; // URL or browser chrome — a photo of a webpage leads with
-        // the address bar, and that is not a merchant (bounce,
-        // 2026-11-05)
-      }
-      if (RegExp(
-        r'^(THANK|THANKS|VISIT|SCAN|RECEIPT|INVOICE|TEL|PHONE|VAT\s+ID|TAX\s+ID'
-        r'|BILLING|CUSTOMER\s+SERVICE|ACCOUNT\s+NUMBER|MEMBER\s+SINCE'
-        // Device trace 2026-11-05 (SL219A, CFPB raster): labelled field
-        // lines of a template statement led the page and minted a junk
-        // payee — labelled data is never a merchant name.
-        '|NAME|ADDRESS|ACCOUNT|DATE|PAYMENT)',
-        caseSensitive: false,
-      ).hasMatch(line)) {
-        continue;
-      }
-      if (RegExp(r'\b(SAMPLE|SPECIMEN|HANDOUT)\b', caseSensitive: false)
-          .hasMatch(line)) {
-        continue; // template/sample watermark text, not a merchant
-      }
-      if (PayeeSanity.totalishWithDigits(line)) {
-        continue; // `TOTAL: $45.99` is arithmetic prose, never a merchant
-      }
-      if (PayeeSanity.junkName(line)) {
-        // E13 §3 — raster junk (`BOUI FVAFD`). A twice-printed unpronounceable
-        // mark may genuinely be the biller, so it still ships, at medium; a
-        // lone junk hit hands the turn to the next line and the honest answer
-        // stays null when nothing better exists.
-        final up = line.toUpperCase();
-        final twice =
-            lines.where((l) => l.trim().toUpperCase() == up).length >= 2;
-        if (twice) {
-          return (name: line, confidence: FieldConfidence.medium);
-        }
-        continue;
-      }
-      return (
-        name: line,
-        confidence: index == 1 ? FieldConfidence.high : FieldConfidence.medium,
-      );
+      if (!_isPlausibleMerchantLine(line)) continue;
+      
+      final result = _evaluateMerchantCandidate(line, lines, index);
+      if (result != null) return result;
     }
     return null;
+  }
+
+  /// Check if a line passes basic merchant heuristics (length, letters, not pure number).
+  bool _isPlausibleMerchantLine(String line) {
+    if (line.length < 2 || line.length > 40) return false;
+    final letters = line.replaceAll(RegExp('[^A-Za-zÀ-ÿ]'), '').length;
+    return letters >= 2; // pure numbers/dates/punctuation fail
+  }
+
+  /// Evaluate a candidate merchant line, returning the result or null to continue.
+  ({String name, FieldConfidence confidence})? _evaluateMerchantCandidate(
+    String line,
+    List<String> lines,
+    int index,
+  ) {
+    // Digit-leading lines: E13 §4 — survivors enter at medium; only a doubled
+    // first-line mark earns high.
+    if (RegExp(r'^\d').hasMatch(line)) {
+      if (!PayeeSanity.digitLeadingMerchant(line, lines)) return null;
+      final twice = _isLineTwicePrinted(line, lines);
+      return (
+        name: line,
+        confidence: index == 1 && twice
+            ? FieldConfidence.high
+            : FieldConfidence.medium,
+      );
+    }
+
+    // Skip address/legal tails, URLs, labelled fields, samples, totals, junk.
+    if (_isAddressOrLegalTail(line)) return null;
+    if (_isUrlOrBrowserChrome(line)) return null;
+    if (_isLabelledFieldLine(line)) return null;
+    if (_isSampleWatermark(line)) return null;
+    if (PayeeSanity.totalishWithDigits(line)) return null;
+
+    // Junk names: E13 §3 — twice-printed junk may be the biller at medium.
+    if (PayeeSanity.junkName(line)) {
+      final twice = _isLineTwicePrinted(line, lines);
+      if (twice) return (name: line, confidence: FieldConfidence.medium);
+      return null;
+    }
+
+    // Clean candidate: high if first line, medium otherwise.
+    return (
+      name: line,
+      confidence: index == 1 ? FieldConfidence.high : FieldConfidence.medium,
+    );
+  }
+
+  /// Check if a line appears twice in the lines list (case-insensitive).
+  bool _isLineTwicePrinted(String line, List<String> lines) {
+    final up = line.trim().toUpperCase();
+    return lines.where((l) => l.trim().toUpperCase() == up).length >= 2;
+  }
+
+  /// Address or legal tail: street abbreviations + digits.
+  bool _isAddressOrLegalTail(String line) {
+    return RegExp(
+          r'\b(ST|STREET|RD|ROAD|AVE|AVENUE|BLVD|SUITE|STE|INC|LLC|LTD|BOX)\b',
+          caseSensitive: false,
+        ).hasMatch(line) &&
+        RegExp(r'\d').hasMatch(line);
+  }
+
+  /// URL or browser chrome — a photo of a webpage leads with the address bar.
+  bool _isUrlOrBrowserChrome(String line) {
+    return RegExp(
+      r'https?://|www\.|\.(?:COM|NET|ORG|INFO)\b',
+      caseSensitive: false,
+    ).hasMatch(line);
+  }
+
+  /// Labelled field lines of a template statement (THANK, VISIT, RECEIPT, etc).
+  bool _isLabelledFieldLine(String line) {
+    return RegExp(
+      r'^(THANK|THANKS|VISIT|SCAN|RECEIPT|INVOICE|TEL|PHONE|VAT\s+ID|TAX\s+ID'
+      r'|BILLING|CUSTOMER\s+SERVICE|ACCOUNT\s+NUMBER|MEMBER\s+SINCE'
+      // Device trace 2026-11-05 (SL219A, CFPB raster): labelled field
+      // lines of a template statement led the page and minted a junk
+      // payee — labelled data is never a merchant name.
+      '|NAME|ADDRESS|ACCOUNT|DATE|PAYMENT)',
+      caseSensitive: false,
+    ).hasMatch(line);
+  }
+
+  /// Template/sample watermark text (SAMPLE, SPECIMEN, HANDOUT).
+  bool _isSampleWatermark(String line) {
+    return RegExp(r'\b(SAMPLE|SPECIMEN|HANDOUT)\b', caseSensitive: false)
+        .hasMatch(line);
   }
 
   /// Extract the grand total. Scans bottom-up because the grand total sits
