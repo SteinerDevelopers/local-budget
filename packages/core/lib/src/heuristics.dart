@@ -477,12 +477,13 @@ class ReceiptHeuristics {
           _evaluateAmountToken(m.namedGroup('amount')!, requireExact);
       if (result == null) continue;
 
-      if (result.exact)
+      if (result.exact) {
         return (
           token: result.token,
           amount: result.parsed,
           negative: result.negative
         );
+      }
       firstInt ??=
           (token: result.token, amount: result.parsed, negative: false);
     }
