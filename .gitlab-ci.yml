@@ -606,12 +606,10 @@ app-test:
 # ---------------------------------------------------------------------------
 code-quality:
   stage: test
-  image: dart:stable               # matches test jobs; Dart 3.13 analyzer produces 0 INFO noise vs cirruslabs 3.44 (Dart 3.12) which fires 22883
+  image: ghcr.io/cirruslabs/flutter:3.44.0   # needs Flutter SDK for app/pubspec.yaml; dart pub get resolves deps so analyzer sees proper package_config
   tags: [SteinerRunner]
   needs: []
   allow_failure: true              # report-only; escalating is the owner's call
-  before_script:
-    - apt-get update -qq && apt-get install -y -qq python3 >/dev/null 2>&1
   script:
     - |
       set -e
