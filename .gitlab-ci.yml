@@ -610,6 +610,8 @@ code-quality:
   tags: [SteinerRunner]
   needs: []
   allow_failure: true              # report-only; escalating is the owner's call
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq python3 >/dev/null 2>&1
   script:
     - |
       set -e
