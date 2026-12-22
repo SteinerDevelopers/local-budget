@@ -692,10 +692,11 @@ sonarqube-check:
       # Use system JDK 21 instead of the embedded JRE (which lacks +x after extraction)
       export JAVA_HOME="/usr/lib/jvm/java-21-openjdk-amd64"
       export PATH="$JAVA_HOME/bin:$PATH"
+        export SON_SCANNER_JAVA_HOME="$JAVA_HOME"
       # Verify java is available
       java -version
       
-      SCANNER_ARGS="-Dsonar.projectKey=steiner-budget -Dsonar.sources=app/lib,packages/billing/lib,packages/budget/lib,packages/capture/lib,packages/core/lib,packages/data/lib -Dsonar.tests=app/test,packages/billing/test,packages/budget/test,packages/capture/test,packages/core/test,packages/data/test -Dsonar.exclusions=**/*.g.dart,**/*.freezed.dart,**/generated/**,**/build/**,**/android/**,**/ios/** -Dsonar.language=dart -Dsonar.host.url=$SONAR_HOST_URL -Dsonar.token=$SONAR_TOKEN -Dsonar.scanner.scanAll=false"
+      SCANNER_ARGS="-Dson.scanner.javaHome=$JAVA_HOME -Dsonar.projectKey=steiner-budget -Dsonar.sources=app/lib,packages/billing/lib,packages/budget/lib,packages/capture/lib,packages/core/lib,packages/data/lib -Dsonar.tests=app/test,packages/billing/test,packages/budget/test,packages/capture/test,packages/core/test,packages/data/test -Dsonar.exclusions=**/*.g.dart,**/*.freezed.dart,**/generated/**,**/build/**,**/android/**,**/ios/** -Dsonar.language=dart -Dsonar.host.url=$SONAR_HOST_URL -Dsonar.token=$SONAR_TOKEN -Dsonar.scanner.scanAll=false"
       
         # Wipe any cached JRE extraction (it lacks +x from previous runs)
         rm -rf /tmp/sonar-home/cache
@@ -1226,6 +1227,7 @@ e2e-android:
       if [ -d /usr/lib/jvm/java-17-openjdk-amd64 ]; then
         export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
         export PATH="$JAVA_HOME/bin:$PATH"
+        export SON_SCANNER_JAVA_HOME="$JAVA_HOME"
       fi
       # Stale Gradle daemon + modules cache from builtInKotlin=false builds NPEs
       # when the flag flips to true (pipelines 1409/1410: NPE on JDK 17 with a warm
@@ -1433,6 +1435,7 @@ e2e-android:
       if [ -d /usr/lib/jvm/java-17-openjdk-amd64 ]; then
         export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
         export PATH="$JAVA_HOME/bin:$PATH"
+        export SON_SCANNER_JAVA_HOME="$JAVA_HOME"
       fi
       # Stale Gradle daemon + modules cache from builtInKotlin=false builds NPEs
       # when the flag flips to true (pipelines 1409/1410). Same fix as e2e-android.
