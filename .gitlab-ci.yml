@@ -679,7 +679,6 @@ sonarqube-check:
   allow_failure: true              # report-only; escalating is the owner's call
   variables:
     SONAR_USER_HOME: "/tmp/sonar-home"
-    JAVA_HOME: "/usr/lib/jvm/java-21-openjdk-amd64"
     GIT_DEPTH: "0"                 # sonar-scanner needs full history for blame data
   cache:
     key: sonar-cache
@@ -690,8 +689,11 @@ sonarqube-check:
   script:
     - |
       set -e
-      # Sonar-scanner extracts its JRE to SONAR_USER_HOME/cache but the java binary lacks +x.
-      # Workaround: run once (extracts JRE, fails), chmod, run again (uses cached JRE).
+      # Use system JDK 21 instead of the embedded JRE (which lacks +x after extraction)
+      export JAVA_HOME="/usr/lib/jvm/java-21-openjdk-amd64"
+      export PATH="$JAVA_HOME/bin:$PATH"
+      # Verify java is available
+      java -version
       
       SCANNER_ARGS="-Dsonar.projectKey=steiner-budget -Dsonar.sources=app/lib,packages/billing/lib,packages/budget/lib,packages/capture/lib,packages/core/lib,packages/data/lib -Dsonar.tests=app/test,packages/billing/test,packages/budget/test,packages/capture/test,packages/core/test,packages/data/test -Dsonar.exclusions=**/*.g.dart,**/*.freezed.dart,**/generated/**,**/build/**,**/android/**,**/ios/** -Dsonar.language=dart -Dsonar.host.url=$SONAR_HOST_URL -Dsonar.token=$SONAR_TOKEN -Dsonar.scanner.scanAll=false"
       
