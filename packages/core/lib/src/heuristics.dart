@@ -561,7 +561,8 @@ class ReceiptHeuristics {
 
   /// Try to parse ISO date (YYYY-MM-DD).
   ({DateTime date, bool ambiguous, FieldConfidence confidence})? _tryIsoDate(
-      String text) {
+    String text,
+  ) {
     final iso = RegExp(r'(\d{4})-(\d{2})-(\d{2})').firstMatch(text);
     if (iso == null) return null;
 
