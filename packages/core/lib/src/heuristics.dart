@@ -473,24 +473,41 @@ class ReceiptHeuristics {
     ({String token, Money amount, bool negative})? firstInt;
 
     for (final m in _amountRe.allMatches(s)) {
-      final token = m.namedGroup('amount')!;
-      final exact = _looksLikeMoney(token);
+      final result =
+          _evaluateAmountToken(m.namedGroup('amount')!, requireExact);
+      if (result == null) continue;
 
-      if (requireExact && !exact) continue;
-      if (!_isPlausibleAmount(token, exact)) continue;
-
-      var parsed = Money.tryParse(token, currency);
-      if (parsed == null || parsed.isZero) continue;
-
-      final negative = parsed.isNegative;
-      if (negative && !exact) continue;
-      if (negative) parsed = -parsed;
-
-      if (exact) return (token: token, amount: parsed, negative: negative);
-      firstInt ??= (token: token, amount: parsed, negative: false);
+      if (result.exact)
+        return (
+          token: result.token,
+          amount: result.parsed,
+          negative: result.negative
+        );
+      firstInt ??=
+          (token: result.token, amount: result.parsed, negative: false);
     }
 
     return firstInt;
+  }
+
+  /// Evaluate a single amount token, returning the parsed result or null.
+  ({String token, Money parsed, bool negative, bool exact})?
+      _evaluateAmountToken(
+    String token,
+    bool requireExact,
+  ) {
+    final exact = _looksLikeMoney(token);
+    if (requireExact && !exact) return null;
+    if (!_isPlausibleAmount(token, exact)) return null;
+
+    var parsed = Money.tryParse(token, currency);
+    if (parsed == null || parsed.isZero) return null;
+
+    final negative = parsed.isNegative;
+    if (negative && !exact) return null;
+    if (negative) parsed = -parsed;
+
+    return (token: token, parsed: parsed, negative: negative, exact: exact);
   }
 
   /// Check if a token is a plausible amount (not a barcode/account number).
