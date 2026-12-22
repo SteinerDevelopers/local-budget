@@ -708,13 +708,16 @@ sonarqube-check:
       # The sonar-flutter-plugin runs 'flutter analyze' from project root.
       # Symlink app/lib -> lib and app/test -> test at root so the analyzer
       # resolves package:local_budget/... correctly. Copy pubspec + analysis_options,
-      # fix paths, then flutter pub get at root to create .dart_tool/package_config.json.
+      # fix paths, then flutter pub get at root AND in app/ to create
+      # .dart_tool/package_config.json in both locations (the analyzer looks
+      # for package_config.json relative to each source file's package root).
       ln -sfn app/lib lib
       ln -sfn app/test test
       cp app/pubspec.yaml ./pubspec.yaml
       sed -i 's|path: ../packages/|path: packages/|g' ./pubspec.yaml
       cp app/analysis_options.yaml ./analysis_options.yaml
       flutter pub get >/dev/null 2>&1
+      cd app && flutter pub get >/dev/null 2>&1 && cd ..
       for pkg in packages/*/; do
         [ -f "$pkg/pubspec.yaml" ] && (cd "$pkg" && dart pub get >/dev/null 2>&1) || true
       done
