@@ -702,22 +702,8 @@ sonarqube-check:
       
       SCANNER_ARGS="-Dson.scanner.javaHome=$JAVA_HOME -Dsonar.projectKey=steiner-budget -Dsonar.sources=app/lib,packages/billing/lib,packages/budget/lib,packages/capture/lib,packages/core/lib,packages/data/lib -Dsonar.tests=app/test,packages/billing/test,packages/budget/test,packages/capture/test,packages/core/test,packages/data/test -Dsonar.exclusions=**/*.g.dart,**/*.freezed.dart,**/generated/**,**/build/**,**/android/**,**/ios/** -Dsonar.language=dart -Dsonar.host.url=$SONAR_HOST_URL -Dsonar.token=$SONAR_TOKEN -Dsonar.scanner.scanAll=false"
       
-        # The scanner extracts its JRE without preserving +x. Workaround:
-        # Run once (extracts JRE, fails), wrap java binary, run again.
-        sonar-scanner $SCANNER_ARGS || true
-        
-        echo "=== WRAPPER BLOCK START ==="
-        echo "=== HASH DIR CONTENTS ==="
-        find /tmp/sonar-home/cache/18f44fab9065217f3ba61d0eef8a7b5f3c3713aa7293001b0d4ac10ede3850f0 -type f 2>/dev/null | head -20 || echo "hash dir empty or missing"
-        ls -la /tmp/sonar-home/cache/ 2>/dev/null || echo "cache dir missing"
-        JAVA_BIN="/tmp/sonar-home/cache/18f44fab9065217f3ba61d0eef8a7b5f3c3713aa7293001b0d4ac10ede3850f0/OpenJDK21U-jre_x64_linux_hotspot_21.0.13.1_2.tar.gz_extracted/jdk-21.0.13.1+2-jre/bin/java"
-        if [ -f "$JAVA_BIN" ]; then
-          mv "$JAVA_BIN" "${JAVA_BIN}.real"
-          printf '#!/bin/bash\nchmod +x "$(dirname "$0")"/* 2>/dev/null || true\nexec "$(dirname "$0")/$(basename "$0").real" "$@"\n' > "$JAVA_BIN"
-          chmod +x "$JAVA_BIN"
-        fi
-        echo "=== WRAPPER BLOCK END ==="
-        
+        # JRE is pre-extracted by ci/install-sonar-scanner.sh with +x preserved.
+        # Single pass — no wrapper needed.
         sonar-scanner $SCANNER_ARGS
         
         mkdir -p sonar-logs
