@@ -1,7 +1,18 @@
+# Steiner Budget — test configuration for app package.
+# Tags enable selective test suite runs in CI and local development.
+
 tags:
-  # The pixel suite is tagged so a run can name it (`flutter test test_goldens`) and
-  # so anything that must not rasterise can exclude it. Declaring the tag here is what
-  # stops every goldens job printing 'A tag was used that wasn't specified in
-  # dart_test.yaml' — a warning on a green lane that trains readers to skip its
-  # output, which is where a real golden message would have to appear.
+  # Golden pixel tests — slow, require rasterisation, run separately
   golden:
+  
+  # Unit tests — fast, no I/O, pure logic
+  unit:
+  
+  # Widget tests — medium speed, pump widgets, verify UI
+  widget:
+  
+  # Integration tests — slow, full app lifecycle, device/emulator required
+  integration:
+  
+  # Slow tests — anything taking >5s, run on demand
+  slow:

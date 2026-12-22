@@ -1,0 +1,21 @@
+{
+  "accounts": [
+    {"name": "Cash", "currencyCode": "USD"},
+    {"name": "Credit Card", "currencyCode": "USD"},
+    {"name": "Savings", "currencyCode": "EUR"}
+  ],
+  "merchants": [
+    {"name": "ACME Corp"},
+    {"name": "Coffee Shop"},
+    {"name": "Grocery Store"}
+  ],
+  "transactions": [
+    {"accountId": 1, "dateDays": 20600, "amountMinor": -100, "currencyCode": "USD", "source": "manual", "merchantId": 1},
+    {"accountId": 1, "dateDays": 20601, "amountMinor": -500, "currencyCode": "USD", "source": "import", "merchantId": 2},
+    {"accountId": 2, "dateDays": 20602, "amountMinor": -2500, "currencyCode": "USD", "source": "manual", "merchantId": 3}
+  ],
+  "budgets": [
+    {"categoryId": 1, "yearMonth": "2026-11", "limitMinor": 50000, "currencyCode": "USD", "periodType": "monthly"},
+    {"categoryId": 2, "yearMonth": "2026-11", "limitMinor": 20000, "currencyCode": "USD", "periodType": "monthly"}
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "testAmounts": ["10.00", "25.50", "100.00", "999.99"],
+  "testDates": ["2026-11-01", "2026-11-15", "2026-12-01"],
+  "testCategories": ["Food", "Transport", "Entertainment", "Utilities"],
+  "testNotes": ["Weekly groceries", "Gas fill-up", "Movie tickets"]
+}
