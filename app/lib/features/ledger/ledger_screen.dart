@@ -56,9 +56,9 @@ import 'package:local_budget/undo_window.dart';
 /// Everything is derived from the drift stream; this screen only keeps paging
 /// position and the QuickAdd warm state (§2.2 rule 5 lives with the caller).
 class LedgerScreen extends StatefulWidget {
-
   const LedgerScreen({
-    required this.repository, super.key,
+    required this.repository,
+    super.key,
     this.fx,
     this.integrity,
     this.db,
@@ -70,6 +70,7 @@ class LedgerScreen extends StatefulWidget {
     this.transfer,
     this.cloud,
   });
+
   /// E7c §4.1 — front door for the "Quick scan" widget: the capture flow
   /// (source sheet → picker → review) belongs to this state, which owns
   /// the CaptureServices wiring; a widget tap just rings this bell.

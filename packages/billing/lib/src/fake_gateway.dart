@@ -37,11 +37,20 @@ class FakeBillingGateway implements BillingGateway {
 
   static const defaultCatalog = [
     BillingProduct(
-        id: 'lb_coffee_small', title: 'Small coffee', price: r'$1.99',),
+      id: 'lb_coffee_small',
+      title: 'Small coffee',
+      price: r'$1.99',
+    ),
     BillingProduct(
-        id: 'lb_coffee_medium', title: 'Medium coffee', price: r'$4.99',),
+      id: 'lb_coffee_medium',
+      title: 'Medium coffee',
+      price: r'$4.99',
+    ),
     BillingProduct(
-        id: 'lb_coffee_large', title: 'Large coffee', price: r'$9.99',),
+      id: 'lb_coffee_large',
+      title: 'Large coffee',
+      price: r'$9.99',
+    ),
   ];
 
   final List<BillingProduct> _products;
@@ -82,7 +91,9 @@ class FakeBillingGateway implements BillingGateway {
           PurchaseEvent(
             PurchaseOutcome.purchased,
             purchase: PurchaseInfo(
-                productId: productId, purchaseToken: 'tok-$productId',),
+              productId: productId,
+              purchaseToken: 'tok-$productId',
+            ),
           ),
         ];
     for (final ev in script) {

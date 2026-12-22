@@ -133,7 +133,10 @@ void main() {
 
     test('illegal workbooks are rejected', () {
       expect(() => encodeXlsx(const []), throwsArgumentError);
-      expect(() => encodeXlsx([const XlsxSheet('Bad [name]')]), throwsArgumentError);
+      expect(
+        () => encodeXlsx([const XlsxSheet('Bad [name]')]),
+        throwsArgumentError,
+      );
       expect(() => encodeXlsx([const XlsxSheet('')]), throwsArgumentError);
       expect(() => encodeXlsx([XlsxSheet('a' * 32)]), throwsArgumentError);
       expect(

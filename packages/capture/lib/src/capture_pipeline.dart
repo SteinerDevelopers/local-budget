@@ -79,11 +79,15 @@ class CapturePipeline {
     final rd = renderer;
     if (rd != null) return fromImage(await rd.renderPage1(bytes));
     return _withOptionalStructuring(
-        null, lines.where((l) => l.isNotEmpty).toList(),);
+      null,
+      lines.where((l) => l.isNotEmpty).toList(),
+    );
   }
 
   Future<ReceiptDraft> _withOptionalStructuring(
-      Uint8List? bytes, List<String> lines,) async {
+    Uint8List? bytes,
+    List<String> lines,
+  ) async {
     final draft = heuristics.extract(lines);
     final st = structurer;
     if (st == null || !draft.needsStructuring || !st.isAvailable()) {

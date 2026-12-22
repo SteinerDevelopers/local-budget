@@ -610,7 +610,10 @@ class _CopyRepo extends LedgerRepository {
 
   @override
   Future<void> setBudget({
-    required String yearMonth, required int limitMinor, required String currencyCode, int? categoryId,
+    required String yearMonth,
+    required int limitMinor,
+    required String currencyCode,
+    int? categoryId,
     String periodType = 'monthly',
     int? rolloverCapMinor,
   }) async {

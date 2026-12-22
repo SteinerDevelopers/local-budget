@@ -92,8 +92,10 @@ void main() {
     });
 
     test('month-name formats', () {
-      expect(heur().guessDate(['Mar 5, 2026', 'TOTAL 2.00'])!.date,
-          DateTime(2026, 3, 5),);
+      expect(
+        heur().guessDate(['Mar 5, 2026', 'TOTAL 2.00'])!.date,
+        DateTime(2026, 3, 5),
+      );
       expect(heur().guessDate(['5 March 2026'])!.date, DateTime(2026, 3, 5));
     });
 
@@ -166,45 +168,44 @@ void main() {
 
     test('euro/pound/rupee symbols resolve', () {
       expect(
-          heur()
-              .guessTotal(['Cafe', 'TOTAL \u20AC12.50'])!
-              .amount
-              .currency
-              .code,
-          'EUR',);
+        heur().guessTotal(['Cafe', 'TOTAL \u20AC12.50'])!.amount.currency.code,
+        'EUR',
+      );
       expect(
-          heur().guessTotal(['SHOP', 'TOTAL \u00A34.20'])!.amount.currency.code,
-          'GBP',);
+        heur().guessTotal(['SHOP', 'TOTAL \u00A34.20'])!.amount.currency.code,
+        'GBP',
+      );
       expect(
-          heur()
-              .guessTotal(['KIRANA', 'TOTAL \u20B9950.00'])!
-              .amount
-              .currency
-              .code,
-          'INR',);
+        heur()
+            .guessTotal(['KIRANA', 'TOTAL \u20B9950.00'])!
+            .amount
+            .currency
+            .code,
+        'INR',
+      );
     });
 
     test('yen without decimals is JPY, with decimals is CNY', () {
       expect(
-          heur()
-              .guessTotal(['RAMEN', 'TOTAL \u00A51,200'])!
-              .amount
-              .currency
-              .code,
-          'JPY',);
+        heur().guessTotal(['RAMEN', 'TOTAL \u00A51,200'])!.amount.currency.code,
+        'JPY',
+      );
       expect(
-          heur().guessTotal(['RAMEN', 'TOTAL \u00A51,200'])!.amount.minorUnits,
-          1200,);
+        heur().guessTotal(['RAMEN', 'TOTAL \u00A51,200'])!.amount.minorUnits,
+        1200,
+      );
       expect(
-          heur()
-              .guessTotal(['MARKET', 'TOTAL \u00A512.40'])!
-              .amount
-              .currency
-              .code,
-          'CNY',);
+        heur()
+            .guessTotal(['MARKET', 'TOTAL \u00A512.40'])!
+            .amount
+            .currency
+            .code,
+        'CNY',
+      );
       expect(
-          heur().guessTotal(['MARKET', 'TOTAL \u00A512.40'])!.amount.minorUnits,
-          1240,);
+        heur().guessTotal(['MARKET', 'TOTAL \u00A512.40'])!.amount.minorUnits,
+        1240,
+      );
     });
 
     test('dollar stays base currency — never re-guessed', () {
@@ -233,11 +234,12 @@ void main() {
     test('AMOUNT TENDERED / AMOUNT PAID are never totals', () {
       expect(heur().guessTotal(['SHOP', 'AMOUNT TENDERED 20.00']), isNull);
       expect(
-          heur()
-              .guessTotal(['CLUB', 'AMOUNT PAID 100.00', 'BALANCE DUE 40.00'])!
-              .amount
-              .minorUnits,
-          4000,);
+        heur()
+            .guessTotal(['CLUB', 'AMOUNT PAID 100.00', 'BALANCE DUE 40.00'])!
+            .amount
+            .minorUnits,
+        4000,
+      );
     });
   });
 

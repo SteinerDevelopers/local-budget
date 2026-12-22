@@ -103,8 +103,10 @@ void main() {
     });
 
     test('no extractor, a throw, or zero lines all read as null', () async {
-      expect(await const DocumentExtractor(extractor: null).fromImage(_img),
-          isNull,);
+      expect(
+        await const DocumentExtractor(extractor: null).fromImage(_img),
+        isNull,
+      );
       expect(
         await DocumentExtractor(
           extractor: _FakeExtractor((_) => const [], throwOn: const {9}),

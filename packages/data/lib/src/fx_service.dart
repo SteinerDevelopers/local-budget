@@ -162,7 +162,12 @@ class FxService {
   /// The day suffix is generated, never user input.)
   Future<void> _purgeStaleRates(DateTime day) => _db.customUpdate(
     "DELETE FROM settings WHERE key LIKE 'fx.%' AND key NOT LIKE ?",
-    variables: [Variable<String>('%' '.${dayKey(day)}')],
+    variables: [
+      Variable<String>(
+        '%'
+        '.${dayKey(day)}',
+      ),
+    ],
     updateKind: UpdateKind.delete,
   );
 

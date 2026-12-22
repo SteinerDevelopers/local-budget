@@ -131,9 +131,7 @@ void main() {
       () {
         final f = File('${root.path}/${RestoreGate.fileName}');
         final dead =
-            '${DateTime.now()
-                .subtract(const Duration(hours: 3))
-                .millisecondsSinceEpoch} dead-process';
+            '${DateTime.now().subtract(const Duration(hours: 3)).millisecondsSinceEpoch} dead-process';
         f.writeAsStringSync(dead);
 
         final gate = RestoreGate(root);

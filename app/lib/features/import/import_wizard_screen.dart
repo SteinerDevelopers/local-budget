@@ -44,7 +44,10 @@ enum ImportFormat { csv, ofx, document }
 /// [CsvImport.commit] unchanged so the duplicate tuple stays one thing.
 class ImportWizardScreen extends StatefulWidget {
   const ImportWizardScreen({
-    required this.repository, required this.db, required this.io, super.key,
+    required this.repository,
+    required this.db,
+    required this.io,
+    super.key,
     this.capture,
   });
 

@@ -81,7 +81,9 @@ void main() {
         const PurchaseEvent(
           PurchaseOutcome.purchased,
           purchase: PurchaseInfo(
-              productId: 'lb_coffee_medium', purchaseToken: 'tok-late',),
+            productId: 'lb_coffee_medium',
+            purchaseToken: 'tok-late',
+          ),
         ),
       );
       await Future<void>.delayed(Duration.zero);
@@ -128,7 +130,9 @@ void main() {
         const PurchaseEvent(
           PurchaseOutcome.purchased,
           purchase: PurchaseInfo(
-              productId: 'lb_coffee_small', purchaseToken: 'tok-x',),
+            productId: 'lb_coffee_small',
+            purchaseToken: 'tok-x',
+          ),
         ),
       );
       expect((await first).outcome, PurchaseOutcome.purchased);
@@ -145,7 +149,9 @@ void main() {
         const PurchaseEvent(
           PurchaseOutcome.purchased,
           purchase: PurchaseInfo(
-              productId: 'lb_coffee_small', purchaseToken: 'tok-again',),
+            productId: 'lb_coffee_small',
+            purchaseToken: 'tok-again',
+          ),
         ),
       );
       await Future<void>.delayed(Duration.zero);

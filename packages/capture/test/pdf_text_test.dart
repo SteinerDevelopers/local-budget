@@ -38,7 +38,8 @@ Uint8List pdfFixture(List<String> streams, {List<bool> flate = const []}) {
   }
   sb.write('%%EOF');
   return Uint8List.fromList(
-      sb.toString().codeUnits.map((c) => c & 0xFF).toList(),);
+    sb.toString().codeUnits.map((c) => c & 0xFF).toList(),
+  );
 }
 
 /// One object whose stream body is [body] verbatim: an already-compressed
@@ -158,9 +159,11 @@ void main() {
     });
 
     test('escapes: parentheses and octal latin-1', () {
-      final lines = pdfText.readTextLayer(pdfFixture([
-        content(['Total (incl) VAT', r'Caf\351']),
-      ]),);
+      final lines = pdfText.readTextLayer(
+        pdfFixture([
+          content(['Total (incl) VAT', r'Caf\351']),
+        ]),
+      );
       expect(lines, ['Total (incl) VAT', 'Café']);
     });
 
@@ -212,9 +215,10 @@ void main() {
 
     test('undecodable Flate stream is skipped, never throws', () {
       final bad = Uint8List.fromList(
-          utf8.encode('1 0 obj\n<< /Filter /FlateDecode >>\nstream\n') +
-              utf8.encode('not-deflate') +
-              utf8.encode('\nendstream\nendobj'),);
+        utf8.encode('1 0 obj\n<< /Filter /FlateDecode >>\nstream\n') +
+            utf8.encode('not-deflate') +
+            utf8.encode('\nendstream\nendobj'),
+      );
       expect(pdfText.readTextLayer(bad), isEmpty);
     });
   });
@@ -234,8 +238,10 @@ void main() {
     });
 
     test('single page: exactly one group, no empty edge pages', () {
-      expect(pdfText.readTextLayerPages(pdfFixture([content(receiptLines)])),
-          [receiptLines],);
+      expect(
+        pdfText.readTextLayerPages(pdfFixture([content(receiptLines)])),
+        [receiptLines],
+      );
     });
 
     test('Flate page counts as a page; silent streams vanish', () {
@@ -280,11 +286,14 @@ void main() {
         () async {
       final renderer = CountingRenderer();
       final pipe = CapturePipeline(
-          currency: usd,
-          extractor: StubExtractor(['BOGUS']),
-          now: DateTime(2026, 11, 2),);
-      final draft = await pipe.fromPdf(pdfFixture([content(receiptLines)]),
-          renderer: renderer,);
+        currency: usd,
+        extractor: StubExtractor(['BOGUS']),
+        now: DateTime(2026, 11, 2),
+      );
+      final draft = await pipe.fromPdf(
+        pdfFixture([content(receiptLines)]),
+        renderer: renderer,
+      );
       expect(renderer.calls, 0);
       expect(draft.merchant, 'GREEN GROCERS');
       expect(draft.date, DateTime(2026, 3, 15));
@@ -299,7 +308,8 @@ void main() {
         now: DateTime(2026, 11, 2),
       );
       final scanned = pdfFixture(
-          ['\u00FF\u00D8 binary image data with no text operators whatsoever'],);
+        ['\u00FF\u00D8 binary image data with no text operators whatsoever'],
+      );
       final draft = await pipe.fromPdf(scanned, renderer: renderer);
       expect(renderer.calls, 1);
       expect(draft.merchant, 'GREEN GROCERS');
@@ -308,9 +318,11 @@ void main() {
 
     test('scanned + no renderer: partial text layer still helps', () async {
       final pipe = CapturePipeline(currency: usd, now: DateTime(2026, 11, 2));
-      final draft = await pipe.fromPdf(pdfFixture([
-        content(['TOTAL 9.99']),
-      ]),); // < 20 chars
+      final draft = await pipe.fromPdf(
+        pdfFixture([
+          content(['TOTAL 9.99']),
+        ]),
+      ); // < 20 chars
       expect(draft.total!.minorUnits, 999);
     });
   });

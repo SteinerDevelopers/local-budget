@@ -39,7 +39,12 @@ import 'package:local_budget/features/manage/icon_registry.dart';
 /// loading; every mutation returns and the parent reloads.
 class BillsTab extends StatelessWidget {
   const BillsTab({
-    required this.repository, required this.bills, required this.currency, required this.categories, required this.onChanged, super.key,
+    required this.repository,
+    required this.bills,
+    required this.currency,
+    required this.categories,
+    required this.onChanged,
+    super.key,
     this.capture,
   });
 
@@ -192,7 +197,13 @@ const String _openEditor = 'edit';
 /// silently mis-added. The bill is never written by the document alone.
 class _AddFromDocumentButton extends StatefulWidget {
   const _AddFromDocumentButton({
-    required this.capture, required this.repository, required this.currency, required this.categories, required this.onChanged, required this.compact, super.key,
+    required this.capture,
+    required this.repository,
+    required this.currency,
+    required this.categories,
+    required this.onChanged,
+    required this.compact,
+    super.key,
   });
 
   final CaptureServices capture;

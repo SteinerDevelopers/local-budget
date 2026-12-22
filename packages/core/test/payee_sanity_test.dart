@@ -102,7 +102,8 @@ void main() {
     test('TOTAL-with-digits lines never mint a merchant', () {
       expect(
         heur().guessMerchant(
-            [r'TOTAL: $45.99', 'CORNER CAFE', 'TOTAL 45.99'],)!.name,
+          [r'TOTAL: $45.99', 'CORNER CAFE', 'TOTAL 45.99'],
+        )!.name,
         'CORNER CAFE',
       );
     });

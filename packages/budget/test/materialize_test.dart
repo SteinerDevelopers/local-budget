@@ -21,7 +21,9 @@ import 'package:test/test.dart';
 int d(int y, int m, int day) => dayOf(DateTime.utc(y, m, day));
 
 RecurringRule rule({
-  required int startEpochDay, required int nextDueEpochDay, int id = 1,
+  required int startEpochDay,
+  required int nextDueEpochDay,
+  int id = 1,
   String name = 'Rent',
   int amountMinor = 120000,
   BillFrequency frequency = BillFrequency.monthly,
@@ -46,22 +48,25 @@ void main() {
   group('nextDueAfter', () {
     test('monthly advances one month, one occurrence per call', () {
       final r = rule(
-          dayOfMonth: 10,
-          startEpochDay: d(2026, 1, 10),
-          nextDueEpochDay: d(2026, 11, 10),);
+        dayOfMonth: 10,
+        startEpochDay: d(2026, 1, 10),
+        nextDueEpochDay: d(2026, 11, 10),
+      );
       expect(nextDueAfter(r, r.nextDueEpochDay), d(2026, 12, 10));
     });
 
     test('monthly day 31 clamps into short months', () {
       final r = rule(
-          dayOfMonth: 31,
-          startEpochDay: d(2028, 1, 31),
-          nextDueEpochDay: d(2028, 1, 31),);
+        dayOfMonth: 31,
+        startEpochDay: d(2028, 1, 31),
+        nextDueEpochDay: d(2028, 1, 31),
+      );
       expect(nextDueAfter(r, r.nextDueEpochDay), d(2028, 2, 29)); // leap year
       final r2 = rule(
-          dayOfMonth: 31,
-          startEpochDay: d(2026, 1, 31),
-          nextDueEpochDay: d(2026, 1, 31),);
+        dayOfMonth: 31,
+        startEpochDay: d(2026, 1, 31),
+        nextDueEpochDay: d(2026, 1, 31),
+      );
       expect(nextDueAfter(r2, r2.nextDueEpochDay), d(2026, 2, 28));
     });
 
@@ -74,29 +79,32 @@ void main() {
     test('weekly advances to the same ISO weekday', () {
       // 2026-02-04 is a Wednesday.
       final r = rule(
-          frequency: BillFrequency.weekly,
-          dayOfMonth: null,
-          dayOfWeek: DateTime.wednesday,
-          startEpochDay: d(2026, 2, 4),
-          nextDueEpochDay: d(2026, 2, 4),);
+        frequency: BillFrequency.weekly,
+        dayOfMonth: null,
+        dayOfWeek: DateTime.wednesday,
+        startEpochDay: d(2026, 2, 4),
+        nextDueEpochDay: d(2026, 2, 4),
+      );
       expect(nextDueAfter(r, r.nextDueEpochDay), d(2026, 2, 11));
     });
 
     test('yearly recurs in the start month, clamping day 29', () {
       final r = rule(
-          frequency: BillFrequency.yearly,
-          dayOfMonth: 29,
-          startEpochDay: d(2024, 2, 29),
-          nextDueEpochDay: d(2024, 2, 29),);
+        frequency: BillFrequency.yearly,
+        dayOfMonth: 29,
+        startEpochDay: d(2024, 2, 29),
+        nextDueEpochDay: d(2024, 2, 29),
+      );
       expect(nextDueAfter(r, r.nextDueEpochDay), d(2025, 2, 28));
     });
 
     test('yearly December due rolls to next year December', () {
       final r = rule(
-          frequency: BillFrequency.yearly,
-          dayOfMonth: 15,
-          startEpochDay: d(2025, 12, 15),
-          nextDueEpochDay: d(2026, 12, 15),);
+        frequency: BillFrequency.yearly,
+        dayOfMonth: 15,
+        startEpochDay: d(2025, 12, 15),
+        nextDueEpochDay: d(2026, 12, 15),
+      );
       expect(nextDueAfter(r, r.nextDueEpochDay), d(2027, 12, 15));
     });
 
@@ -105,16 +113,18 @@ void main() {
     test('quarterly walks the 3-month ladder of its start month', () {
       // Jan start → Apr → Jul → Oct → next Jan.
       var r = rule(
-          frequency: BillFrequency.quarterly,
-          dayOfMonth: 10,
-          startEpochDay: d(2026, 1, 10),
-          nextDueEpochDay: d(2026, 1, 10),);
+        frequency: BillFrequency.quarterly,
+        dayOfMonth: 10,
+        startEpochDay: d(2026, 1, 10),
+        nextDueEpochDay: d(2026, 1, 10),
+      );
       expect(nextDueAfter(r, r.nextDueEpochDay), d(2026, 4, 10));
       r = rule(
-          frequency: BillFrequency.quarterly,
-          dayOfMonth: 10,
-          startEpochDay: d(2026, 1, 10),
-          nextDueEpochDay: d(2026, 10, 10),);
+        frequency: BillFrequency.quarterly,
+        dayOfMonth: 10,
+        startEpochDay: d(2026, 1, 10),
+        nextDueEpochDay: d(2026, 10, 10),
+      );
       expect(nextDueAfter(r, r.nextDueEpochDay), d(2027, 1, 10));
     });
 
@@ -122,29 +132,32 @@ void main() {
       // A quarterly rule whose cursor sits in May (ladder Jan/Apr/Jul/Oct)
       // must resume on July, never on a June +3-month drift.
       final r = rule(
-          frequency: BillFrequency.quarterly,
-          dayOfMonth: 20,
-          startEpochDay: d(2026, 1, 20),
-          nextDueEpochDay: d(2026, 5, 20),);
+        frequency: BillFrequency.quarterly,
+        dayOfMonth: 20,
+        startEpochDay: d(2026, 1, 20),
+        nextDueEpochDay: d(2026, 5, 20),
+      );
       expect(nextDueAfter(r, r.nextDueEpochDay), d(2026, 7, 20));
     });
 
     test('quarterly clamps day 31 anchors to short quarter months', () {
       // Jan-31 start: the April rung has no 31st → April 30 (E3 clamp rule).
       final r = rule(
-          frequency: BillFrequency.quarterly,
-          dayOfMonth: 31,
-          startEpochDay: d(2026, 1, 31),
-          nextDueEpochDay: d(2026, 1, 31),);
+        frequency: BillFrequency.quarterly,
+        dayOfMonth: 31,
+        startEpochDay: d(2026, 1, 31),
+        nextDueEpochDay: d(2026, 1, 31),
+      );
       expect(nextDueAfter(r, r.nextDueEpochDay), d(2026, 4, 30));
     });
 
     test('biweekly steps 14 days from the anchored start', () {
       final r = rule(
-          frequency: BillFrequency.biweekly,
-          dayOfMonth: null,
-          startEpochDay: d(2026, 11, 5),
-          nextDueEpochDay: d(2026, 11, 5),);
+        frequency: BillFrequency.biweekly,
+        dayOfMonth: null,
+        startEpochDay: d(2026, 11, 5),
+        nextDueEpochDay: d(2026, 11, 5),
+      );
       expect(nextDueAfter(r, r.nextDueEpochDay), d(2026, 11, 19));
       expect(nextDueAfter(r, d(2026, 11, 25)), d(2026, 12, 3));
     });
@@ -152,13 +165,16 @@ void main() {
     test('biweekly keeps its weekday across the year boundary', () {
       // Nov 5 2026 is a Thursday; every rung stays a Thursday.
       final r = rule(
-          frequency: BillFrequency.biweekly,
-          dayOfMonth: null,
-          startEpochDay: d(2026, 11, 5),
-          nextDueEpochDay: d(2026, 12, 31),);
+        frequency: BillFrequency.biweekly,
+        dayOfMonth: null,
+        startEpochDay: d(2026, 11, 5),
+        nextDueEpochDay: d(2026, 12, 31),
+      );
       final next = nextDueAfter(r, r.nextDueEpochDay);
-      expect(DateTime.utc(1970).add(Duration(days: next)).weekday,
-          DateTime.thursday,);
+      expect(
+        DateTime.utc(1970).add(Duration(days: next)).weekday,
+        DateTime.thursday,
+      );
       expect(next, greaterThan(d(2026, 12, 31)));
     });
   });
@@ -177,9 +193,10 @@ void main() {
     test('overdue rule yields exactly one occurrence, oldest first', () {
       // Two months behind: still a single occurrence per pass (§3.4).
       final r = rule(
-          dayOfMonth: 5,
-          startEpochDay: d(2026, 1, 5),
-          nextDueEpochDay: d(2026, 9, 5),);
+        dayOfMonth: 5,
+        startEpochDay: d(2026, 1, 5),
+        nextDueEpochDay: d(2026, 9, 5),
+      );
       final plan = planMaterialization(
         rules: [r],
         todayEpochDay: d(2026, 11, 2),
@@ -193,9 +210,10 @@ void main() {
 
     test('due today materializes', () {
       final r = rule(
-          dayOfMonth: 2,
-          startEpochDay: d(2026, 1, 2),
-          nextDueEpochDay: d(2026, 11, 2),);
+        dayOfMonth: 2,
+        startEpochDay: d(2026, 1, 2),
+        nextDueEpochDay: d(2026, 11, 2),
+      );
       final plan = planMaterialization(
         rules: [r],
         todayEpochDay: d(2026, 11, 2),
@@ -205,8 +223,9 @@ void main() {
 
     test('stale rule surfaces paused? instead of inserting', () {
       final r = rule(
-          startEpochDay: d(2024, 1, 1),
-          nextDueEpochDay: d(2024, 1, 1) + 1,); // ~2.5y old
+        startEpochDay: d(2024, 1, 1),
+        nextDueEpochDay: d(2024, 1, 1) + 1,
+      ); // ~2.5y old
       final plan =
           planMaterialization(rules: [r], todayEpochDay: d(2026, 11, 2));
       expect(plan.due, isEmpty);
@@ -223,19 +242,22 @@ void main() {
 
     test('multiple rules sort by due date, rule id breaks ties', () {
       final a = rule(
-          id: 2,
-          name: 'B',
-          startEpochDay: d(2026, 1, 1),
-          nextDueEpochDay: d(2026, 10, 1),);
+        id: 2,
+        name: 'B',
+        startEpochDay: d(2026, 1, 1),
+        nextDueEpochDay: d(2026, 10, 1),
+      );
       final b = rule(
-          name: 'A',
-          startEpochDay: d(2026, 1, 1),
-          nextDueEpochDay: d(2026, 10, 1),);
+        name: 'A',
+        startEpochDay: d(2026, 1, 1),
+        nextDueEpochDay: d(2026, 10, 1),
+      );
       final c = rule(
-          id: 3,
-          name: 'C',
-          startEpochDay: d(2026, 1, 1),
-          nextDueEpochDay: d(2026, 9, 9),);
+        id: 3,
+        name: 'C',
+        startEpochDay: d(2026, 1, 1),
+        nextDueEpochDay: d(2026, 9, 9),
+      );
       final plan =
           planMaterialization(rules: [a, b, c], todayEpochDay: d(2026, 11, 2));
       expect(plan.due.map((o) => o.ruleId), [3, 1, 2]);
@@ -243,9 +265,10 @@ void main() {
 
     test('archived rules never materialize or pause', () {
       final r = rule(
-          startEpochDay: d(2024, 1, 1),
-          nextDueEpochDay: d(2024, 1, 1),
-          archived: true,);
+        startEpochDay: d(2024, 1, 1),
+        nextDueEpochDay: d(2024, 1, 1),
+        archived: true,
+      );
       final plan =
           planMaterialization(rules: [r], todayEpochDay: d(2026, 11, 2));
       expect(plan, same(MaterializationPlan.empty));
@@ -253,9 +276,10 @@ void main() {
 
     test('applying the plan leaves nothing due on a second pass', () {
       var r = rule(
-          dayOfMonth: 5,
-          startEpochDay: d(2026, 1, 5),
-          nextDueEpochDay: d(2026, 10, 5),);
+        dayOfMonth: 5,
+        startEpochDay: d(2026, 1, 5),
+        nextDueEpochDay: d(2026, 10, 5),
+      );
       final today = d(2026, 11, 2);
       var plan = planMaterialization(rules: [r], todayEpochDay: today);
       expect(plan.due, hasLength(1));

@@ -52,18 +52,23 @@ void main() {
         final s = spent[i]! as int;
         if (s != 0) {
           final parts = months[i].split('-');
-          txs.add(EngineTx(
-            dateDays: dayOf(
-                DateTime.utc(int.parse(parts[0]), int.parse(parts[1]), 10),),
-            baseAmountMinor: s,
-            categoryId: 42,
-          ),);
+          txs.add(
+            EngineTx(
+              dateDays: dayOf(
+                DateTime.utc(int.parse(parts[0]), int.parse(parts[1]), 10),
+              ),
+              baseAmountMinor: s,
+              categoryId: 42,
+            ),
+          );
         }
       }
       final lastKey = months.last;
       final parts = lastKey.split('-');
-      final period = BudgetPeriod(BudgetPeriodType.monthly,
-          DateTime.utc(int.parse(parts[0]), int.parse(parts[1]), 15),);
+      final period = BudgetPeriod(
+        BudgetPeriodType.monthly,
+        DateTime.utc(int.parse(parts[0]), int.parse(parts[1]), 15),
+      );
       final status =
           BudgetEngine(rolloverEnabled: kase['rollover']! as bool).statusFor(
         period: period,

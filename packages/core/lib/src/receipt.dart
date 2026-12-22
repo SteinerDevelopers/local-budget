@@ -33,9 +33,10 @@ enum TransactionSource {
   /// Stable DB wire name — never rename, values are stored.
   final String wireName;
 
-  static TransactionSource fromWire(String name) =>
-      values.firstWhere((s) => s.wireName == name,
-          orElse: () => throw ArgumentError('unknown source: $name'),);
+  static TransactionSource fromWire(String name) => values.firstWhere(
+        (s) => s.wireName == name,
+        orElse: () => throw ArgumentError('unknown source: $name'),
+      );
 }
 
 /// Confidence metadata attached to every auto-extracted field. The review

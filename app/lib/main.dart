@@ -440,7 +440,8 @@ class LocalBudgetApp extends StatelessWidget {
   /// [capture] is injected by tests/goldens with fakes; `main()` wires the
   /// real Android services (null → the capture FAB explains).
   const LocalBudgetApp({
-    required this.repository, super.key,
+    required this.repository,
+    super.key,
     this.db,
     this.fx,
     this.integrity,

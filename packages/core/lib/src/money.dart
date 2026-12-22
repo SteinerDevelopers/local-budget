@@ -61,7 +61,8 @@ final class Money implements Comparable<Money> {
     for (final a in amounts) {
       if (a.currency.code != currency.code) {
         throw ArgumentError(
-            'cannot sum ${a.currency.code} into ${currency.code}',);
+          'cannot sum ${a.currency.code} into ${currency.code}',
+        );
       }
       total += a.minorUnits;
     }
@@ -240,7 +241,8 @@ final class Money implements Comparable<Money> {
   void _sameCurrency(Money other, String op) {
     if (currency.code != other.currency.code) {
       throw ArgumentError(
-          'cannot $op ${currency.code} with ${other.currency.code}',);
+        'cannot $op ${currency.code} with ${other.currency.code}',
+      );
     }
   }
 

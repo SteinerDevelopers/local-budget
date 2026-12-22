@@ -26,7 +26,8 @@ import 'dart:typed_data';
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:local_budget/design/tokens.dart';
-import 'package:local_budget/features/cloud/auto_backup.dart' show kAutoFailBadgeAfter;
+import 'package:local_budget/features/cloud/auto_backup.dart'
+    show kAutoFailBadgeAfter;
 import 'package:local_budget/features/cloud/cloud_config.dart';
 import 'package:local_budget/features/cloud/cloud_hub.dart';
 import 'package:local_budget/features/manage/passphrase_sheet.dart';
@@ -34,7 +35,8 @@ import 'package:local_budget/version.dart';
 
 class CloudBackupScreen extends StatefulWidget {
   const CloudBackupScreen({
-    required this.hub, super.key,
+    required this.hub,
+    super.key,
     this.db,
     this.docsDir,
     this.restore,

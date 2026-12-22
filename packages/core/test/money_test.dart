@@ -34,8 +34,10 @@ void main() {
     });
 
     test('sum guards mixed currencies', () {
-      expect(() => Money.sum([Money(1, usd), Money(1, jpy)], usd),
-          throwsArgumentError,);
+      expect(
+        () => Money.sum([Money(1, usd), Money(1, jpy)], usd),
+        throwsArgumentError,
+      );
     });
 
     test('split re-sums exactly (largest-remainder apportionment)', () {
@@ -44,9 +46,9 @@ void main() {
       expect(m.split([5, 1]).map((p) => p.minorUnits), [83, 17]);
       // pathological: 1 cent three ways — still exact, never invents a cent
       expect(
-          Money(1, usd)
-              .split([1, 1, 1]).fold<int>(0, (a, p) => a + p.minorUnits),
-          1,);
+        Money(1, usd).split([1, 1, 1]).fold<int>(0, (a, p) => a + p.minorUnits),
+        1,
+      );
     });
   });
 
@@ -55,14 +57,18 @@ void main() {
       expect(Money.tryParse('12.34', usd)!.minorUnits, 1234);
       expect(Money.tryParse(r'$12.34', usd)!.minorUnits, 1234);
       expect(Money.tryParse('USD 12.34', usd)!.minorUnits, 1234);
-      expect(Money.tryParse('  € 9.99 ', Currency.resolve('EUR'))!.minorUnits,
-          999,);
+      expect(
+        Money.tryParse('  € 9.99 ', Currency.resolve('EUR'))!.minorUnits,
+        999,
+      );
     });
 
     test('thousands separators', () {
       expect(Money.tryParse('1,234.56', usd)!.minorUnits, 123456);
-      expect(Money.tryParse('1.234,56', usd, decimalComma: true)!.minorUnits,
-          123456,);
+      expect(
+        Money.tryParse('1.234,56', usd, decimalComma: true)!.minorUnits,
+        123456,
+      );
       expect(Money.tryParse('1\u00A0234.56', usd)!.minorUnits, 123456);
       // auto-detect: last separator is the decimal one
       expect(Money.tryParse('1.234,56', usd)!.minorUnits, 123456);
@@ -83,9 +89,10 @@ void main() {
       expect(Money.tryParse('-4.20', usd)!.minorUnits, -420);
       expect(Money.tryParse('(4.20)', usd)!.minorUnits, -420);
       expect(
-          Money.tryParse('4,20−', Currency.resolve('EUR'), decimalComma: true)!
-              .minorUnits,
-          -420,);
+        Money.tryParse('4,20−', Currency.resolve('EUR'), decimalComma: true)!
+            .minorUnits,
+        -420,
+      );
     });
 
     test('rounds excess fraction digits half-up', () {
@@ -116,8 +123,10 @@ void main() {
 
     test('invalid rates throw', () {
       expect(() => Money(100, usd).convertTo(jpy, 0), throwsArgumentError);
-      expect(() => Money(100, usd).convertTo(jpy, double.nan),
-          throwsArgumentError,);
+      expect(
+        () => Money(100, usd).convertTo(jpy, double.nan),
+        throwsArgumentError,
+      );
     });
   });
 
@@ -145,8 +154,10 @@ void main() {
       'boundary: last representable major length parses, one more does not',
       () {
         // USD cap is 16 integer digits (18 minor digits total).
-        expect(Money.tryParse('9999999999999999.99', usd)?.minorUnits,
-            999999999999999999,);
+        expect(
+          Money.tryParse('9999999999999999.99', usd)?.minorUnits,
+          999999999999999999,
+        );
         expect(Money.tryParse('99999999999999999.99', usd), isNull);
       },
     );
@@ -154,7 +165,9 @@ void main() {
     test('zero-padded amounts still parse (leading zeros are not overflow)',
         () {
       expect(
-          Money.tryParse('00000000000000000000005.00', usd)?.minorUnits, 500,);
+        Money.tryParse('00000000000000000000005.00', usd)?.minorUnits,
+        500,
+      );
     });
 
     test('adversarial corpus never throws', () {

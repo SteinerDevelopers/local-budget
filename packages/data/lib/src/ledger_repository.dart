@@ -558,7 +558,10 @@ class LedgerRepository {
   /// overall budget. Handled manually because SQLite treats NULLs as distinct
   /// inside unique indexes. E3: keyed by (category, anchor, periodType).
   Future<void> setBudget({
-    required String yearMonth, required int limitMinor, required String currencyCode, int? categoryId,
+    required String yearMonth,
+    required int limitMinor,
+    required String currencyCode,
+    int? categoryId,
     String periodType = 'monthly',
     int? rolloverCapMinor,
   }) async {
@@ -629,7 +632,11 @@ class LedgerRepository {
   }
 
   Future<void> _setBudgetInside({
-    required String yearMonth, required int limitMinor, required String currencyCode, required String periodType, int? categoryId,
+    required String yearMonth,
+    required int limitMinor,
+    required String currencyCode,
+    required String periodType,
+    int? categoryId,
     int? rolloverCapMinor,
   }) async {
     // Same rule as `budgetFor`: newest row wins, and the read is a list
@@ -667,7 +674,8 @@ class LedgerRepository {
   }
 
   Future<Budget?> budgetFor({
-    required String yearMonth, int? categoryId,
+    required String yearMonth,
+    int? categoryId,
     String periodType = 'monthly',
   }) async {
     final rows = await _budgetRows(
@@ -1022,7 +1030,11 @@ class LedgerEntryData {
     required this.day,
     required this.amountMinor,
     required this.currencyCode,
-    required this.isIncome, required this.categoryId, required this.categoryName, required this.note, this.baseAmountMinor,
+    required this.isIncome,
+    required this.categoryId,
+    required this.categoryName,
+    required this.note,
+    this.baseAmountMinor,
     this.fxRate,
     this.categoryIcon,
     this.merchant,

@@ -27,7 +27,8 @@ import 'package:local_budget/features/quickadd/amount_display.dart';
 import 'package:local_budget/features/quickadd/amount_pad.dart';
 import 'package:local_budget/features/quickadd/category_chips.dart';
 import 'package:local_budget/features/quickadd/keypad.dart';
-import 'package:local_budget/features/quickadd/quick_add_sheet.dart' show CategoryOption;
+import 'package:local_budget/features/quickadd/quick_add_sheet.dart'
+    show CategoryOption;
 
 /// Limit editor (design e3 §2.2): the QuickAdd keypad reused for limits.
 /// One sheet for all three modes — set the overall target, edit an existing

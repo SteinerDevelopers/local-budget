@@ -27,7 +27,13 @@ import 'package:local_budget/features/manage/icon_registry.dart';
 /// footer. Everything is one scrolling column — no hidden actions (§5).
 class BudgetsTab extends StatelessWidget {
   const BudgetsTab({
-    required this.snapshot, required this.onEditOverall, required this.onEditLine, required this.onAdd, required this.onToggleRollover, required this.onCopyLastMonth, super.key,
+    required this.snapshot,
+    required this.onEditOverall,
+    required this.onEditLine,
+    required this.onAdd,
+    required this.onToggleRollover,
+    required this.onCopyLastMonth,
+    super.key,
   });
 
   final BudgetsSnapshot snapshot;

@@ -162,7 +162,8 @@ class ReceiptHeuristics {
     // signature must not hinge on them: the service-statement heading and
     // the payment stub survive on every scan of the paper.
     RegExp(
-        'STATEMENT OF SERVICE|MEDICAL STATEMENT|PATIENT (?:ACCOUNT|NAME|ID)',),
+      'STATEMENT OF SERVICE|MEDICAL STATEMENT|PATIENT (?:ACCOUNT|NAME|ID)',
+    ),
     RegExp('MAKE CHECK PAYABLE|REMIT(?:TANCE)? TO'),
   ];
 
@@ -174,7 +175,8 @@ class ReceiptHeuristics {
   /// payment due — the check a cardholder actually writes (tester bounce,
   /// 2026-11-05).
   static List<({RegExp re, FieldConfidence confidence})> _anchorsFor(
-          DocType type,) =>
+    DocType type,
+  ) =>
       switch (type) {
         DocType.receipt => _totalAnchors,
         DocType.cardStatement => _cardAnchors,
@@ -262,7 +264,8 @@ class ReceiptHeuristics {
   /// plausible (the usual printed-receipt layout), `medium` when the guess
   /// had to skip noise to find it (e2-capture.md §3).
   ({String name, FieldConfidence confidence})? guessMerchant(
-      List<String> lines,) {
+    List<String> lines,
+  ) {
     var index = 0;
     for (final raw in lines.take(6)) {
       final line = raw.trim();
@@ -285,28 +288,30 @@ class ReceiptHeuristics {
               : FieldConfidence.medium,
         );
       }
-      if (RegExp(r'\b(ST|STREET|RD|ROAD|AVE|AVENUE|BLVD|SUITE|STE|INC|LLC|LTD|BOX)\b',
-                  caseSensitive: false,)
-              .hasMatch(line) &&
+      if (RegExp(
+            r'\b(ST|STREET|RD|ROAD|AVE|AVENUE|BLVD|SUITE|STE|INC|LLC|LTD|BOX)\b',
+            caseSensitive: false,
+          ).hasMatch(line) &&
           RegExp(r'\d').hasMatch(line)) {
         continue; // address or legal tail
       }
-      if (RegExp(r'https?://|www\.|\.(?:COM|NET|ORG|INFO)\b',
-              caseSensitive: false,)
-          .hasMatch(line)) {
+      if (RegExp(
+        r'https?://|www\.|\.(?:COM|NET|ORG|INFO)\b',
+        caseSensitive: false,
+      ).hasMatch(line)) {
         continue; // URL or browser chrome — a photo of a webpage leads with
         // the address bar, and that is not a merchant (bounce,
         // 2026-11-05)
       }
       if (RegExp(
-              r'^(THANK|THANKS|VISIT|SCAN|RECEIPT|INVOICE|TEL|PHONE|VAT\s+ID|TAX\s+ID'
-              r'|BILLING|CUSTOMER\s+SERVICE|ACCOUNT\s+NUMBER|MEMBER\s+SINCE'
-              // Device trace 2026-11-05 (SL219A, CFPB raster): labelled field
-              // lines of a template statement led the page and minted a junk
-              // payee — labelled data is never a merchant name.
-              '|NAME|ADDRESS|ACCOUNT|DATE|PAYMENT)',
-              caseSensitive: false,)
-          .hasMatch(line)) {
+        r'^(THANK|THANKS|VISIT|SCAN|RECEIPT|INVOICE|TEL|PHONE|VAT\s+ID|TAX\s+ID'
+        r'|BILLING|CUSTOMER\s+SERVICE|ACCOUNT\s+NUMBER|MEMBER\s+SINCE'
+        // Device trace 2026-11-05 (SL219A, CFPB raster): labelled field
+        // lines of a template statement led the page and minted a junk
+        // payee — labelled data is never a merchant name.
+        '|NAME|ADDRESS|ACCOUNT|DATE|PAYMENT)',
+        caseSensitive: false,
+      ).hasMatch(line)) {
         continue;
       }
       if (RegExp(r'\b(SAMPLE|SPECIMEN|HANDOUT)\b', caseSensitive: false)
@@ -437,8 +442,10 @@ class ReceiptHeuristics {
   /// (charge vs credit) belongs to a human, so callers demote one
   /// confidence level. A bare negative integer (`-1` in a qty column) is a
   /// count, not money, and stays out.
-  ({String token, Money amount, bool negative})? _bestAmount(String s,
-      {required bool requireExact,}) {
+  ({String token, Money amount, bool negative})? _bestAmount(
+    String s, {
+    required bool requireExact,
+  }) {
     ({String token, Money amount, bool negative})? firstInt;
     for (final m in _amountRe.allMatches(s)) {
       final token = m.namedGroup('amount')!;
@@ -501,14 +508,18 @@ class ReceiptHeuristics {
   /// Date extraction with explicit ambiguity reporting (feasibility §2: dates
   /// are locale-ambiguous — flag, don't guess).
   ({DateTime date, bool ambiguous, FieldConfidence confidence})? guessDate(
-      List<String> lines,) {
+    List<String> lines,
+  ) {
     final text = lines.join('\n');
 
     // ISO first — unambiguous.
     final iso = RegExp(r'(\d{4})-(\d{2})-(\d{2})').firstMatch(text);
     if (iso != null) {
-      final d = _safeDate(int.parse(iso.group(1)!), int.parse(iso.group(2)!),
-          int.parse(iso.group(3)!),);
+      final d = _safeDate(
+        int.parse(iso.group(1)!),
+        int.parse(iso.group(2)!),
+        int.parse(iso.group(3)!),
+      );
       if (d != null) {
         return (date: d, ambiguous: false, confidence: FieldConfidence.high);
       }

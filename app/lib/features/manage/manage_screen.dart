@@ -47,7 +47,8 @@ import 'package:local_budget/version.dart';
 /// adds the Data section under one header — the app's only file-boundary.
 class ManageScreen extends StatefulWidget {
   const ManageScreen({
-    required this.repository, super.key,
+    required this.repository,
+    super.key,
     this.fx,
     this.integrity,
     this.db,

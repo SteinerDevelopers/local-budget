@@ -29,8 +29,11 @@ import 'package:billing/src/tip_service.dart' show TipService;
 /// store-localized string straight from billing (never recomputed — §4.5
 /// honesty).
 class BillingProduct {
-  const BillingProduct(
-      {required this.id, required this.title, required this.price,});
+  const BillingProduct({
+    required this.id,
+    required this.title,
+    required this.price,
+  });
 
   final String id;
   final String title;

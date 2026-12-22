@@ -83,8 +83,10 @@ void main() {
       // End 88 d out: inside the due window, but outside the 60-day
       // proximity belt the period fallback trusts its float against.
       expect(
-        BillDraft.guessDueDate(['BILLING PERIOD 01/01/2027 - 01/31/2027'],
-            now: now,),
+        BillDraft.guessDueDate(
+          ['BILLING PERIOD 01/01/2027 - 01/31/2027'],
+          now: now,
+        ),
         isNull,
       );
     });
@@ -97,39 +99,57 @@ void main() {
     }
 
     test('monthly vocabulary is high', () {
-      expect(freq(['BILLING CYCLE: MONTHLY']),
-          (BillFrequencyHint.monthly, FieldConfidence.high),);
+      expect(
+        freq(['BILLING CYCLE: MONTHLY']),
+        (BillFrequencyHint.monthly, FieldConfidence.high),
+      );
     });
 
     test('annual wording reads yearly', () {
-      expect(freq(['ANNUAL SERVICE FEE']),
-          (BillFrequencyHint.yearly, FieldConfidence.high),);
+      expect(
+        freq(['ANNUAL SERVICE FEE']),
+        (BillFrequencyHint.yearly, FieldConfidence.high),
+      );
     });
 
     test('quarterly is quarterly now that the engine has the rung (e12)', () {
-      expect(freq(['QUARTERLY INSTALLMENT']),
-          (BillFrequencyHint.quarterly, FieldConfidence.high),);
-      expect(freq(['BILLING: EVERY THREE MONTHS']),
-          (BillFrequencyHint.quarterly, FieldConfidence.high),);
+      expect(
+        freq(['QUARTERLY INSTALLMENT']),
+        (BillFrequencyHint.quarterly, FieldConfidence.high),
+      );
+      expect(
+        freq(['BILLING: EVERY THREE MONTHS']),
+        (BillFrequencyHint.quarterly, FieldConfidence.high),
+      );
     });
 
     test('biweekly vocabulary reads biweekly (e12 §1)', () {
-      expect(freq(['BILLED BIWEEKLY']),
-          (BillFrequencyHint.biweekly, FieldConfidence.high),);
-      expect(freq(['Payment every 2 weeks']),
-          (BillFrequencyHint.biweekly, FieldConfidence.high),);
-      expect(freq(['BI-WEEKLY SERVICE CHARGE']),
-          (BillFrequencyHint.biweekly, FieldConfidence.high),);
+      expect(
+        freq(['BILLED BIWEEKLY']),
+        (BillFrequencyHint.biweekly, FieldConfidence.high),
+      );
+      expect(
+        freq(['Payment every 2 weeks']),
+        (BillFrequencyHint.biweekly, FieldConfidence.high),
+      );
+      expect(
+        freq(['BI-WEEKLY SERVICE CHARGE']),
+        (BillFrequencyHint.biweekly, FieldConfidence.high),
+      );
     });
 
     test('weekly reads weekly', () {
-      expect(freq(['WEEKLY DELIVERY']),
-          (BillFrequencyHint.weekly, FieldConfidence.high),);
+      expect(
+        freq(['WEEKLY DELIVERY']),
+        (BillFrequencyHint.weekly, FieldConfidence.high),
+      );
     });
 
     test('no vocabulary leaves monthly at low', () {
-      expect(freq(['ACME POWER', 'TOTAL 40.00']),
-          (BillFrequencyHint.monthly, FieldConfidence.low),);
+      expect(
+        freq(['ACME POWER', 'TOTAL 40.00']),
+        (BillFrequencyHint.monthly, FieldConfidence.low),
+      );
     });
   });
 

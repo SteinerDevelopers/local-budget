@@ -68,7 +68,8 @@ enum _ReportFormat { pdf, xlsx }
 
 class InsightsView extends StatefulWidget {
   const InsightsView({
-    required this.repository, super.key,
+    required this.repository,
+    super.key,
     this.io = const RealIo(),
   });
 

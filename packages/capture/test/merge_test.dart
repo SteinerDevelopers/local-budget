@@ -79,11 +79,13 @@ void main() {
 
     test('ambiguity flag follows the filling structurer value', () {
       final base = ReceiptDraft(
-          date: DateTime(2026, 3, 4),
-          dateIsAmbiguous: true,);
+        date: DateTime(2026, 3, 4),
+        dateIsAmbiguous: true,
+      );
       final llm = ReceiptDraft(
-          date: DateTime(2026, 4, 3),
-          dateConfidence: med,);
+        date: DateTime(2026, 4, 3),
+        dateConfidence: med,
+      );
       final m = mergeDraft(base, llm);
       expect(m.date, DateTime(2026, 4, 3));
       expect(m.dateIsAmbiguous, false);
@@ -113,7 +115,9 @@ void main() {
     test('rawLines always survive the merge', () {
       const base = ReceiptDraft(rawLines: ['L1', 'L2']);
       final m = mergeDraft(
-          base, ReceiptDraft(total: Money(7, usd)),);
+        base,
+        ReceiptDraft(total: Money(7, usd)),
+      );
       expect(m.rawLines, ['L1', 'L2']);
     });
   });

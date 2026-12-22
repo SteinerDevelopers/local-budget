@@ -30,7 +30,8 @@ import 'package:local_budget/features/quickadd/amount_display.dart';
 import 'package:local_budget/features/quickadd/amount_pad.dart';
 import 'package:local_budget/features/quickadd/category_chips.dart';
 import 'package:local_budget/features/quickadd/keypad.dart';
-import 'package:local_budget/features/quickadd/quick_add_sheet.dart' show CategoryOption, NewEntry;
+import 'package:local_budget/features/quickadd/quick_add_sheet.dart'
+    show CategoryOption, NewEntry;
 
 /// Everything a reviewed capture hands back to the Ledger, which owns the
 /// one write (decision 5: this sheet never touches the database).
@@ -83,7 +84,11 @@ Future<CapturedEntry?> showCaptureReview(
 
 class CaptureReviewSheet extends StatefulWidget {
   const CaptureReviewSheet({
-    required this.source, required this.imageBytes, required this.pipeline, required this.categories, super.key,
+    required this.source,
+    required this.imageBytes,
+    required this.pipeline,
+    required this.categories,
+    super.key,
     this.warmCategoryId,
     this.onManageCategories,
     this.renderer,

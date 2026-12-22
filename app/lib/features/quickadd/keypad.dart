@@ -24,7 +24,10 @@ import 'package:local_budget/design/tokens.dart';
 /// so the pad reads as a surface, not a form.
 class Keypad extends StatelessWidget {
   const Keypad({
-    required this.onDigit, required this.onDot, required this.onBackspace, super.key,
+    required this.onDigit,
+    required this.onDot,
+    required this.onBackspace,
+    super.key,
     this.dotEnabled = true,
   });
 
@@ -94,7 +97,8 @@ class Keypad extends StatelessWidget {
 
 class _Key extends StatelessWidget {
   const _Key({
-    required this.onPressed, super.key,
+    required this.onPressed,
+    super.key,
     this.label,
     this.icon,
     this.semanticLabel,

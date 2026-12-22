@@ -76,8 +76,7 @@ void main() {
       expect(sun.startDay, d(2025, 12, 29));
       expect(sun.contains(d(2025, 12, 29)), isTrue);
       // A Thursday's week spans a year boundary.
-      final thu =
-          BudgetPeriod(BudgetPeriodType.weekly, DateTime.utc(2026));
+      final thu = BudgetPeriod(BudgetPeriodType.weekly, DateTime.utc(2026));
       expect(thu.startDay, d(2025, 12, 29));
     });
 
@@ -104,12 +103,15 @@ void main() {
 
     test('keyFor pads and follows the anchor month for all types', () {
       final anchor = DateTime.utc(2026, 1, 4); // a Sunday of ISO week 1
-      expect(BudgetPeriod(BudgetPeriodType.weekly, anchor).keyFor(anchor),
-          '2026-01',);
       expect(
-          BudgetPeriod(BudgetPeriodType.yearly, DateTime.utc(7, 3))
-              .keyFor(DateTime.utc(7, 3)),
-          '0007-03',);
+        BudgetPeriod(BudgetPeriodType.weekly, anchor).keyFor(anchor),
+        '2026-01',
+      );
+      expect(
+        BudgetPeriod(BudgetPeriodType.yearly, DateTime.utc(7, 3))
+            .keyFor(DateTime.utc(7, 3)),
+        '0007-03',
+      );
     });
   });
 
@@ -124,15 +126,17 @@ void main() {
       EngineTx(dateDays: d(2026, 4, 1), baseAmountMinor: 9999, categoryId: 1),
       // Excluded rows (spec §3.1, §3.5).
       EngineTx(
-          dateDays: d(2026, 3, 9),
-          baseAmountMinor: 5000,
-          categoryId: 1,
-          isIncome: true,),
+        dateDays: d(2026, 3, 9),
+        baseAmountMinor: 5000,
+        categoryId: 1,
+        isIncome: true,
+      ),
       EngineTx(
-          dateDays: d(2026, 3, 9),
-          baseAmountMinor: 4000,
-          categoryId: 1,
-          isGoalTransfer: true,),
+        dateDays: d(2026, 3, 9),
+        baseAmountMinor: 4000,
+        categoryId: 1,
+        isGoalTransfer: true,
+      ),
       // A refund as a negative expense counts back.
       EngineTx(dateDays: d(2026, 3, 11), baseAmountMinor: -200, categoryId: 1),
     ];
@@ -140,12 +144,17 @@ void main() {
 
     test('filters by period, category, income and goal transfers', () {
       const row = BudgetRow(
-          categoryId: 1,
-          yearMonth: '2026-03',
-          type: BudgetPeriodType.monthly,
-          limitMinor: 10000,);
+        categoryId: 1,
+        yearMonth: '2026-03',
+        type: BudgetPeriodType.monthly,
+        limitMinor: 10000,
+      );
       final status = engine.statusFor(
-          period: period, row: row, rowFor: (p) => null, transactions: txs,);
+        period: period,
+        row: row,
+        rowFor: (p) => null,
+        transactions: txs,
+      );
       expect(status.spentMinor, 1000); // 1200 - 200
     });
 
@@ -166,13 +175,17 @@ void main() {
         BudgetPeriod(BudgetPeriodType.monthly, DateTime.utc(2026, 12, 10));
 
     BudgetRow row(int year, int month, int limit) => BudgetRow(
-        categoryId: 7,
-        yearMonth: '$year-${month.toString().padLeft(2, '0')}',
-        type: BudgetPeriodType.monthly,
-        limitMinor: limit,);
+          categoryId: 7,
+          yearMonth: '$year-${month.toString().padLeft(2, '0')}',
+          type: BudgetPeriodType.monthly,
+          limitMinor: limit,
+        );
 
     EngineTx spent(int amount) => EngineTx(
-        dateDays: d(2026, 11, 15), baseAmountMinor: amount, categoryId: 7,);
+          dateDays: d(2026, 11, 15),
+          baseAmountMinor: amount,
+          categoryId: 7,
+        );
 
     BudgetStatus evaluate({
       required bool rollover,
@@ -200,8 +213,7 @@ void main() {
     });
 
     test('surplus is capped at the current limit (never past 2x)', () {
-      final s =
-          evaluate(rollover: true, novLimit: 5000, decLimit: 1000);
+      final s = evaluate(rollover: true, novLimit: 5000, decLimit: 1000);
       expect(s.carryMinor, 1000);
       expect(s.effectiveLimitMinor, 2000);
     });
@@ -242,9 +254,15 @@ void main() {
         rowFor: (p) => rows[_key(p)],
         transactions: [
           EngineTx(
-              dateDays: d(2026, 10, 9), baseAmountMinor: 4000, categoryId: 7,),
+            dateDays: d(2026, 10, 9),
+            baseAmountMinor: 4000,
+            categoryId: 7,
+          ),
           EngineTx(
-              dateDays: d(2026, 11, 9), baseAmountMinor: 1000, categoryId: 7,),
+            dateDays: d(2026, 11, 9),
+            baseAmountMinor: 1000,
+            categoryId: 7,
+          ),
         ],
       );
       expect(s.carryMinor, 5000);
@@ -260,10 +278,11 @@ void main() {
         final anchor = DateTime.utc(2024 + i ~/ 12, i % 12 + 1, 15);
         final p = BudgetPeriod(BudgetPeriodType.monthly, anchor);
         rows[_key(p)] = BudgetRow(
-            categoryId: 7,
-            yearMonth: _key(p),
-            type: BudgetPeriodType.monthly,
-            limitMinor: 1000,);
+          categoryId: 7,
+          yearMonth: _key(p),
+          type: BudgetPeriodType.monthly,
+          limitMinor: 1000,
+        );
       }
       final last = rows.keys.reduce((a, b) => a.compareTo(b) > 0 ? a : b);
       final engine = BudgetEngine(rolloverEnabled: true, maxChainDepth: 4);
@@ -284,10 +303,11 @@ void main() {
       final w2 =
           BudgetPeriod(BudgetPeriodType.weekly, DateTime.utc(2026, 2, 11));
       BudgetRow weekRow(int startDay) => BudgetRow(
-          categoryId: 3,
-          yearMonth: 'w$startDay',
-          type: BudgetPeriodType.weekly,
-          limitMinor: 2000,);
+            categoryId: 3,
+            yearMonth: 'w$startDay',
+            type: BudgetPeriodType.weekly,
+            limitMinor: 2000,
+          );
       final s = BudgetEngine(rolloverEnabled: true).statusFor(
         period: w2,
         row: weekRow(w2.startDay),
@@ -296,7 +316,10 @@ void main() {
             : null,
         transactions: [
           EngineTx(
-              dateDays: w1.startDay + 1, baseAmountMinor: 500, categoryId: 3,),
+            dateDays: w1.startDay + 1,
+            baseAmountMinor: 500,
+            categoryId: 3,
+          ),
         ],
       );
       expect(s.carryMinor, 1500);
@@ -355,6 +378,8 @@ DateTime _anchorOf(BudgetPeriod p) =>
 
 BudgetPeriod _periodForKey(String key) {
   final parts = key.split('-');
-  return BudgetPeriod(BudgetPeriodType.monthly,
-      DateTime.utc(int.parse(parts[0]), int.parse(parts[1]), 15),);
+  return BudgetPeriod(
+    BudgetPeriodType.monthly,
+    DateTime.utc(int.parse(parts[0]), int.parse(parts[1]), 15),
+  );
 }

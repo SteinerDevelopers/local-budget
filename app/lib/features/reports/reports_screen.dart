@@ -25,7 +25,8 @@ import 'package:local_budget/features/analytics/insights_view.dart';
 import 'package:local_budget/features/budgets/budgets_service.dart';
 import 'package:local_budget/features/budgets/budgets_sheet.dart';
 import 'package:local_budget/features/help/help_screen.dart';
-import 'package:local_budget/features/ledger/ledger_screen.dart' show monthIndexOf, monthTitle, tileFor;
+import 'package:local_budget/features/ledger/ledger_screen.dart'
+    show monthIndexOf, monthTitle, tileFor;
 import 'package:local_budget/features/ledger/transaction_row.dart';
 import 'package:local_budget/features/manage/icon_registry.dart';
 import 'package:local_budget/features/reports/reports_service.dart';
@@ -48,7 +49,8 @@ enum ReportSegment {
 /// (§2.3). B4 ships all three on the scaffold B3 built.
 class ReportsScreen extends StatefulWidget {
   const ReportsScreen({
-    required this.repository, super.key,
+    required this.repository,
+    super.key,
     this.initialSegment = ReportSegment.month,
   });
 
@@ -615,7 +617,9 @@ class _DrillListState extends State<_DrillList> {
 /// One KPI tile: small caps label above a tabular amount (§2.1 2×2 strip).
 class _Kpi extends StatelessWidget {
   const _Kpi({
-    required this.label, required this.value, super.key,
+    required this.label,
+    required this.value,
+    super.key,
     this.valueColor,
   });
 
@@ -1116,7 +1120,12 @@ class _ActualView extends StatelessWidget {
 /// (§2.3). Colors are the Budgets tab's one expression, copied literally.
 class _ActualRow extends StatelessWidget {
   const _ActualRow({
-    required this.keySuffix, required this.label, required this.status, required this.currency, required this.rollover, super.key,
+    required this.keySuffix,
+    required this.label,
+    required this.status,
+    required this.currency,
+    required this.rollover,
+    super.key,
   });
 
   /// Shared suffix for the row's marker/ghost keys (`Key` carries no value

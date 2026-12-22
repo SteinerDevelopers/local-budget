@@ -144,7 +144,9 @@ Future<void> main(List<String> args) async {
     final exp = img['expected']! as Map<String, Object?>;
     final expDate = DateTime.parse(exp['date']! as String);
     final cell = cells.putIfAbsent(
-        '${img['script']}/${img['mode']}/${img['resolution']}', _Cell.new,);
+      '${img['script']}/${img['mode']}/${img['resolution']}',
+      _Cell.new,
+    );
     cell.images++;
 
     for (var rep = 0; rep < reps; rep++) {
@@ -197,13 +199,19 @@ Future<void> main(List<String> args) async {
   await _maybeLog(log, backend, manifest, cells, allLatenciesUs, budget);
 }
 
-void _report(Map<String, _Cell> cells, List<int> lats, String backend,
-    double budget, int missing,) {
+void _report(
+  Map<String, _Cell> cells,
+  List<int> lats,
+  String backend,
+  double budget,
+  int missing,
+) {
   stdout.writeln(
       'benchmark backend=$backend  images=${cells.values.fold<int>(0, (a, c) => a + c.images)}'
       '${missing > 0 ? "  missing-sidecars=$missing" : ""}');
   stdout.writeln(
-      'script/mode/res        n    merchant P/R   date P/R    total P/R    p50ms  p95ms',);
+    'script/mode/res        n    merchant P/R   date P/R    total P/R    p50ms  p95ms',
+  );
   final keys = cells.keys.toList()..sort();
   var totalPred = 0;
   var totalCorrect = 0;
@@ -240,12 +248,13 @@ double _pct(List<int> sortedLike, double q) {
 }
 
 Future<void> _maybeLog(
-    String logPath,
-    String backend,
-    Map<String, Object?> manifest,
-    Map<String, _Cell> cells,
-    List<int> lats,
-    double budget,) async {
+  String logPath,
+  String backend,
+  Map<String, Object?> manifest,
+  Map<String, _Cell> cells,
+  List<int> lats,
+  double budget,
+) async {
   if (logPath.isEmpty) return;
   String sha;
   try {

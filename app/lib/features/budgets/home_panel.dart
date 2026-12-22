@@ -40,7 +40,8 @@ import 'package:local_budget/features/capture/capture_services.dart';
 import 'package:local_budget/features/goals/goals_service.dart';
 import 'package:local_budget/features/goals/goals_tab.dart';
 import 'package:local_budget/features/help/help_screen.dart';
-import 'package:local_budget/features/ledger/ledger_screen.dart' show monthTitle;
+import 'package:local_budget/features/ledger/ledger_screen.dart'
+    show monthTitle;
 import 'package:local_budget/features/reports/reports_screen.dart';
 
 /// Which embedded body the bottom nav is showing (0 Bills · 1 Budgets ·
@@ -48,7 +49,10 @@ import 'package:local_budget/features/reports/reports_screen.dart';
 /// owner's 2026-11-05 order Receipts · Bills · Budgets · Goals).
 class HomePanel extends StatefulWidget {
   const HomePanel({
-    required this.repository, required this.tab, required this.initialMonthIndex, super.key,
+    required this.repository,
+    required this.tab,
+    required this.initialMonthIndex,
+    super.key,
     this.currency,
     this.capture,
     this.onOpenManage,

@@ -35,8 +35,11 @@ void main() {
         reason: 'one extra character means one character, not a word',
       );
       expect(correctTailDuplication('Shells', ['Shell Market']), isNull);
-      expect(correctTailDuplication('Walmar', ['Walmart']), isNull,
-          reason: 'truncation is not an appendage',);
+      expect(
+        correctTailDuplication('Walmar', ['Walmart']),
+        isNull,
+        reason: 'truncation is not an appendage',
+      );
     });
 
     test('documented trade: Target in the ledger resolves a scanned Targets',

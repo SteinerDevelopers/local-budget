@@ -44,7 +44,8 @@ Future<CaptureChoice?> showCaptureSourceSheet(
 
 class CaptureSourceSheet extends StatelessWidget {
   const CaptureSourceSheet({
-    required this.showScreenshotRow, super.key,
+    required this.showScreenshotRow,
+    super.key,
     this.title = 'Add from receipt',
     this.subtitle =
         'One receipt at a time — you review before it\u2019s saved.',

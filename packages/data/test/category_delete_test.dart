@@ -303,9 +303,14 @@ void main() {
       final impact = await deleteImpact(fun, now: DateTime(2026, 3, 29, 12));
       expect(impact!.keptPast, 2);
       expect(impact.removedFuture, 1);
-      final keptIds = (await db.select(
-        db.transactions,
-      ).get()).map((t) => t.id).toList();
+      final keptIds =
+          (await db
+                  .select(
+                    db.transactions,
+                  )
+                  .get())
+              .map((t) => t.id)
+              .toList();
       expect(keptIds, containsAll([early, late]));
       expect(keptIds, isNot(contains(tomorrow)));
     });
@@ -529,10 +534,9 @@ void main() {
       return (id: fun, impact: result!.impact, undo: result.undo);
     }
 
-    Future<Transaction?> rowOf(int id) async =>
-        (db.select(db.transactions)
-              ..where((t) => t.id.equals(id)))
-            .getSingleOrNull();
+    Future<Transaction?> rowOf(int id) async => (db.select(
+      db.transactions,
+    )..where((t) => t.id.equals(id))).getSingleOrNull();
 
     test('the payload agrees with the promise the user was given', () async {
       // The dialog reads one, the bar undoes the other; they are only honest

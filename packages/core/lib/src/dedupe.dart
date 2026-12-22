@@ -75,9 +75,9 @@ class DedupeResult<T> {
 }
 
 class Dedupeer {
-
   Dedupeer({required this.existing, this.suspectDayWindow = 2})
       : assert(suspectDayWindow >= 0);
+
   /// Exact keys already present in the ledger.
   final Set<DedupeKey> existing;
 
@@ -85,7 +85,9 @@ class Dedupeer {
   final int suspectDayWindow;
 
   List<DedupeResult<T>> classify<T>(
-      Iterable<T> incoming, DedupeKey Function(T) keyOf,) {
+    Iterable<T> incoming,
+    DedupeKey Function(T) keyOf,
+  ) {
     final seenThisBatch = <DedupeKey>{};
     return [
       for (final item in incoming)

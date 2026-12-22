@@ -164,7 +164,8 @@ bud.RecurringRule engineRule(RecurringRule r) => bud.RecurringRule(
 /// after, so running it from the day before the start answers exactly that.
 int firstDueOnOrAfter({
   required bud.BillFrequency frequency,
-  required int startEpochDay, int? dayOfMonth,
+  required int startEpochDay,
+  int? dayOfMonth,
   int? dayOfWeek,
 }) => bud.nextDueAfter(
   bud.RecurringRule(

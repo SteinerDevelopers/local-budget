@@ -52,7 +52,9 @@ final class RecurringRule {
     required this.amountMinor,
     required this.categoryId,
     required this.frequency,
-    required this.startEpochDay, required this.nextDueEpochDay, this.dayOfMonth,
+    required this.startEpochDay,
+    required this.nextDueEpochDay,
+    this.dayOfMonth,
     this.dayOfWeek,
     this.archived = false,
   });
@@ -145,10 +147,16 @@ int nextDueAfter(RecurringRule rule, int fromEpochDay) {
       final anchor = _date(rule.startEpochDay);
       final day = rule.dayOfMonth ?? anchor.day;
       var due = _epoch(
-          from.year, anchor.month, clampDay(from.year, anchor.month, day),);
+        from.year,
+        anchor.month,
+        clampDay(from.year, anchor.month, day),
+      );
       if (due <= fromEpochDay) {
-        due = _epoch(from.year + 1, anchor.month,
-            clampDay(from.year + 1, anchor.month, day),);
+        due = _epoch(
+          from.year + 1,
+          anchor.month,
+          clampDay(from.year + 1, anchor.month, day),
+        );
       }
       return due;
   }

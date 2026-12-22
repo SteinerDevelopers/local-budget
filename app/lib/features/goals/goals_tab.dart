@@ -31,7 +31,10 @@ import 'package:local_budget/features/manage/icon_registry.dart';
 
 class GoalsTab extends StatelessWidget {
   const GoalsTab({
-    required this.repository, required this.goals, required this.onChanged, super.key,
+    required this.repository,
+    required this.goals,
+    required this.onChanged,
+    super.key,
   });
 
   final LedgerRepository repository;

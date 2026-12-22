@@ -92,8 +92,10 @@ abstract final class RecurringDetector {
       final key = canonicalMerchant(raw);
       if (key.isEmpty) continue;
       byDay.putIfAbsent(key, () => <int, int>{}).update(
-          t.dateDays, (v) => v + t.baseAmountMinor,
-          ifAbsent: () => t.baseAmountMinor,);
+            t.dateDays,
+            (v) => v + t.baseAmountMinor,
+            ifAbsent: () => t.baseAmountMinor,
+          );
       if (t.dateDays >= (displayDay[key] ?? -1)) {
         display[key] = raw;
         displayDay[key] = t.dateDays;
@@ -119,22 +121,26 @@ abstract final class RecurringDetector {
       if (coVbp > maxCoVBp) continue;
       gaps.sort();
       final total = amounts.reduce((a, b) => a + b);
-      out.add(RecurringSuggestion(
-        merchantName: display[entry.key]!,
-        hits: days.length,
-        cadenceDays: gaps[gaps.length ~/ 2],
-        amountAvgMinor: total ~/ amounts.length,
-        amountCoVbp: coVbp,
-        firstDay: days.first,
-        lastDay: days.last,
-        totalMinor: total,
-      ),);
+      out.add(
+        RecurringSuggestion(
+          merchantName: display[entry.key]!,
+          hits: days.length,
+          cadenceDays: gaps[gaps.length ~/ 2],
+          amountAvgMinor: total ~/ amounts.length,
+          amountCoVbp: coVbp,
+          firstDay: days.first,
+          lastDay: days.last,
+          totalMinor: total,
+        ),
+      );
     }
     // Biggest recurring footprint first; ties by display name (deterministic
     // for goldens).
-    out.sort((a, b) => a.totalMinor != b.totalMinor
-        ? b.totalMinor.compareTo(a.totalMinor)
-        : a.merchantName.compareTo(b.merchantName),);
+    out.sort(
+      (a, b) => a.totalMinor != b.totalMinor
+          ? b.totalMinor.compareTo(a.totalMinor)
+          : a.merchantName.compareTo(b.merchantName),
+    );
     return out;
   }
 }

@@ -25,7 +25,9 @@ import 'package:test/test.dart';
 void main() {
   // USD base, fixed clock — same harness as heuristics_test.dart.
   ReceiptHeuristics heur() => ReceiptHeuristics(
-      currency: Currency.find('USD')!, now: DateTime.utc(2026, 11, 3),);
+        currency: Currency.find('USD')!,
+        now: DateTime.utc(2026, 11, 3),
+      );
 
   group('OcrLineAssembly', () {
     OcrWord w(String t, double x, double y, {double h = 20}) =>
@@ -51,7 +53,8 @@ void main() {
       // Same 25px gap with small glyphs: two lines.
       expect(
         OcrLineAssembly.assemble(
-            [w('TOTAL', 30, 100, h: 14), w(r'$5.00', 200, 125, h: 14)],),
+          [w('TOTAL', 30, 100, h: 14), w(r'$5.00', 200, 125, h: 14)],
+        ),
         ['TOTAL', r'$5.00'],
       );
     });

@@ -200,13 +200,18 @@ final class ReportEngine {
     final byId = <int, int>{};
     for (final t in transactions) {
       if (!month.contains(t.dateDays) || !t.countsTowardBudgets) continue;
-      byId.update(t.categoryId, (v) => v + t.baseAmountMinor,
-          ifAbsent: () => t.baseAmountMinor,);
+      byId.update(
+        t.categoryId,
+        (v) => v + t.baseAmountMinor,
+        ifAbsent: () => t.baseAmountMinor,
+      );
     }
     final rows = byId.entries.where((e) => e.value > 0).toList()
-      ..sort((a, b) => a.value != b.value
-          ? b.value.compareTo(a.value)
-          : a.key.compareTo(b.key),);
+      ..sort(
+        (a, b) => a.value != b.value
+            ? b.value.compareTo(a.value)
+            : a.key.compareTo(b.key),
+      );
     final total = rows.fold(0, (s, e) => s + e.value);
     if (rows.isEmpty || total <= 0) return const [];
     final result = <CategoryTotal>[];
@@ -216,11 +221,13 @@ final class ReportEngine {
           ? 10000 - assigned
           : rows[i].value * 10000 ~/ total;
       assigned += share;
-      result.add(CategoryTotal(
-        categoryId: rows[i].key,
-        spentMinor: rows[i].value,
-        shareBp: share,
-      ),);
+      result.add(
+        CategoryTotal(
+          categoryId: rows[i].key,
+          spentMinor: rows[i].value,
+          shareBp: share,
+        ),
+      );
     }
     return result;
   }
@@ -238,14 +245,19 @@ final class ReportEngine {
       final name = t.merchantName;
       if (name == null || name.isEmpty) continue;
       if (!month.contains(t.dateDays) || !t.countsTowardBudgets) continue;
-      spent.update(name, (v) => v + t.baseAmountMinor,
-          ifAbsent: () => t.baseAmountMinor,);
+      spent.update(
+        name,
+        (v) => v + t.baseAmountMinor,
+        ifAbsent: () => t.baseAmountMinor,
+      );
       counts.update(name, (v) => v + 1, ifAbsent: () => 1);
     }
     final rows = spent.entries.where((e) => e.value > 0).toList()
-      ..sort((a, b) => a.value != b.value
-          ? b.value.compareTo(a.value)
-          : a.key.compareTo(b.key),);
+      ..sort(
+        (a, b) => a.value != b.value
+            ? b.value.compareTo(a.value)
+            : a.key.compareTo(b.key),
+      );
     return [
       for (final e in rows.take(limit))
         MerchantTotal(
@@ -281,8 +293,11 @@ final class ReportEngine {
   /// Run-rate for the month containing [todayDays], or null when the month
   /// is complete or the day hasn't started (spec §3: the UI only asks for
   /// the current month, these guards keep the math total).
-  Pace? pacing(BudgetPeriod month, List<EngineTx> transactions,
-      {required int todayDays,}) {
+  Pace? pacing(
+    BudgetPeriod month,
+    List<EngineTx> transactions, {
+    required int todayDays,
+  }) {
     if (todayDays < month.startDay || todayDays >= month.endDay) return null;
     final spent = monthTotals(month, transactions).spentMinor;
     final daysInMonth = month.endDay - month.startDay;

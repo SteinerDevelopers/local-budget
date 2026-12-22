@@ -257,8 +257,7 @@ class OfxImport {
       final tuple = '${epochDayOf(t.date)}|${t.minor}|${t.isIncome}';
       final duplicate =
           (t.fitId != null &&
-              (seenExternal.contains(t.fitId) ||
-                  fileSeen.contains(t.fitId))) ||
+              (seenExternal.contains(t.fitId) || fileSeen.contains(t.fitId))) ||
           (t.fitId == null &&
               (seenTuple.contains(tuple) || fileSeen.contains(tuple)));
       if (t.fitId != null) fileSeen.add(t.fitId!);

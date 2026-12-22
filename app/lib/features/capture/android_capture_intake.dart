@@ -81,9 +81,7 @@ class AndroidCaptureIntake implements CaptureIntake {
     if (allowScanner) {
       try {
         final scanner = DocumentScanner(
-          options: DocumentScannerOptions(
-            
-          ),
+          options: DocumentScannerOptions(),
         );
         final result = await scanner.scanDocument();
         final images = result.images;

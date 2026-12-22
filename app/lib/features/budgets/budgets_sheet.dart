@@ -32,7 +32,8 @@ import 'package:local_budget/features/capture/capture_services.dart';
 import 'package:local_budget/features/goals/goals_service.dart';
 import 'package:local_budget/features/goals/goals_tab.dart';
 import 'package:local_budget/features/help/help_screen.dart';
-import 'package:local_budget/features/ledger/ledger_screen.dart' show monthTitle;
+import 'package:local_budget/features/ledger/ledger_screen.dart'
+    show monthTitle;
 import 'package:local_budget/features/reports/reports_screen.dart';
 
 /// Budgets & bills sheet — from the ledger's Expenses stat or Reports
@@ -66,7 +67,9 @@ Future<void> showBudgetsSheet(
 
 class BudgetsSheet extends StatefulWidget {
   const BudgetsSheet({
-    required this.repository, required this.initialMonthIndex, super.key,
+    required this.repository,
+    required this.initialMonthIndex,
+    super.key,
     this.currency,
     this.focusBillId,
     this.capture,

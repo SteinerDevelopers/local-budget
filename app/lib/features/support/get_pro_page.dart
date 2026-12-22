@@ -25,7 +25,9 @@ import 'package:url_launcher/url_launcher.dart';
 /// so this page explains, deep-links the listing, and stages the data.
 class GetProPage extends StatefulWidget {
   const GetProPage({
-    required this.transfer, required this.onCopyData, super.key,
+    required this.transfer,
+    required this.onCopyData,
+    super.key,
   });
 
   /// Null ⇒ no transfer channel (non-Android builds/tests); the copy button

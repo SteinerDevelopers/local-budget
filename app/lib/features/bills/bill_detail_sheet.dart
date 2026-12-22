@@ -158,12 +158,18 @@ class _BillDetailSheetState extends State<_BillDetailSheet> {
               Expanded(
                 child: Text(
                   line.rule.name,
-                  style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
               Text(
                 line.amount.format(),
-                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ],
           ),

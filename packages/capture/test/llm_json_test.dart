@@ -93,7 +93,9 @@ void main() {
       // Fractional cents and unparsable strings reject the only field, so
       // nothing was structured - the honest answer is null.
       expect(
-          parseStructurerJson('{"amountCents":12.49}', currency: usd), isNull,);
+        parseStructurerJson('{"amountCents":12.49}', currency: usd),
+        isNull,
+      );
       expect(
         parseStructurerJson('{"amountCents":"1249"}', currency: usd)!.total,
         Money(1249, usd),
@@ -165,8 +167,10 @@ void main() {
       }
       // Just inside it lands: 999,999,999,999,999.99 in a 2-minor currency.
       expect(
-        parseStructurerJson('{"amountCents":999999999999999999}',
-                currency: usd,)!
+        parseStructurerJson(
+          '{"amountCents":999999999999999999}',
+          currency: usd,
+        )!
             .total!
             .minorUnits,
         999999999999999999,

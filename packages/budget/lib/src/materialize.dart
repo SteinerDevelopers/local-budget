@@ -81,14 +81,16 @@ MaterializationPlan planMaterialization({
       paused.add(rule.id);
       continue;
     }
-    due.add(BillOccurrence(
-      ruleId: rule.id,
-      name: rule.name,
-      amountMinor: rule.amountMinor,
-      categoryId: rule.categoryId,
-      dueEpochDay: rule.nextDueEpochDay,
-      nextDueEpochDay: nextDueAfter(rule, rule.nextDueEpochDay),
-    ),);
+    due.add(
+      BillOccurrence(
+        ruleId: rule.id,
+        name: rule.name,
+        amountMinor: rule.amountMinor,
+        categoryId: rule.categoryId,
+        dueEpochDay: rule.nextDueEpochDay,
+        nextDueEpochDay: nextDueAfter(rule, rule.nextDueEpochDay),
+      ),
+    );
   }
   due.sort((a, b) {
     final byDate = a.dueEpochDay.compareTo(b.dueEpochDay);

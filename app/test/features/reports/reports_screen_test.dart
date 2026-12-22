@@ -103,7 +103,7 @@ void main() {
   testWidgets('KPI strip counts engine-scope spend, income and net', (
     tester,
   ) async {
-    final (: db, : repo) = freshRepo();
+    final (:db, :repo) = freshRepo();
     final food = await repo.addCategory('Food');
     final pay = await repo.addCategory('Pay', isIncome: true);
     await spend(repo, catId: food, date: thisMonth, minor: 12000);
@@ -132,7 +132,7 @@ void main() {
   testWidgets('donut shows the month total and drills into a category', (
     tester,
   ) async {
-    final (: db, : repo) = freshRepo();
+    final (:db, :repo) = freshRepo();
     final food = await repo.addCategory('Food');
     final rent = await repo.addCategory('Rent');
     await spend(repo, catId: food, date: thisMonth, minor: 12000);
@@ -184,7 +184,7 @@ void main() {
   });
 
   testWidgets('top merchants list shows spend and row counts', (tester) async {
-    final (: db, : repo) = freshRepo();
+    final (:db, :repo) = freshRepo();
     final food = await repo.addCategory('Food');
     await spend(
       repo,
@@ -217,7 +217,7 @@ void main() {
   testWidgets('the stepper walks back; the future is not navigable', (
     tester,
   ) async {
-    final (: db, : repo) = freshRepo();
+    final (:db, :repo) = freshRepo();
     final food = await repo.addCategory('Food');
     await spend(repo, catId: food, date: prevMonth, minor: prevDays * 1000);
     await pumpReports(tester, repo);
@@ -253,7 +253,7 @@ void main() {
   testWidgets('service maps merchants and period for loadMonth', (
     tester,
   ) async {
-    final (: db, : repo) = freshRepo();
+    final (:db, :repo) = freshRepo();
     final food = await repo.addCategory('Food');
     await spend(
       repo,
