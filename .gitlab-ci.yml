@@ -705,6 +705,12 @@ sonarqube-check:
       # Verify java is available
       java -version
       
+      # Run pub get so the Dart analyzer can resolve imports (package_config.json)
+      cd app && dart pub get >/dev/null 2>&1 && cd ..
+      for pkg in packages/*/; do
+        [ -f "$pkg/pubspec.yaml" ] && (cd "$pkg" && dart pub get >/dev/null 2>&1) || true
+      done
+      
       SCANNER_ARGS="-Dsonar.scanner.skipJreProvisioning=true -Dson.scanner.javaHome=$JAVA_HOME -Dsonar.projectKey=steiner-budget -Dsonar.sources=app/lib,packages/billing/lib,packages/budget/lib,packages/capture/lib,packages/core/lib,packages/data/lib -Dsonar.tests=app/test,packages/billing/test,packages/budget/test,packages/capture/test,packages/core/test,packages/data/test -Dsonar.exclusions=**/*.g.dart,**/*.freezed.dart,**/generated/**,**/build/**,**/android/**,**/ios/** -Dsonar.language=dart -Dsonar.host.url=$SONAR_HOST_URL -Dsonar.token=$SONAR_TOKEN -Dsonar.scanner.scanAll=false"
       
         # JRE provisioning skipped — scanner uses system JAVA_HOME directly.
