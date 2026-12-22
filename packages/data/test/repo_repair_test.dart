@@ -156,8 +156,9 @@ void main() {
         final twin = raw.lastInsertRowId;
         raw.execute(
           'INSERT INTO transactions (account_id, date_days, amount_minor, '
-          'currency_code, source, merchant_id) VALUES ($account, 20600, -100, '
-          "'USD', 'manual', $twin)",
+          'currency_code, source, merchant_id) VALUES (?, 20600, -100, '
+          "'USD', 'manual', ?)",
+          [account, twin],
         );
       });
 
@@ -361,8 +362,9 @@ void main() {
           for (final limit in [1000, 2000]) {
             raw.execute(
               'INSERT INTO budgets (category_id, year_month, limit_minor, '
-              "currency_code, period_type) VALUES (NULL, '2026-11', $limit, "
+              "currency_code, period_type) VALUES (NULL, '2026-11', ?, "
               "'USD', 'monthly')",
+              [limit],
             );
           }
         });
