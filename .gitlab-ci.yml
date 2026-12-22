@@ -700,17 +700,11 @@ sonarqube-check:
         export SON_SCANNER_JAVA_HOME="$JAVA_HOME"
       # Verify java is available
       java -version
-        echo "=== MOUNT INFO ==="
-        mount | grep -E "usr|tmp|jvm" || cat /proc/mounts | grep -E "usr|tmp|jvm"
-        echo "=== JAVA BIN PERMS ==="
-        ls -la /usr/lib/jvm/java-21-openjdk-amd64/bin/java
-        echo "=== TRY COPY TO TMP ==="
-        cp /usr/lib/jvm/java-21-openjdk-amd64/bin/java /tmp/java-test 2>/dev/null && chmod +x /tmp/java-test && /tmp/java-test -version 2>&1 || echo "copy failed"
       
       SCANNER_ARGS="-Dsonar.scanner.skipJreProvisioning=true -Dson.scanner.javaHome=$JAVA_HOME -Dsonar.projectKey=steiner-budget -Dsonar.sources=app/lib,packages/billing/lib,packages/budget/lib,packages/capture/lib,packages/core/lib,packages/data/lib -Dsonar.tests=app/test,packages/billing/test,packages/budget/test,packages/capture/test,packages/core/test,packages/data/test -Dsonar.exclusions=**/*.g.dart,**/*.freezed.dart,**/generated/**,**/build/**,**/android/**,**/ios/** -Dsonar.language=dart -Dsonar.host.url=$SONAR_HOST_URL -Dsonar.token=$SONAR_TOKEN -Dsonar.scanner.scanAll=false"
       
-        # JRE is pre-extracted by ci/install-sonar-scanner.sh with +x preserved.
-        # Single pass — no wrapper needed.
+        # JRE provisioning skipped — scanner uses system JAVA_HOME directly.
+        # VFORK launch mechanism needed for ProcessBuilder in Docker container.
         sonar-scanner $SCANNER_ARGS
         
         mkdir -p sonar-logs
@@ -1848,12 +1842,6 @@ runner-probe:
       command -v curl >/dev/null && echo "curl ok" || echo "curl MISSING"
       command -v docker >/dev/null && docker --version || echo "docker MISSING"
       command -v java >/dev/null && java -version 2>&1 | head -1 || echo "java MISSING"
-        echo "=== MOUNT INFO ==="
-        mount | grep -E "usr|tmp|jvm" || cat /proc/mounts | grep -E "usr|tmp|jvm"
-        echo "=== JAVA BIN PERMS ==="
-        ls -la /usr/lib/jvm/java-21-openjdk-amd64/bin/java
-        echo "=== TRY COPY TO TMP ==="
-        cp /usr/lib/jvm/java-21-openjdk-amd64/bin/java /tmp/java-test 2>/dev/null && chmod +x /tmp/java-test && /tmp/java-test -version 2>&1 || echo "copy failed"
       command -v flutter >/dev/null && flutter --version | head -1 || echo "flutter MISSING"
       command -v node >/dev/null && node --version || echo "node MISSING"
       command -v sdkmanager >/dev/null && echo "android-sdk present" || echo "android-sdk MISSING"
