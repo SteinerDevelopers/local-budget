@@ -1,0 +1,15 @@
+name: steiner_budget_workspace
+description: "Steiner Budget monorepo workspace root — satisfies sonar-flutter-plugin's pubspec expectation."
+publish_to: 'none'
+
+environment:
+  sdk: ">=3.12.0 <4.0.0"
+
+# Workspace members for Dart 3.6+ workspaces (optional, not required by plugin)
+# workspace:
+#   - app
+#   - packages/core
+#   - packages/budget
+#   - packages/capture
+#   - packages/data
+#   - packages/billing
