@@ -18,23 +18,22 @@
 import 'package:budget/budget.dart' show BudgetPeriodType, BudgetStatus;
 import 'package:core/core.dart';
 import 'package:flutter/material.dart';
-
-import '../../design/tokens.dart';
-import '../manage/icon_registry.dart';
-import 'budgets_service.dart';
+import 'package:local_budget/design/tokens.dart';
+import 'package:local_budget/features/budgets/budgets_service.dart';
+import 'package:local_budget/features/manage/icon_registry.dart';
 
 /// The Budgets tab of the budgets sheet (design e3 §2.1): overall target
 /// row, category rows with rollover badges, and the add / rollover / copy
 /// footer. Everything is one scrolling column — no hidden actions (§5).
 class BudgetsTab extends StatelessWidget {
   const BudgetsTab({
-    super.key,
     required this.snapshot,
     required this.onEditOverall,
     required this.onEditLine,
     required this.onAdd,
     required this.onToggleRollover,
     required this.onCopyLastMonth,
+    super.key,
   });
 
   final BudgetsSnapshot snapshot;
@@ -429,7 +428,7 @@ class _Footer extends StatelessWidget {
           ),
         SwitchListTile(
           key: const Key('rollover-switch'),
-          contentPadding: EdgeInsets.symmetric(horizontal: Tokens.space2),
+          contentPadding: const EdgeInsets.symmetric(horizontal: Tokens.space2),
           title: const Text('Rollover'),
           subtitle: const Text('Unspent money moves into the next month'),
           value: snapshot.rollover,

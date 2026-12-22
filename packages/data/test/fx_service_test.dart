@@ -272,7 +272,7 @@ void main() {
       };
       // Rows are stamped with the reciprocal — base units per 1 quote unit
       // (spec §6): 1000 * 1/0.93 → 1075 (half-away matches Money.convertTo).
-      final rowRate = 1 / 0.93;
+      const rowRate = 1 / 0.93;
       expect(byMinor[('EUR', 1000)]!.fxRate, closeTo(rowRate, 1e-9));
       expect(byMinor[('EUR', 1000)]!.baseAmountMinor, 1075);
       expect(byMinor[('EUR', 500)]!.baseAmountMinor, 538);

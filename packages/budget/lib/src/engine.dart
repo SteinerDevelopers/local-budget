@@ -20,7 +20,7 @@
 /// the repository loads both, the widgets render the statuses.
 library;
 
-import 'period.dart';
+import 'package:budget/src/period.dart';
 
 /// Stateless evaluator; [rolloverEnabled] is the device-wide Settings switch
 /// (`budget_rollover`, default off — spec §2.1).

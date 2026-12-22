@@ -71,7 +71,7 @@ ReportData _data() => ReportData(
       account: 'Cash',
     ),
     ReportTxnRow(
-      date: DateTime(2026, 3, 1),
+      date: DateTime(2026, 3),
       description: 'Salary',
       category: 'Salary',
       note: '',

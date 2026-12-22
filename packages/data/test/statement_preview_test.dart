@@ -58,7 +58,7 @@ void main() {
         description: 'Corner Store',
       ),
       StatementRow(
-        date: DateTime(2026, 11, 1),
+        date: DateTime(2026, 11),
         minor: 250000,
         isIncome: true,
         description: 'Salary Corp',
@@ -98,7 +98,6 @@ void main() {
         date: DateTime(2026, 10, 30),
         amount: Money(1234, usd),
         source: TransactionSource.manual,
-        isIncome: false,
       );
       final p = await preview();
       expect(p.rows[0].duplicate, isTrue);

@@ -16,19 +16,18 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter/material.dart';
+import 'package:local_budget/design/tokens.dart';
+import 'package:local_budget/features/support/transfer.dart';
 import 'package:url_launcher/url_launcher.dart';
-
-import '../../design/tokens.dart';
-import 'transfer.dart';
 
 /// E6 §3/§5 — the Get Pro page, free flavor only. No buy button exists
 /// here: the paid tier is a separate store product (owner decision 12),
 /// so this page explains, deep-links the listing, and stages the data.
 class GetProPage extends StatefulWidget {
   const GetProPage({
-    super.key,
     required this.transfer,
     required this.onCopyData,
+    super.key,
   });
 
   /// Null ⇒ no transfer channel (non-Android builds/tests); the copy button

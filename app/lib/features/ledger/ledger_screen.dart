@@ -20,51 +20,45 @@ import 'dart:io' show Directory;
 
 import 'package:billing/billing.dart' show TipService;
 import 'package:capture/capture.dart'
-    show CapturePipeline, DocumentExtractor, DocumentRouter, DocRoute;
+    show CapturePipeline, DocRoute, DocumentExtractor, DocumentRouter;
 import 'package:core/core.dart';
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
-
-import '../../design/panel_add_bar.dart';
-import '../../design/tokens.dart';
-import '../../flavor.dart';
-import '../../undo_window.dart';
-import '../budgets/home_panel.dart';
-import '../capture/capture_intake.dart';
-import '../capture/capture_services.dart';
-import '../capture/capture_source_sheet.dart';
-import '../capture/scanner_consent.dart';
-import '../capture/review_sheet.dart';
+import 'package:local_budget/design/panel_add_bar.dart';
+import 'package:local_budget/design/tokens.dart';
+import 'package:local_budget/features/budgets/home_panel.dart';
+import 'package:local_budget/features/capture/capture_intake.dart';
+import 'package:local_budget/features/capture/capture_services.dart';
+import 'package:local_budget/features/capture/capture_source_sheet.dart';
+import 'package:local_budget/features/capture/review_sheet.dart';
+import 'package:local_budget/features/capture/scanner_consent.dart';
 import 'package:local_budget/features/cloud/cloud_hub.dart';
-import '../help/help_screen.dart';
-import '../import/import_wizard_screen.dart';
-import '../manage/icon_registry.dart';
-import '../manage/io.dart';
-import '../manage/manage_screen.dart';
-import '../quickadd/quick_add_draft.dart';
-import '../quickadd/quick_add_sheet.dart';
-import '../reports/reports_screen.dart';
-import '../support/fully_drawn.dart';
-import '../support/transfer.dart';
-import 'balance_strip.dart';
-import 'day_label.dart';
-import 'empty_month.dart';
-import 'transaction_detail_sheet.dart';
-import 'transaction_row.dart';
-import 'view_models.dart';
+import 'package:local_budget/features/help/help_screen.dart';
+import 'package:local_budget/features/import/import_wizard_screen.dart';
+import 'package:local_budget/features/ledger/balance_strip.dart';
+import 'package:local_budget/features/ledger/day_label.dart';
+import 'package:local_budget/features/ledger/empty_month.dart';
+import 'package:local_budget/features/ledger/transaction_detail_sheet.dart';
+import 'package:local_budget/features/ledger/transaction_row.dart';
+import 'package:local_budget/features/ledger/view_models.dart';
+import 'package:local_budget/features/manage/icon_registry.dart';
+import 'package:local_budget/features/manage/io.dart';
+import 'package:local_budget/features/manage/manage_screen.dart';
+import 'package:local_budget/features/quickadd/quick_add_draft.dart';
+import 'package:local_budget/features/quickadd/quick_add_sheet.dart';
+import 'package:local_budget/features/reports/reports_screen.dart';
+import 'package:local_budget/features/support/fully_drawn.dart';
+import 'package:local_budget/features/support/transfer.dart';
+import 'package:local_budget/flavor.dart';
+import 'package:local_budget/undo_window.dart';
 
 /// Home of the app (§2.1): month switcher → balance strip → day groups → FAB.
 /// Everything is derived from the drift stream; this screen only keeps paging
 /// position and the QuickAdd warm state (§2.2 rule 5 lives with the caller).
 class LedgerScreen extends StatefulWidget {
-  /// E7c §4.1 — front door for the "Quick scan" widget: the capture flow
-  /// (source sheet → picker → review) belongs to this state, which owns
-  /// the CaptureServices wiring; a widget tap just rings this bell.
-  static VoidCallback? onOpenCapture;
-
   const LedgerScreen({
-    super.key,
     required this.repository,
+    super.key,
     this.fx,
     this.integrity,
     this.db,
@@ -76,6 +70,11 @@ class LedgerScreen extends StatefulWidget {
     this.transfer,
     this.cloud,
   });
+
+  /// E7c §4.1 — front door for the "Quick scan" widget: the capture flow
+  /// (source sheet → picker → review) belongs to this state, which owns
+  /// the CaptureServices wiring; a widget tap just rings this bell.
+  static VoidCallback? onOpenCapture;
 
   final LedgerRepository repository;
 
@@ -136,7 +135,7 @@ const _monthNames = [
 
 /// Paging index: months elapsed since 2000-01. Home has no date picker
 /// (§2.1), the horizon is simply the PageView's itemCount.
-const _monthCount = 12 * 100; // 2000-01 … 2099-12
+const int _monthCount = 12 * 100; // 2000-01 … 2099-12
 
 int monthIndexOf(DateTime day) => (day.year - 2000) * 12 + day.month - 1;
 
@@ -525,7 +524,8 @@ class _LedgerScreenState extends State<LedgerScreen> {
           ),
         );
         if (go == true && mounted) {
-          final db = widget.db!, io = widget.io!;
+          final db = widget.db!;
+          final io = widget.io!;
           await Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => ImportWizardScreen(
@@ -702,7 +702,7 @@ class _LedgerScreenState extends State<LedgerScreen> {
 
   Future<void> _openManage() async {
     await Navigator.of(context).push(
-      MaterialPageRoute(
+      MaterialPageRoute<void>(
         builder: (_) => ManageScreen(
           repository: widget.repository,
           fx: widget.fx,
@@ -1009,7 +1009,7 @@ class _MonthHeader extends StatelessWidget {
                   // untouched (goldens byte-pinned; narrow screens keep
                   // their wrap).
                   child: () {
-                    final scale = MediaQuery.textScalerOf(context).scale(1.0);
+                    final scale = MediaQuery.textScalerOf(context).scale(1);
                     final style = TextStyle(
                       fontSize: Tokens.monthLabelSize, // §2.1 month-title
                       fontWeight: FontWeight.w500,

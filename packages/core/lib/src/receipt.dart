@@ -15,7 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-import 'money.dart';
+import 'package:core/src/money.dart';
 
 /// How a transaction entered the ledger. The `transactions.source` column is
 /// this discriminator (feasibility §5); analytics and settings features may
@@ -33,9 +33,10 @@ enum TransactionSource {
   /// Stable DB wire name — never rename, values are stored.
   final String wireName;
 
-  static TransactionSource fromWire(String name) =>
-      values.firstWhere((s) => s.wireName == name,
-          orElse: () => throw ArgumentError('unknown source: $name'));
+  static TransactionSource fromWire(String name) => values.firstWhere(
+        (s) => s.wireName == name,
+        orElse: () => throw ArgumentError('unknown source: $name'),
+      );
 }
 
 /// Confidence metadata attached to every auto-extracted field. The review

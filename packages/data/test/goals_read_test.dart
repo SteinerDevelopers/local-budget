@@ -85,7 +85,7 @@ void main() {
     await transfer(goal, 4000);
 
     final rows = await repo.transactionsInRange(
-      epochDayOf(DateTime(2026, 11, 1)),
+      epochDayOf(DateTime(2026, 11)),
       epochDayOf(DateTime(2026, 11, 30)),
     );
     expect(rows, hasLength(1));
@@ -96,7 +96,7 @@ void main() {
   test('goalTransfers: own goal only, newest first, direction kept', () async {
     final a = await usdGoal(name: 'Camera');
     final b = await usdGoal(name: 'Trip');
-    await transfer(a, 1000, date: DateTime(2026, 11, 1));
+    await transfer(a, 1000, date: DateTime(2026, 11));
     await transfer(a, 300, date: DateTime(2026, 11, 3), isIncome: true);
     await transfer(b, 9999, date: DateTime(2026, 11, 2));
 

@@ -18,9 +18,8 @@
 import 'package:core/core.dart' show AppClock;
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
-
-import '../../undo_window.dart';
-import 'icon_registry.dart';
+import 'package:local_budget/features/manage/icon_registry.dart';
+import 'package:local_budget/undo_window.dart';
 
 /// Spec §2.4: tapping a category opens a rename sheet; the add button opens
 /// the same sheet empty. Both pick their icon from the fixed 32-icon grid

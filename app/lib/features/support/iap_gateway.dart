@@ -109,7 +109,6 @@ class InAppPurchaseGateway implements BillingGateway {
           purchase: PurchaseInfo(
             productId: productId,
             purchaseToken: 'launch-failed',
-            pending: false,
           ),
           message: 'purchase could not start',
         ),

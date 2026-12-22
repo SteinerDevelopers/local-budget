@@ -20,7 +20,7 @@
 /// turns one into money, and it does so visibly.
 library;
 
-import 'package:core/core.dart' show epochDay, daysInMonth;
+import 'package:core/core.dart' show daysInMonth, epochDay;
 
 /// Mirrors the drift `recurringRules.frequency` column values. The column is
 /// a plain string, so new keys are additive: an older build reads an unknown
@@ -52,10 +52,10 @@ final class RecurringRule {
     required this.amountMinor,
     required this.categoryId,
     required this.frequency,
-    this.dayOfMonth,
-    this.dayOfWeek,
     required this.startEpochDay,
     required this.nextDueEpochDay,
+    this.dayOfMonth,
+    this.dayOfWeek,
     this.archived = false,
   });
 
@@ -147,10 +147,16 @@ int nextDueAfter(RecurringRule rule, int fromEpochDay) {
       final anchor = _date(rule.startEpochDay);
       final day = rule.dayOfMonth ?? anchor.day;
       var due = _epoch(
-          from.year, anchor.month, clampDay(from.year, anchor.month, day));
+        from.year,
+        anchor.month,
+        clampDay(from.year, anchor.month, day),
+      );
       if (due <= fromEpochDay) {
-        due = _epoch(from.year + 1, anchor.month,
-            clampDay(from.year + 1, anchor.month, day));
+        due = _epoch(
+          from.year + 1,
+          anchor.month,
+          clampDay(from.year + 1, anchor.month, day),
+        );
       }
       return due;
   }

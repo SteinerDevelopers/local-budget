@@ -91,7 +91,7 @@ void main() {
         'PO Box 830525 Dept #SF128',
         'Pay By Phone (800) 841-4236',
         'Statement Date Account # AMOUNT DUE',
-        '10/16/26 647760 \$36.00',
+        r'10/16/26 647760 $36.00',
         'MAKE CHECK PAYABLE AND REMIT TO:',
         'Riverbend Imaging Associates PA',
       ];
@@ -99,7 +99,7 @@ void main() {
         'MEDICAL STATEMENT OF SERVICE',
         'Riverbend Imaging Associates PA',
         'Code ID: MSN00001 Access#: 19803282-1-6282',
-        'Statement Date Account # AMOUNT DUE 10/16/26 647760 \$36.00',
+        r'Statement Date Account # AMOUNT DUE 10/16/26 647760 $36.00',
         '111300006477600000003600 JANE Q PUBLIC 647760',
         'MAKE CHECK PAYABLE AND REMIT TO:',
         'Riverbend Imaging Associates PA',
@@ -109,7 +109,7 @@ void main() {
         'Riverbend Imaging Associates PA PO Box 830525 Dept #SF128',
         'Pay Online cPavitOnline com Code ID MSN00001',
         'Statemcnt Date Account # AMOUNT DUE',
-        '10/16/26 647760 \$36.00',
+        r'10/16/26 647760 $36.00',
         'MAKE CHECK PAYABLE AND REMIT TO: Riverbend Imaging Associates PA',
       ];
       expect(route(medical), DocRoute.bill);

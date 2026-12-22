@@ -52,10 +52,16 @@ void main() {
         for (var m = 1; m <= 12; m++) {
           for (var day = 1; day <= 31; day++) {
             final c = clampDay(y, m, day);
-            expect(c, inInclusiveRange(1, daysInMonth(y, m)),
-                reason: 'clampDay($y, $m, $day)');
-            expect(c, lessThanOrEqualTo(day),
-                reason: 'clamping must never move a date later');
+            expect(
+              c,
+              inInclusiveRange(1, daysInMonth(y, m)),
+              reason: 'clampDay($y, $m, $day)',
+            );
+            expect(
+              c,
+              lessThanOrEqualTo(day),
+              reason: 'clamping must never move a date later',
+            );
           }
         }
       }

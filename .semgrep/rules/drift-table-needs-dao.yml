@@ -1,0 +1,14 @@
+rules:
+  - id: drift-table-missing-dao
+    patterns:
+      - pattern: class $TABLE extends Table {...}
+      - pattern-not: |
+          class $DAO {
+            ...
+          }
+    message: "Drift table $TABLE may be missing a corresponding DAO — check packages/data/lib/src/daos/"
+    languages: [dart]
+    severity: INFO
+    paths:
+      include:
+        - packages/data/**

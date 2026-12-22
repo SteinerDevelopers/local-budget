@@ -22,14 +22,13 @@
 // today. Owner ruling 2026-12-12: a few users right now, so a repair
 // migration that rewrites history is acceptable.
 import 'dart:ffi';
-
 import 'dart:io';
 
 import 'package:core/core.dart';
 import 'package:data/data.dart';
 import 'package:drift/drift.dart' show Variable;
-import 'package:sqlite3/sqlite3.dart';
 import 'package:sqlite3/open.dart' as sqlite3_open;
+import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -108,7 +107,7 @@ void main() {
         final copies = await db
             .customSelect(
               'SELECT COUNT(*) AS n FROM transactions WHERE external_id = ?',
-              variables: [Variable<String>('FITID-1')],
+              variables: [const Variable<String>('FITID-1')],
             )
             .get();
         expect(copies.first.data['n'], 1);
@@ -157,7 +156,7 @@ void main() {
         final twin = raw.lastInsertRowId;
         raw.execute(
           'INSERT INTO transactions (account_id, date_days, amount_minor, '
-          "currency_code, source, merchant_id) VALUES ($account, 20600, -100, "
+          'currency_code, source, merchant_id) VALUES ($account, 20600, -100, '
           "'USD', 'manual', $twin)",
         );
       });
@@ -334,7 +333,7 @@ void main() {
         raw.execute(
           'INSERT INTO line_items (transaction_id, position, name, quantity, '
           "unit_price_minor, currency_code) VALUES (9999, 0, 'Ghost', 1.0, "
-          '100, \'USD\')',
+          "100, 'USD')",
         );
       });
 

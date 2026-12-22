@@ -98,6 +98,5 @@ class RealIo implements Io {
     fileName: fileName,
     bytes: bytes,
     dialogTitle: dialogTitle,
-    mimeType: 'application/octet-stream',
   );
 }

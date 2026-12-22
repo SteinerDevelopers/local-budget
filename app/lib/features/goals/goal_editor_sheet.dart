@@ -27,10 +27,10 @@ import 'package:core/core.dart' show Currency;
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 
-import '../../design/tokens.dart';
-import '../quickadd/amount_display.dart';
-import '../quickadd/amount_pad.dart';
-import '../quickadd/keypad.dart';
+import 'package:local_budget/design/tokens.dart';
+import 'package:local_budget/features/quickadd/amount_display.dart';
+import 'package:local_budget/features/quickadd/amount_pad.dart';
+import 'package:local_budget/features/quickadd/keypad.dart';
 
 Future<bool?> showGoalEditor(
   BuildContext context, {

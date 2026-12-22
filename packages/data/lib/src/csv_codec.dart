@@ -76,7 +76,9 @@ String encodeCsv(
 /// Pick the delimiter of a header/first line: `,` `;` or tab, whichever
 /// occurs most outside quotes; `,` when it's a tie (bank default).
 String sniffDelimiter(String firstLine) {
-  var comma = 0, semi = 0, tab = 0;
+  var comma = 0;
+  var semi = 0;
+  var tab = 0;
   var inQuotes = false;
   for (var i = 0; i < firstLine.length; i++) {
     final c = firstLine[i];

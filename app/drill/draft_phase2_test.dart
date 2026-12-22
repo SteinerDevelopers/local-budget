@@ -52,7 +52,7 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('draft survives process death and completes', (tester) async {
-    await tester.runAsync(() => app.main());
+    await tester.runAsync(app.main);
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(seconds: 6)),
     );

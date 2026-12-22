@@ -33,7 +33,7 @@ const String _prefix = 'localbudget';
 String profileSlug(String profileName) {
   final collapsed = profileName
       .toLowerCase()
-      .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+      .replaceAll(RegExp('[^a-z0-9]+'), '-')
       .replaceAll(RegExp(r'^-+|-+$'), '');
   return collapsed.isEmpty ? 'default' : collapsed;
 }

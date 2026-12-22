@@ -142,8 +142,8 @@ void main() {
     // merchant lands as an id, not text, so the amount is the column that can
     // name the row in a WHEN clause.
     db.customStatement(
-      "CREATE TRIGGER chk_amount BEFORE INSERT ON transactions "
-      "WHEN NEW.amount_minor = -1001 "
+      'CREATE TRIGGER chk_amount BEFORE INSERT ON transactions '
+      'WHEN NEW.amount_minor = -1001 '
       "BEGIN SELECT RAISE(ABORT, 'CHECK constraint failed: amount_minor'); END",
     );
 

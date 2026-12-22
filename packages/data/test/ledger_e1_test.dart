@@ -117,7 +117,7 @@ void main() {
           categoryId: food.id,
         );
         await repo.addEntry(
-          date: DateTime(2026, 11, 1),
+          date: DateTime(2026, 11),
           amount: Money(700, Currency.resolve('USD')),
           isIncome: false,
           categoryId: food.id,
@@ -267,24 +267,28 @@ void main() {
         categoryId: cat.id,
         note: 'groceries',
       );
-      await (db.into(db.lineItems)).insert(
-        LineItemsCompanion.insert(
-          transactionId: id,
-          name: 'Milk',
-          position: const Value(0),
-          quantity: const Value(2),
-          unitPriceMinor: const Value(350),
-          currencyCode: 'USD',
-        ),
-      );
-      await (db.into(db.lineItems)).insert(
-        LineItemsCompanion.insert(
-          transactionId: id,
-          name: 'Bread',
-          position: const Value(1),
-          currencyCode: 'USD',
-        ),
-      );
+      await db
+          .into(db.lineItems)
+          .insert(
+            LineItemsCompanion.insert(
+              transactionId: id,
+              name: 'Milk',
+              position: const Value(0),
+              quantity: const Value(2),
+              unitPriceMinor: const Value(350),
+              currencyCode: 'USD',
+            ),
+          );
+      await db
+          .into(db.lineItems)
+          .insert(
+            LineItemsCompanion.insert(
+              transactionId: id,
+              name: 'Bread',
+              position: const Value(1),
+              currencyCode: 'USD',
+            ),
+          );
 
       final removed = await repo.deleteEntry(id);
       expect(removed, isNotNull);

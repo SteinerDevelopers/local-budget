@@ -49,7 +49,7 @@ void main() {
     () => DynamicLibrary.open('libsqlite3.so.0'),
   );
 
-  final isPro = appFlavor == AppFlavor.pro;
+  const isPro = appFlavor == AppFlavor.pro;
 
   /// A file-backed db + docs dir like a device (backup wants real WAL, and
   /// kdfIterations: 1000 keeps the KDF honest but instant — §8 seam).
@@ -147,7 +147,7 @@ void main() {
         final cash = await r.repo.defaultAccount();
         await r.repo.addTransaction(
           accountId: cash.id,
-          date: DateTime(2026, 11, 1),
+          date: DateTime(2026, 11),
           amount: Money(1299, Currency.resolve('USD')),
           merchant: 'Stage Me',
           source: TransactionSource.manual,

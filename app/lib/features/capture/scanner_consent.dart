@@ -17,7 +17,7 @@
 
 import 'package:flutter/material.dart';
 
-import 'capture_intake.dart';
+import 'package:local_budget/features/capture/capture_intake.dart';
 
 /// #56 — the scanner pre-download consent gate (owner ruling 2026-11-13).
 ///

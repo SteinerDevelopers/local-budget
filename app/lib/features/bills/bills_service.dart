@@ -18,16 +18,14 @@
 // #35 — projection of stored bill rules for the Bills tab (design e3 §2.3)
 // plus the mark-paid path (§3.4's explicit, immediate sibling of lazy
 // materialization). Pure-ish: repository in, view-ready rows out.
-import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
-
 import 'package:budget/budget.dart' as bud;
 import 'package:core/core.dart'
     show AppClock, Currency, Money, TransactionSource;
 // Full import: the repository API lives in `extension … on LedgerRepository`
 // declarations, which a `show` clause would hide.
 import 'package:data/data.dart';
-
-import 'bill_notifier.dart';
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
+import 'package:local_budget/features/bills/bill_notifier.dart';
 
 /// A calendar date (local semantics) for an engine epoch day. (`epochDayOf`
 /// itself is the data package's helper — one definition, reused here.)
@@ -166,9 +164,9 @@ bud.RecurringRule engineRule(RecurringRule r) => bud.RecurringRule(
 /// after, so running it from the day before the start answers exactly that.
 int firstDueOnOrAfter({
   required bud.BillFrequency frequency,
+  required int startEpochDay,
   int? dayOfMonth,
   int? dayOfWeek,
-  required int startEpochDay,
 }) => bud.nextDueAfter(
   bud.RecurringRule(
     id: 0,
@@ -332,7 +330,7 @@ void resetRearmSweepLatch() => _rearmSwept = false;
 /// that is released when the abandoned pass finishes, so a pass wedged on a
 /// locked database keeps this process from materialising again until the lock
 /// clears. Pre-existing behaviour, stated here rather than quietly widened:
-/// TODO(review-2026-12-12): give [materializeDueBills] a deadline that releases
+// TODO(review-2026-12-12): give [materializeDueBills] a deadline that releases
 /// the latch, which needs the write path to be cancellable first.
 ///
 /// Returns null when the pass was bounded or failed; never throws.
@@ -379,7 +377,7 @@ Future<MaterializeOutcome> materializeDueBills(
         skipped: true,
       );
     }
-    final outcome = const MaterializeOutcome(
+    const outcome = MaterializeOutcome(
       insertedRuleIds: [],
       pausedRuleIds: [],
       rearmedRuleIds: [],

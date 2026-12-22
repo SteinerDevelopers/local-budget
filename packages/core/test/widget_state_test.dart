@@ -45,14 +45,14 @@ void main() {
 
   test('encoded keys are exactly the allow-list (§4.4)', () {
     final bytes = encodeWidgetSnapshot(
-      WidgetSnapshot(
+      const WidgetSnapshot(
         updatedAtMs: 1793692800000,
         yearMonth: '2026-11',
         currency: 'EUR',
         spentMinor: 1,
         budgetSpentMinor: 1,
         budgetLimitMinor: 2,
-        envelopes: const [WidgetEnvelope(name: 'X', remainingMinor: 0)],
+        envelopes: [WidgetEnvelope(name: 'X', remainingMinor: 0)],
       ),
     );
     expect(

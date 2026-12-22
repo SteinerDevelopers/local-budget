@@ -172,10 +172,10 @@ void main() {
     }
 
     await pumpPanel(Currency.resolve('USD'));
-    expect(find.textContaining('\$50.00'), findsOneWidget);
+    expect(find.textContaining(r'$50.00'), findsOneWidget);
 
     await pumpPanel(Currency.resolve('JPY'));
-    expect(find.textContaining('\$50.00'), findsNothing);
+    expect(find.textContaining(r'$50.00'), findsNothing);
     expect(find.textContaining('¥'), findsWidgets);
     await db.close();
   });

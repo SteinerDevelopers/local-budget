@@ -22,7 +22,7 @@
 // the user answered, exactly like it remembers the ledger.
 import 'package:data/data.dart';
 
-import 'bill_notifier.dart';
+import 'package:local_budget/features/bills/bill_notifier.dart';
 
 /// [NotifAskedStore] over the settings table.
 class SettingsNotifAsked implements NotifAskedStore {

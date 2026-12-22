@@ -17,7 +17,7 @@
 
 import 'package:flutter/material.dart';
 
-import '../../design/tokens.dart';
+import 'package:local_budget/design/tokens.dart';
 
 /// A month with zero transactions still shows the month header and balance
 /// strip (0.00 everywhere); this is the body underneath (design §2.1:

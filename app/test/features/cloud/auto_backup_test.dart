@@ -48,7 +48,7 @@ class _FakeTarget implements CloudTarget {
           name: e.key.substring(relPath.length + 1),
           path: e.key,
           size: e.value.length,
-          modified: DateTime.utc(2026, 10, 1),
+          modified: DateTime.utc(2026, 10),
         ),
   ];
 
@@ -82,7 +82,7 @@ class _FakeScheduler implements CloudAutoScheduler {
   }
 }
 
-final _base = CloudDestination(
+const _base = CloudDestination(
   id: 'nas1',
   label: 'NAS',
   url: 'https://nas.example/dav',
@@ -110,7 +110,6 @@ void main() {
     hub = CloudHub(
       config: CloudConfigStore(File('${tmp.path}/cloud-destinations.json')),
       secrets: store,
-      profileName: 'default',
       targets: (d, pw) => target,
       auto: scheduler,
     );

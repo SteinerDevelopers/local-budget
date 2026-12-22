@@ -31,7 +31,7 @@ import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 void main() {
-  final kathmandu = const Duration(hours: 5, minutes: 45);
+  const kathmandu = Duration(hours: 5, minutes: 45);
 
   late tz.Location prior;
   setUp(() {

@@ -41,7 +41,7 @@ void main() {
       expect(p.skippedLines, 0);
 
       final r = p.rows[0];
-      expect(r.date, DateTime.utc(2026, 10, 1));
+      expect(r.date, DateTime.utc(2026, 10));
       expect(r.minor, 1250);
       expect(r.isIncome, isFalse); // unsigned default is expense
       expect(r.description, 'COFFEE SHOP');
@@ -200,7 +200,7 @@ void main() {
   });
 
   group('saved layout profiles (e12 §3)', () {
-    final eu = const StatementLayout(decimalComma: true, dayFirst: true);
+    const eu = StatementLayout(decimalComma: true, dayFirst: true);
 
     test('a known issuer’s saved style settles what alone was refused', () {
       final lines = ['01.10.2026 CAFE 12.34', '02.10.2026 BAKERY 1.234,56'];

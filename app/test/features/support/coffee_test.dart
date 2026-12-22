@@ -109,8 +109,8 @@ void main() {
       find.byKey(const Key('coffee-chip-lb_coffee_small')),
       findsOneWidget,
     );
-    expect(find.text('\$1.99'), findsOneWidget);
-    expect(find.text('\$9.99'), findsOneWidget);
+    expect(find.text(r'$1.99'), findsOneWidget);
+    expect(find.text(r'$9.99'), findsOneWidget);
     expect(find.byKey(const Key('coffee-receipts')), findsNothing);
 
     await tester.tap(find.byKey(const Key('coffee-buy')));
@@ -151,7 +151,7 @@ void main() {
 
   testWidgets('pending says processing, never purchased (§6)', (tester) async {
     final gateway = FakeBillingGateway(
-      buyScript: [PurchaseEvent(PurchaseOutcome.pending)],
+      buyScript: [const PurchaseEvent(PurchaseOutcome.pending)],
     );
     final svc = (await openCoffee(
       tester,
@@ -173,7 +173,7 @@ void main() {
 
   testWidgets('a cancelled tip is silent (§6)', (tester) async {
     final gateway = FakeBillingGateway(
-      buyScript: [PurchaseEvent(PurchaseOutcome.canceled)],
+      buyScript: [const PurchaseEvent(PurchaseOutcome.canceled)],
     );
     await openCoffee(
       tester,

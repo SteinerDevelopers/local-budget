@@ -35,7 +35,7 @@ library;
 export 'src/bill_heuristics.dart';
 export 'src/category_hints.dart';
 export 'src/civil.dart'
-    show epochDay, addCivilDays, isoFromEpochDay, daysInMonth;
+    show addCivilDays, daysInMonth, epochDay, isoFromEpochDay;
 export 'src/clock.dart';
 export 'src/currency.dart';
 export 'src/dedupe.dart';

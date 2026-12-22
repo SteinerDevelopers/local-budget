@@ -20,11 +20,10 @@ import 'dart:io' show File;
 import 'package:core/core.dart';
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
-
-import '../../design/money_display.dart';
-import '../../design/tokens.dart';
-import '../manage/icon_registry.dart';
-import 'day_label.dart';
+import 'package:local_budget/design/money_display.dart';
+import 'package:local_budget/design/tokens.dart';
+import 'package:local_budget/features/ledger/day_label.dart';
+import 'package:local_budget/features/manage/icon_registry.dart';
 
 /// E5 §6: the minimal transaction detail — E1 specced it (§2.3) and never
 /// shipped it; here it is the one honest home for the manual-rate field a
@@ -164,7 +163,8 @@ class _Attachment extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = store, r = ref;
+    final s = store;
+    final r = ref;
     if (s == null || r == null || !AttachmentStore.isSafeRel(r)) {
       return const SizedBox.shrink();
     }

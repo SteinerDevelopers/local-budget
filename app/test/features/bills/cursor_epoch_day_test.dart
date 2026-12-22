@@ -36,7 +36,7 @@ void main() {
         epochDayOf(DateTime.utc(2026, 3, 7)),
         epochDayOf(DateTime.utc(2026, 10, 31)),
         epochDayOf(DateTime.utc(2026, 12, 31)),
-        epochDayOf(DateTime.utc(2027, 1, 1)),
+        epochDayOf(DateTime.utc(2027)),
       ]) {
         final stored = dayFromEpoch(day).millisecondsSinceEpoch;
         expect(storedEpochDay(stored), day);

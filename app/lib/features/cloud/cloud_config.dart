@@ -117,7 +117,7 @@ class CloudConfigStore {
 
   Future<void> save(List<CloudDestination> destinations) async {
     await _file.parent.create(recursive: true);
-    final enc = const JsonEncoder.withIndent('  ');
+    const enc = JsonEncoder.withIndent('  ');
     await _file.writeAsString(
       enc.convert([for (final d in destinations) d.toJson()]),
     );

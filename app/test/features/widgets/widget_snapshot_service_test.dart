@@ -134,7 +134,6 @@ void main() {
       currencyCode: 'USD',
     );
     await repo.setBudget(
-      categoryId: null, // the overall target row
       yearMonth: '2026-11',
       limitMinor: 50000,
       currencyCode: 'USD',
@@ -188,13 +187,12 @@ void main() {
     final acc = await repo.defaultAccount();
     await repo.addTransaction(
       accountId: acc.id,
-      date: DateTime(2026, 12, 1),
+      date: DateTime(2026, 12),
       amount: Money(500, usd),
       source: TransactionSource.manual,
-      categoryId: null,
     );
     final json = await rolling.buildSnapshot();
-    final s = decodeWidgetSnapshot(utf8.encode(json) as dynamic);
+    final s = decodeWidgetSnapshot(utf8.encode(json));
     expect(s.yearMonth, '2026-12');
     expect(s.spentMinor, 500);
     rolling.stop();

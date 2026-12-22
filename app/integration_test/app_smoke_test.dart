@@ -45,7 +45,7 @@ void main() {
     // Await the real async main to completion: file-backed DB open,
     // seeding and the notification bootstrap (#35) all happen before
     // runApp, and a fixed yield is not enough on a cold-booted emulator.
-    await tester.runAsync(() => app.main());
+    await tester.runAsync(app.main);
     await settle(tester);
 
     final now = DateTime.now();
@@ -134,7 +134,7 @@ void main() {
       }
     }
     // A progress row ('$spent / $limit') is on screen either way.
-    expect(find.textContaining(' / \$'), findsWidgets);
+    expect(find.textContaining(r' / $'), findsWidgets);
 
     // A bill due TODAY, paid off through the detail sheet (§2.3). The name
     // is unique per run: the emulator image persists data across pipelines,
@@ -191,7 +191,7 @@ void main() {
     await tester.tap(find.text('Receipts'));
     await settle(tester);
     expect(find.textContaining('Bill: $billName'), findsWidgets);
-    expect(find.text('−\$20.00'), findsWidgets);
+    expect(find.text(r'−$20.00'), findsWidgets);
 
     // E4 #5: the header icon opens Reports on the live month — the KPI
     // strip and donut are computed from what this very journey wrote,

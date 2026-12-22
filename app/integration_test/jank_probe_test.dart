@@ -62,7 +62,7 @@ void main() {
     void collect(List<FrameTiming> batch) => timings.addAll(batch);
     WidgetsBinding.instance.addTimingsCallback(collect);
 
-    await tester.runAsync(() => app.main());
+    await tester.runAsync(app.main);
     await _settle(tester);
 
     // Startup frames below the interaction window would dilute percentiles

@@ -18,8 +18,8 @@
 import 'package:core/core.dart';
 import 'package:flutter/material.dart';
 
-import '../../design/tokens.dart';
-import 'amount_pad.dart';
+import 'package:local_budget/design/tokens.dart';
+import 'package:local_budget/features/quickadd/amount_pad.dart';
 
 /// §2.2 item 2: right-aligned 40 pt tabular value, leading symbol 24 pt
 /// onSurfaceVariant, `0` dimmed until the first digit.
@@ -28,7 +28,7 @@ import 'amount_pad.dart';
 /// in an uncertainty outline (E2 §2.3) — the *display* stays identical, so
 /// the E1 golden of this hero cannot drift.
 class AmountDisplay extends StatelessWidget {
-  const AmountDisplay({super.key, required this.pad, required this.currency});
+  const AmountDisplay({required this.pad, required this.currency, super.key});
 
   final AmountPad pad;
   final Currency currency;

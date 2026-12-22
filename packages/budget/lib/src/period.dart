@@ -79,8 +79,9 @@ final class BudgetPeriod {
       case BudgetPeriodType.monthly:
         final first = _dateFromDay(startDay);
         final prev = DateTime.utc(
-            first.month == 1 ? first.year - 1 : first.year,
-            first.month == 1 ? 12 : first.month - 1);
+          first.month == 1 ? first.year - 1 : first.year,
+          first.month == 1 ? 12 : first.month - 1,
+        );
         return BudgetPeriod._(type, _startDay(type, prev), startDay);
       case BudgetPeriodType.weekly:
         return BudgetPeriod._(type, startDay - 7, startDay);
@@ -105,9 +106,11 @@ final class BudgetPeriod {
   static int _endDay(BudgetPeriodType type, DateTime anchor) {
     switch (type) {
       case BudgetPeriodType.monthly:
-        return dayOf(anchor.month == 12
-            ? DateTime.utc(anchor.year + 1)
-            : DateTime.utc(anchor.year, anchor.month + 1));
+        return dayOf(
+          anchor.month == 12
+              ? DateTime.utc(anchor.year + 1)
+              : DateTime.utc(anchor.year, anchor.month + 1),
+        );
       case BudgetPeriodType.weekly:
         return _startDay(type, anchor) + 7;
       case BudgetPeriodType.yearly:

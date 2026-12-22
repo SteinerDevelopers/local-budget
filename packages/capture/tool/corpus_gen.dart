@@ -94,7 +94,7 @@ void main(List<String> args) {
             'expected': {
               'merchant': r.merchant,
               'date':
-                  '${r.date.year.toString()}-${r.date.month.toString().padLeft(2, '0')}-${r.date.day.toString().padLeft(2, '0')}',
+                  '${r.date.year}-${r.date.month.toString().padLeft(2, '0')}-${r.date.day.toString().padLeft(2, '0')}',
               'totalCents': r.totalCents,
             },
             'lines': r.lines,
@@ -170,9 +170,11 @@ void main(List<String> args) {
     'images': images,
   };
   File('${outDir.path}/manifest.json').writeAsStringSync(
-      '${const JsonEncoder.withIndent('  ').convert(manifest)}\n');
+    '${const JsonEncoder.withIndent('  ').convert(manifest)}\n',
+  );
   stdout.writeln(
-      'wrote ${images.length} images + manifest.json -> ${outDir.path}');
+    'wrote ${images.length} images + manifest.json -> ${outDir.path}',
+  );
 }
 
 /// Paint one receipt into a [w]x[h] portrait PNG (light or dark mode).

@@ -40,12 +40,12 @@ void main() {
       expect(MoneyDisplay.signed(_usd(1240), isExpense: true), '\u2212\$12.40');
       expect(
         MoneyDisplay.signed(_usd(240000), isExpense: false),
-        '+\$2,400.00',
+        r'+$2,400.00',
       );
     });
 
     test('net is plain when >= 0, U+2212 when negative', () {
-      expect(MoneyDisplay.net(_usd(500)), '\$5.00');
+      expect(MoneyDisplay.net(_usd(500)), r'$5.00');
       expect(MoneyDisplay.net(_usd(-500)), '\u2212\$5.00');
       // never the ASCII hyphen from Money.format()
       expect(MoneyDisplay.net(_usd(-500)), isNot(contains('-')));
@@ -56,7 +56,7 @@ void main() {
     final today = DateTime(2026, 11, 2); // Monday
     test('today / yesterday', () {
       expect(DayLabel.of(today, today: today), 'Today');
-      expect(DayLabel.of(DateTime(2026, 11, 1), today: today), 'Yesterday');
+      expect(DayLabel.of(DateTime(2026, 11), today: today), 'Yesterday');
     });
     test('a 23-hour spring-forward day is still one day', () {
       // Europe/Berlin, 2026-03-29 → 30: that civil day is 23 hours long, and
@@ -123,7 +123,7 @@ void main() {
     await tester.pumpWidget(
       _host(
         MediaQuery(
-          data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
+          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
           child: TransactionRow(
             tile: EntryTile(
               id: 1,
@@ -158,7 +158,7 @@ void main() {
     await tester.pumpWidget(
       _host(
         MediaQuery(
-          data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
+          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
           child: Align(
             alignment: Alignment.topLeft,
             child: SizedBox(
@@ -177,7 +177,7 @@ void main() {
     expect(tester.getSize(find.byType(BalanceStrip)).height, 112);
     final strip = tester.getRect(find.byType(BalanceStrip));
     final rects = [
-      for (final v in ['\$2,400.00', '\$657.33', '\$1,742.67'])
+      for (final v in [r'$2,400.00', r'$657.33', r'$1,742.67'])
         tester.getRect(find.text(v)),
     ];
     for (var i = 0; i < rects.length; i++) {
@@ -217,7 +217,7 @@ void main() {
         ),
       ),
     );
-    final amount = tester.widget<Text>(find.text('+\$2,400.00'));
+    final amount = tester.widget<Text>(find.text(r'+$2,400.00'));
     expect(amount.style?.color, AppTheme.light().colorScheme.primary);
     expect(find.text('Salary'), findsOneWidget);
   });
@@ -235,9 +235,9 @@ void main() {
     expect(find.text('INCOME'), findsOneWidget);
     expect(find.text('EXPENSES'), findsOneWidget);
     expect(find.text('NET'), findsOneWidget);
-    expect(find.text('\$2,400.00'), findsOneWidget); // income, unsigned
-    expect(find.text('\$99.50'), findsOneWidget); // expenses, unsigned
-    final net = tester.widget<Text>(find.text('\$2,300.50'));
+    expect(find.text(r'$2,400.00'), findsOneWidget); // income, unsigned
+    expect(find.text(r'$99.50'), findsOneWidget); // expenses, unsigned
+    final net = tester.widget<Text>(find.text(r'$2,300.50'));
     expect(net.style?.color, AppTheme.light().colorScheme.primary);
     expect(tester.getSize(find.byType(BalanceStrip)).height, 56);
   });

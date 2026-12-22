@@ -44,7 +44,7 @@ void main() {
   group('month math', () {
     test('monthRange covers the calendar month exactly', () {
       final r = monthRange('2026-02'); // non-leap
-      expect(dateFromEpochDay(r.fromDays), DateTime.utc(2026, 2, 1));
+      expect(dateFromEpochDay(r.fromDays), DateTime.utc(2026, 2));
       expect(dateFromEpochDay(r.toDays), DateTime.utc(2026, 2, 28));
       final leap = monthRange('2028-02');
       expect(dateFromEpochDay(leap.toDays), DateTime.utc(2028, 2, 29));
@@ -83,7 +83,7 @@ void main() {
         expect(tx.source, TransactionSource.cameraScan);
         expect(tx.dateDays, epochDayOf(DateTime(2026, 11, 2)));
         // merchant de-duplicated by name
-        final merchant = await (db.select(db.merchants)).getSingle();
+        final merchant = await db.select(db.merchants).getSingle();
         expect(merchant.name, 'Corner Store');
         expect(tx.merchantId, merchant.id);
       },
@@ -95,7 +95,7 @@ void main() {
           .insert(
             TransactionsCompanion.insert(
               accountId: await cashAccount(),
-              dateDays: epochDayOf(DateTime(2026, 11, 1)),
+              dateDays: epochDayOf(DateTime(2026, 11)),
               amountMinor: 100,
               currencyCode: 'USD',
               source: TransactionSource.manual,
@@ -159,7 +159,7 @@ void main() {
       await tx('-2.00'); // refund
       await repo.addTransaction(
         accountId: acc,
-        date: DateTime(2026, 12, 1),
+        date: DateTime(2026, 12),
         amount: Money.tryParse('999.00', Currency.resolve('USD'))!,
         source: TransactionSource.manual,
       );
@@ -348,7 +348,7 @@ void main() {
                 currencyCode: 'USD',
               ),
             );
-        final row = (await db.select(db.lineItems).getSingle());
+        final row = await db.select(db.lineItems).getSingle();
         expect(row.name, 'Latte');
         expect(row.transactionId, txId);
       },

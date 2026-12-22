@@ -1,0 +1,10 @@
+rules:
+  - id: no-print-in-lib
+    pattern: print(...)
+    message: "print() in lib/ — use a logging framework or debugPrint"
+    languages: [dart]
+    severity: INFO
+    paths:
+      include:
+        - app/lib/**
+        - packages/*/lib/**

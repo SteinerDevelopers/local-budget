@@ -62,7 +62,7 @@ void main() {
     () => DynamicLibrary.open('libsqlite3.so.0'),
   );
 
-  final isPro = appFlavor == AppFlavor.pro;
+  const isPro = appFlavor == AppFlavor.pro;
   final usd = Currency.resolve('USD');
   final now = DateTime.now();
 
@@ -126,7 +126,7 @@ void main() {
     );
     await repo.addTransaction(
       accountId: acc.id,
-      date: DateTime(now.year, now.month, 1),
+      date: DateTime(now.year, now.month),
       amount: Money(200000, usd),
       source: TransactionSource.manual,
       categoryId: pay,

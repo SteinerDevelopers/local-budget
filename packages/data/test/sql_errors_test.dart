@@ -25,8 +25,8 @@ library;
 import 'dart:ffi';
 
 import 'package:data/data.dart';
-import 'package:sqlite3/sqlite3.dart';
 import 'package:sqlite3/open.dart' as sqlite3_open;
+import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -95,7 +95,7 @@ void main() {
 
   test('a NOT NULL violation is NOT a conflict (#81)', () {
     final e = raise(
-      () => db.execute("INSERT INTO pk_t (id, v, c) VALUES (3, NULL, 5)"),
+      () => db.execute('INSERT INTO pk_t (id, v, c) VALUES (3, NULL, 5)'),
     );
     expect(e.resultCode, 19);
     expect(e.extendedResultCode, 1299);

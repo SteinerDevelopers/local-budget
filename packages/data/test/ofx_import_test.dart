@@ -99,7 +99,7 @@ void main() {
       expect(credit.isIncome, isTrue);
       expect(credit.minor, 245000);
       // DTPOSTED with time + bracketed tz still resolves to one day.
-      expect(credit.date, DateTime.utc(2026, 11, 1));
+      expect(credit.date, DateTime.utc(2026, 11));
     });
 
     test('a DTPOSTED that is not a calendar day refuses the file', () {
@@ -130,7 +130,7 @@ void main() {
       // The guard is a calendar check, not a format narrowing: 20261101 with
       // hours, minutes and an offset is a real day and must not be refused.
       final s = parseOfx(bankOfx);
-      expect(s.transactions[1].date, DateTime.utc(2026, 11, 1));
+      expect(s.transactions[1].date, DateTime.utc(2026, 11));
       expect(s.transactions.length, 2);
     });
 
@@ -177,7 +177,7 @@ void main() {
 
     test('empty statement is refused', () {
       final s = bankOfx.replaceAll(
-        RegExp(r'<STMTTRN>.*?</STMTTRN>', dotAll: true),
+        RegExp('<STMTTRN>.*?</STMTTRN>', dotAll: true),
         '',
       );
       expect(() => parseOfx(s), throwsA(isA<OfxFormatException>()));

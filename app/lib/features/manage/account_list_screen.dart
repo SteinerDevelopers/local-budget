@@ -18,14 +18,14 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 
-import 'account_edit_sheet.dart';
+import 'package:local_budget/features/manage/account_edit_sheet.dart';
 
 /// Account management (issue #64): active accounts by default; archived ones
 /// only behind the `account-show-archived` toggle. There is no stream for
 /// accounts, so the list loads once and re-loads after every mutation via
 /// [setState].
 class AccountListScreen extends StatefulWidget {
-  const AccountListScreen({super.key, required this.repository});
+  const AccountListScreen({required this.repository, super.key});
 
   final LedgerRepository repository;
 

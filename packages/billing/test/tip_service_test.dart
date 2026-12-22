@@ -49,10 +49,10 @@ void main() {
     test('three coffees with store prices', () async {
       final catalog = await tips.catalog();
       expect(catalog.map((p) => p.id), TipService.coffeeProducts);
-      expect(catalog.first.price, '\$1.99');
+      expect(catalog.first.price, r'$1.99');
     });
 
-    test('store unreachable is the caller\'s §6 state', () async {
+    test("store unreachable is the caller's §6 state", () async {
       final g = FakeBillingGateway(productsThrow: true);
       final t = TipService(gateway: g, kv: kv);
       await expectLater(t.catalog(), throwsStateError);
@@ -81,7 +81,9 @@ void main() {
         const PurchaseEvent(
           PurchaseOutcome.purchased,
           purchase: PurchaseInfo(
-              productId: 'lb_coffee_medium', purchaseToken: 'tok-late'),
+            productId: 'lb_coffee_medium',
+            purchaseToken: 'tok-late',
+          ),
         ),
       );
       await Future<void>.delayed(Duration.zero);
@@ -128,7 +130,9 @@ void main() {
         const PurchaseEvent(
           PurchaseOutcome.purchased,
           purchase: PurchaseInfo(
-              productId: 'lb_coffee_small', purchaseToken: 'tok-x'),
+            productId: 'lb_coffee_small',
+            purchaseToken: 'tok-x',
+          ),
         ),
       );
       expect((await first).outcome, PurchaseOutcome.purchased);
@@ -145,7 +149,9 @@ void main() {
         const PurchaseEvent(
           PurchaseOutcome.purchased,
           purchase: PurchaseInfo(
-              productId: 'lb_coffee_small', purchaseToken: 'tok-again'),
+            productId: 'lb_coffee_small',
+            purchaseToken: 'tok-again',
+          ),
         ),
       );
       await Future<void>.delayed(Duration.zero);

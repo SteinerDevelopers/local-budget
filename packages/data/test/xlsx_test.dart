@@ -37,7 +37,7 @@ void main() {
     test('writes every required OOXML part', () {
       final parts = unzip(
         encodeXlsx([
-          XlsxSheet(
+          const XlsxSheet(
             'Summary',
             rows: [
               ['a', 1],
@@ -63,10 +63,10 @@ void main() {
     test('sheet order and names survive the round trip', () {
       final parts = unzip(
         encodeXlsx([
-          XlsxSheet('Summary'),
-          XlsxSheet('Months'),
-          XlsxSheet('Categories'),
-          XlsxSheet('Transactions'),
+          const XlsxSheet('Summary'),
+          const XlsxSheet('Months'),
+          const XlsxSheet('Categories'),
+          const XlsxSheet('Transactions'),
         ]),
       );
       expect(
@@ -85,7 +85,7 @@ void main() {
     test('inline strings, numbers and skipped nulls keep A1 references', () {
       final sheet = unzip(
         encodeXlsx([
-          XlsxSheet(
+          const XlsxSheet(
             'S',
             rows: [
               ['Café & "Sons" <x>', 12, null],
@@ -126,18 +126,21 @@ void main() {
     });
 
     test('an empty ledger still produces a readable workbook', () {
-      final parts = unzip(encodeXlsx([XlsxSheet('Summary')]));
+      final parts = unzip(encodeXlsx([const XlsxSheet('Summary')]));
       expect(parts['xl/worksheets/sheet1.xml'], contains('<sheetData>'));
       expect(parts['xl/workbook.xml'], contains('name="Summary"'));
     });
 
     test('illegal workbooks are rejected', () {
       expect(() => encodeXlsx(const []), throwsArgumentError);
-      expect(() => encodeXlsx([XlsxSheet('Bad [name]')]), throwsArgumentError);
-      expect(() => encodeXlsx([XlsxSheet('')]), throwsArgumentError);
+      expect(
+        () => encodeXlsx([const XlsxSheet('Bad [name]')]),
+        throwsArgumentError,
+      );
+      expect(() => encodeXlsx([const XlsxSheet('')]), throwsArgumentError);
       expect(() => encodeXlsx([XlsxSheet('a' * 32)]), throwsArgumentError);
       expect(
-        () => encodeXlsx([XlsxSheet('Dup'), XlsxSheet('Dup')]),
+        () => encodeXlsx([const XlsxSheet('Dup'), const XlsxSheet('Dup')]),
         throwsArgumentError,
       );
     });
@@ -145,7 +148,7 @@ void main() {
     test('unsupported cell types are rejected', () {
       expect(
         () => encodeXlsx([
-          XlsxSheet(
+          const XlsxSheet(
             'S',
             rows: [
               [Object()],

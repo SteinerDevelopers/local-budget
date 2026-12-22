@@ -18,7 +18,7 @@
 import 'package:billing/billing.dart';
 import 'package:flutter/material.dart';
 
-import '../../design/tokens.dart';
+import 'package:local_budget/design/tokens.dart';
 
 /// E6 §5 coffee sheet: three chips, one button, one thank-you. The copy is
 /// load-bearing — it says out loud that tips unlock nothing (§0 invariant),
@@ -44,7 +44,7 @@ Future<void> showCoffeeSheet(
 }
 
 class CoffeeSheet extends StatefulWidget {
-  const CoffeeSheet({super.key, required this.tips});
+  const CoffeeSheet({required this.tips, super.key});
 
   /// Null (host tests, goldens, stores without billing) ⇒ the honest
   /// explanation instead of a dead end — the Manage-screen idiom.
@@ -179,7 +179,7 @@ class _CoffeeSheetState extends State<CoffeeSheet> {
             const SizedBox(height: 4),
             Text(
               'Everything you use today stays free. Tips keep the lights '
-              'on — they don\'t unlock anything.',
+              "on — they don't unlock anything.",
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
@@ -206,7 +206,7 @@ class _CoffeeSheetState extends State<CoffeeSheet> {
               Text(
                 _receipts.length == 1
                     ? 'You bought me a coffee once. Thank you.'
-                    : 'You\'ve bought me ${_receipts.length} coffees. '
+                    : "You've bought me ${_receipts.length} coffees. "
                           'Thank you.',
                 key: const Key('coffee-receipts'),
                 style: Theme.of(context).textTheme.bodySmall,

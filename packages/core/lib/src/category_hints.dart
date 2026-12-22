@@ -15,7 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-import 'receipt.dart';
+import 'package:core/src/receipt.dart';
 
 /// E12 §2: deterministic merchant-text → built-in-category suggestions for
 /// the import preview. Pure function over strings — no database, no context:

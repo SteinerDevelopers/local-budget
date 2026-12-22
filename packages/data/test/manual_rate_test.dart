@@ -102,7 +102,7 @@ void main() {
       amount: Money(1000, Currency.resolve('EUR')),
       source: TransactionSource.manual,
       baseCurrencyCode: 'USD',
-      fxRate: 2.0, // wrong-on-purpose
+      fxRate: 2, // wrong-on-purpose
     );
     await repo.setManualRate(id: id, fxRate: 1.1);
     final row = await (db.select(

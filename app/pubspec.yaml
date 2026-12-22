@@ -79,6 +79,7 @@ dev_dependencies:
   # app's own code never imports http (the FxService lives in data).
   http: ^1.5.0
   flutter_lints: ^6.0.0
+  very_good_analysis: ^10.3.0
 
 # pdf 3.12.0 caps archive at <4.1.0, yet the image release it pulls calls
 # ZLibDecoder.decodeLazy, which only archive >=4.5 ships — this override is

@@ -49,10 +49,9 @@ void main() {
     String currency = 'USD',
   }) => repo.addTransaction(
     accountId: accountId,
-    date: date ?? DateTime(2026, 6, 1),
+    date: date ?? DateTime(2026, 6),
     amount: Money(minor, Currency.resolve(currency)),
     source: TransactionSource.manual,
-    isIncome: false,
     categoryId: categoryId,
   );
 
@@ -128,7 +127,7 @@ void main() {
 
       final rows = await rowsFor(id);
       expect(rows.length, 2);
-      expect(rows.fold(0, (int s, r) => s + r.amountMinor), 4000);
+      expect(rows.fold(0, (s, r) => s + r.amountMinor), 4000);
     });
 
     test('unarchiving puts it back in the default list', () async {
@@ -209,7 +208,7 @@ void main() {
         );
         expect((await db.select(db.transactions).get()).length, rowsBefore);
         expect(
-          (await rowsFor(keeper)).fold(0, (int s, r) => s + r.amountMinor),
+          (await rowsFor(keeper)).fold(0, (s, r) => s + r.amountMinor),
           700,
         );
       },
@@ -296,7 +295,7 @@ void main() {
         final backIds = back.map((r) => r.id).toList()..sort();
         final wanted = [t1, t2]..sort();
         expect(backIds, wanted);
-        expect(back.fold(0, (int s, r) => s + r.amountMinor), 4000);
+        expect(back.fold(0, (s, r) => s + r.amountMinor), 4000);
         final items = await db.select(db.lineItems).get();
         expect(items.length, 1);
         expect(items.single.transactionId, t1);
@@ -337,7 +336,7 @@ void main() {
         final goal = await repo.addGoal(name: 'Holiday', currencyCode: 'USD');
         await repo.addTransaction(
           accountId: funding,
-          date: DateTime(2026, 6, 1),
+          date: DateTime(2026, 6),
           amount: Money(900, Currency.resolve('USD')),
           source: TransactionSource.manual,
           categoryId: c,

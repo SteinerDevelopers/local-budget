@@ -17,8 +17,11 @@
 
 import 'package:core/core.dart';
 import 'package:flutter/material.dart';
-
-import '../../design/money_display.dart';
+import 'package:local_budget/design/money_display.dart';
+import 'package:local_budget/features/ledger/balance_strip.dart'
+    show BalanceStrip;
+import 'package:local_budget/features/ledger/transaction_row.dart'
+    show TransactionRow;
 
 /// Direction of a ledger movement. Presentation-side projection of a stored
 /// transaction; the drift row lands in #17 and maps onto these.

@@ -25,7 +25,7 @@ import 'package:core/core.dart';
 import 'package:data/data.dart'
     show LedgerE1, LedgerRepository, monthRange, yearMonthOf;
 
-import '../budgets/budgets_service.dart';
+import 'package:local_budget/features/budgets/budgets_service.dart';
 
 /// E7c §4.2 — Dart half of the widget pipeline: build the aggregates-only
 /// snapshot and hand it to [WidgetSnapshotService.sink]; the native bridge

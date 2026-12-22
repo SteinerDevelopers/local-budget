@@ -15,9 +15,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+import 'package:data/src/database.dart';
 import 'package:drift/drift.dart' show QueryRow;
-
-import 'database.dart';
 
 /// E5 §7 — the boot health probe, plus the WAL checkpoint that keeps
 /// snapshots honest.
@@ -107,7 +106,7 @@ class DbIntegrity {
       // that are then left unenforced.
       final declaring = await db
           .customSelect(
-            "SELECT COUNT(*) AS n FROM sqlite_master "
+            'SELECT COUNT(*) AS n FROM sqlite_master '
             "WHERE type = 'table' AND sql LIKE '%REFERENCES%'",
           )
           .get();

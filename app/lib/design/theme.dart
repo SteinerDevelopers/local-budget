@@ -17,7 +17,7 @@
 
 import 'package:flutter/material.dart';
 
-import 'tokens.dart';
+import 'package:local_budget/design/tokens.dart';
 
 /// M3 themes from the single spec seed (design doc §3: "Dark mode: same spec,
 /// no alternate palette; M3 dark scheme from the seed").

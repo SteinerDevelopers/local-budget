@@ -15,11 +15,10 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+import 'package:core/core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_budget/features/capture/adapters/gemini_nano_structurer.dart';
-
-import 'package:core/core.dart';
 
 /// The hermetic Tier-3 contract: the adapter is only a channel + the pure
 /// llm_json parser, so a mocked `localbudget/capture` handler exercises the
@@ -126,7 +125,7 @@ void main() {
     );
     await pumpEventQueue();
     await structurer.structure(Uint8List(9), const ['TOTAL 4.20']);
-    final prompt = (asked.last.arguments['text'] as String);
+    final prompt = asked.last.arguments['text'] as String;
     expect(prompt, contains('TOTAL 4.20'));
     expect(prompt, contains('amountCents'));
     expect(asked.last.arguments['image'], isA<Uint8List>());

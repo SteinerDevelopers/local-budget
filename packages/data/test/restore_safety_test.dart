@@ -24,14 +24,13 @@
 // memory at once, so one oversized file on the device meant an OOM during the
 // very backup the user was running to protect themselves.
 import 'dart:ffi';
-
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:core/core.dart';
 import 'package:data/data.dart';
-import 'package:sqlite3/sqlite3.dart';
 import 'package:sqlite3/open.dart' as sqlite3_open;
+import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -63,7 +62,7 @@ void main() {
     final a = await repo.createAccount(name: 'Cash', currencyCode: 'USD');
     await repo.addTransaction(
       accountId: a,
-      date: DateTime(2026, 11, 1),
+      date: DateTime(2026, 11),
       amount: Money(cents, usd),
       source: TransactionSource.manual,
       merchant: merchant,

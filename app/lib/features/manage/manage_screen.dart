@@ -23,34 +23,32 @@ import 'package:core/core.dart';
 import 'package:data/data.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-
-import '../../design/tokens.dart';
-import '../../flavor.dart';
-import '../../version.dart';
-import '../../undo_window.dart';
-import '../capture/capture_services.dart';
+import 'package:local_budget/design/tokens.dart';
+import 'package:local_budget/features/capture/capture_services.dart';
 import 'package:local_budget/features/cloud/cloud_backup_screen.dart';
 import 'package:local_budget/features/cloud/cloud_hub.dart';
-import '../help/help_screen.dart';
-import '../import/import_wizard_screen.dart';
-
-import '../support/coffee_sheet.dart';
-import '../support/get_pro_page.dart';
-import '../support/transfer.dart';
-import 'account_list_screen.dart';
-import 'base_currency_sheet.dart';
-import 'category_list_screen.dart';
-import 'integrity_banner.dart';
-import 'io.dart';
-import 'passphrase_sheet.dart';
+import 'package:local_budget/features/help/help_screen.dart';
+import 'package:local_budget/features/import/import_wizard_screen.dart';
+import 'package:local_budget/features/manage/account_list_screen.dart';
+import 'package:local_budget/features/manage/base_currency_sheet.dart';
+import 'package:local_budget/features/manage/category_list_screen.dart';
+import 'package:local_budget/features/manage/integrity_banner.dart';
+import 'package:local_budget/features/manage/io.dart';
+import 'package:local_budget/features/manage/passphrase_sheet.dart';
+import 'package:local_budget/features/support/coffee_sheet.dart';
+import 'package:local_budget/features/support/get_pro_page.dart';
+import 'package:local_budget/features/support/transfer.dart';
+import 'package:local_budget/flavor.dart';
+import 'package:local_budget/undo_window.dart';
+import 'package:local_budget/version.dart';
 
 /// Spec §2.4: Manage is a plain list — Categories, Base currency, About &
 /// help. No cards, no sections; rows are 64pt touch targets (§3). E5 §1
 /// adds the Data section under one header — the app's only file-boundary.
 class ManageScreen extends StatefulWidget {
   const ManageScreen({
-    super.key,
     required this.repository,
+    super.key,
     this.fx,
     this.integrity,
     this.db,
@@ -222,7 +220,7 @@ class _ManageScreenState extends State<ManageScreen> {
             leading: const Icon(Icons.category_outlined),
             title: const Text('Categories'),
             onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(
+              MaterialPageRoute<void>(
                 builder: (_) =>
                     CategoryListScreen(repository: widget.repository),
               ),
@@ -232,7 +230,7 @@ class _ManageScreenState extends State<ManageScreen> {
             leading: const Icon(Icons.account_balance_wallet_outlined),
             title: const Text('Accounts'),
             onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(
+              MaterialPageRoute<void>(
                 builder: (_) =>
                     AccountListScreen(repository: widget.repository),
               ),
@@ -445,7 +443,8 @@ class _ManageScreenState extends State<ManageScreen> {
     String what,
     Future<void> Function(AppDatabase db, Directory docs) flow,
   ) async {
-    final db = widget.db, docs = widget.docsDir;
+    final db = widget.db;
+    final docs = widget.docsDir;
     if (db == null || docs == null) {
       _snack('$what needs the real app.');
       return;
@@ -553,7 +552,8 @@ class _ManageScreenState extends State<ManageScreen> {
   });
 
   Future<void> _restoreFromBackup() async {
-    final db = widget.db, restore = widget.restore;
+    final db = widget.db;
+    final restore = widget.restore;
     if (db == null || restore == null) {
       _snack('Restoring needs the real app.');
       return;
@@ -687,7 +687,9 @@ class _ManageScreenState extends State<ManageScreen> {
   /// path a file restore uses — transfer is not a second, sneakier destructive
   /// flow (E6 §3: the confirm stays, restore stays the only one).
   Future<void> _transferFromFree() async {
-    final db = widget.db, restore = widget.restore, t = widget.transfer;
+    final db = widget.db;
+    final restore = widget.restore;
+    final t = widget.transfer;
     if (db == null || restore == null || t == null) {
       _snack('Transferring needs the real app.');
       return;

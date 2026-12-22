@@ -19,7 +19,7 @@ import 'dart:convert';
 
 import 'package:core/core.dart' show AppClock, Currency;
 
-import 'csv_import.dart';
+import 'package:data/src/csv_import.dart';
 
 /// One row parsed out of a photographed / PDF-text bank or card statement
 /// (E11, e11-document-import.md §3). Maps 1:1 onto `CsvPreviewRow` on the
@@ -89,7 +89,8 @@ final class StatementLayout {
     try {
       final j = jsonDecode(stored);
       if (j is! Map) return null;
-      final dc = j['dc'], df = j['df'];
+      final dc = j['dc'];
+      final df = j['df'];
       if (dc is! bool || df is! bool) return null;
       return StatementLayout(decimalComma: dc, dayFirst: df);
     } on FormatException {
@@ -292,7 +293,8 @@ class StatementLines {
     if (glued) return t;
     final p = RegExp(r'^(\d{1,2})[/.](\d{1,2})$').firstMatch(t);
     if (p != null) {
-      final a = int.parse(p.group(1)!), b = int.parse(p.group(2)!);
+      final a = int.parse(p.group(1)!);
+      final b = int.parse(p.group(2)!);
       final datePlausible =
           (a >= 1 && a <= 12 && b >= 1 && b <= 31) ||
           (b >= 1 && b <= 12 && a >= 1 && a <= 31);
@@ -306,7 +308,8 @@ class StatementLines {
   /// once is a contradiction no parser should paper over — unless a saved
   /// per-issuer profile settles it (e12 §3).
   static (bool commaDecimal, bool dotDecimal) _styleProbe(List<String> lines) {
-    var commaDecimal = false, dotDecimal = false;
+    var commaDecimal = false;
+    var dotDecimal = false;
     for (final line in lines) {
       // Dates are not amounts: `05.12.2026` would fake a dot-decimal and
       // `05,12` a comma-decimal, contradicting each other on any European
@@ -314,12 +317,14 @@ class StatementLines {
       final masked = _maskDates(line);
       for (final m in _numTokenRe.allMatches(masked)) {
         final t = m.group(0)!;
-        final comma = t.lastIndexOf(','), dot = t.lastIndexOf('.');
+        final comma = t.lastIndexOf(',');
+        final dot = t.lastIndexOf('.');
         if (comma >= 0 && dot >= 0) {
-          if (comma > dot)
+          if (comma > dot) {
             commaDecimal = true;
-          else
+          } else {
             dotDecimal = true;
+          }
         } else if (comma >= 0) {
           if (t.length - comma - 1 < 3) commaDecimal = true;
         } else if (dot >= 0) {
@@ -372,9 +377,10 @@ class StatementLines {
     // bare-pair branch could match (`20.00`), but month 20 does not exist —
     // calling that a date would mask a real amount (e12 §5 item lines).
     for (final dm in _dateRe.allMatches(line)) {
-      if (!_plausibleDate(dm.group(0)!)) continue;
-      dateToken = dm.group(0)!;
-      masked = line.replaceRange(dm.start, dm.end, '~' * dateToken.length);
+      final token = dm.group(0)!;
+      if (!_plausibleDate(token)) continue;
+      dateToken = token;
+      masked = line.replaceRange(dm.start, dm.end, '~' * token.length);
       break;
     }
     final amounts = <_Amount>[];
@@ -430,7 +436,7 @@ class StatementLines {
     return _LineShape(
       dateToken: dateToken,
       amounts: amounts,
-      hasLetters: RegExp(r'[A-Za-zÀ-ÿ]{3,}').hasMatch(line),
+      hasLetters: RegExp('[A-Za-zÀ-ÿ]{3,}').hasMatch(line),
     );
   }
 
@@ -456,7 +462,7 @@ class StatementLines {
   /// either day/month order. Day-first documents (31.12.) stay plausible;
   /// `20.00`, `80.00`, `24.60` do not and keep their amount meaning.
   static bool _plausibleDate(String t) {
-    final p = [for (final s in t.split(RegExp(r'[/.-]'))) int.tryParse(s)];
+    final p = [for (final s in t.split(RegExp('[/.-]'))) int.tryParse(s)];
     if (p.any((e) => e == null)) return false;
     final n = p.cast<int>();
     bool month(int v) => v >= 1 && v <= 12;
@@ -475,10 +481,11 @@ class StatementLines {
   /// Day-first vs month-first for slash dates: document vote from values
   /// above 12 in year-ful dates; no evidence keeps `MM/dd` (US statements).
   static bool _dayFirst(List<String> lines) {
-    var dayVotes = 0, monthVotes = 0;
+    var dayVotes = 0;
+    var monthVotes = 0;
     for (final l in lines) {
       for (final m in _dateRe.allMatches(l)) {
-        final parts = m.group(0)!.split(RegExp(r'[/.-]'));
+        final parts = m.group(0)!.split(RegExp('[/.-]'));
         if (parts.length != 3) continue;
         final y = int.tryParse(parts[2]);
         if (y == null || y < 1000) continue; // year-less pair proves nothing
@@ -502,11 +509,12 @@ class StatementLines {
     if (iso != null) {
       d = parseDateWithFormat(token, 'yyyy-MM-dd');
     } else {
-      final parts = token.split(RegExp(r'[/.-]')).map(int.parse).toList();
+      final parts = token.split(RegExp('[/.-]')).map(int.parse).toList();
       if (parts.isEmpty) return null;
       final yearful = parts.length == 3;
       final y = yearful ? parts[2] : null;
-      final a = parts[0], b = parts[1];
+      final a = parts[0];
+      final b = parts[1];
       // >12 proves the side; otherwise the document vote decides.
       final (day, month) = a > 12
           ? (a, b)
@@ -545,7 +553,7 @@ class StatementLines {
   /// their year carried from the previous row (an inference) and go amber.
   static bool _hasYearOnPaper(String token) {
     if (RegExp(r'^\d{4}-\d{1,2}-\d{1,2}$').hasMatch(token)) return true;
-    final parts = token.split(RegExp(r'[/.-]'));
+    final parts = token.split(RegExp('[/.-]'));
     return parts.length == 3 && (int.tryParse(parts[2]) ?? 0) >= 1000;
   }
 

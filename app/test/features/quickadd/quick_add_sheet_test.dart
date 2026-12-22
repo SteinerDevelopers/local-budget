@@ -28,11 +28,11 @@ const _cats = [
   CategoryOption(2, 'Rent', Icons.home_outlined),
   CategoryOption(3, 'Salary', Icons.south_west, isIncome: true),
 ];
-final _usd = Currency.resolve('USD');
+final Currency _usd = Currency.resolve('USD');
 
 void main() {
   late NewEntry? result;
-  int manageTaps = 0;
+  var manageTaps = 0;
 
   /// Host app whose button opens the sheet exactly like the Ledger will (#17);
   /// the awaited pop value lands in [result].
@@ -96,7 +96,7 @@ void main() {
       );
       expect(seg.selected, {EntryKind.expense});
       expect(amountText(tester), '0'); // placeholder, not a keypad press
-      expect(find.text('\$'), findsOneWidget); // currency symbol
+      expect(find.text(r'$'), findsOneWidget); // currency symbol
       expectSaveEnabled(tester, false);
       // no system keyboard anywhere: the amount is not a TextField
       expect(find.byType(TextField), findsNothing);

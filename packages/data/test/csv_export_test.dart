@@ -105,7 +105,7 @@ void main() {
     });
 
     test('decode tolerates CRLF, bare LF, quoted newlines, blank lines', () {
-      final text = 'a,b\r\nc,d\n\r\n"e\nf",g\r\n';
+      const text = 'a,b\r\nc,d\n\r\n"e\nf",g\r\n';
       expect(decodeCsv(text), [
         ['a', 'b'],
         ['c', 'd'],
@@ -149,7 +149,7 @@ void main() {
       );
       await repo.addTransaction(
         accountId: a,
-        date: DateTime(2026, 11, 1),
+        date: DateTime(2026, 11),
         amount: Money.tryParse('2000', Currency.resolve('USD'))!,
         source: TransactionSource.manual,
         isIncome: true,

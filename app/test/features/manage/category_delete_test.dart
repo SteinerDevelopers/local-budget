@@ -209,13 +209,13 @@ void main() {
     // Before #71 no fixture ever reached the rule or budget line in the
     // singular, and the two singular pins that did exist asserted the
     // dialog's own grammar mistake — so agreement had no test at all.
-    final groceries = await seedLedger(kept: 1, future: 1);
+    final groceries = await seedLedger();
     await repo.addRule(
       name: 'Groceries top-up',
       amountMinor: 5000,
       currencyCode: 'USD',
       frequency: 'weekly',
-      start: DateTime(2099, 1, 1),
+      start: DateTime(2099),
       nextDue: DateTime(2099, 1, 8),
       dayOfWeek: 3,
       categoryId: groceries.id,
@@ -303,7 +303,7 @@ void main() {
     // movedOnly: past entries only, so nothing falls and the closer stays
     // out — the ruling replaced that sentence, it did not attach it to every
     // delete. The dialog still says what moved.
-    final groceries = await seedLedger(kept: 1, future: 0);
+    final groceries = await seedLedger(future: 0);
     await openSheet(tester, groceries);
     await openDeleteDialog(tester);
     expect(find.textContaining('This cannot be undone.'), findsNothing);
@@ -328,7 +328,7 @@ void main() {
 
   testWidgets('confirm deletes exactly once and the rebuilt stream loses '
       'the row', (tester) async {
-    await seedLedger(kept: 1, future: 0);
+    await seedLedger(future: 0);
     await tester.pumpWidget(
       MaterialApp(home: CategoryListScreen(repository: repo)),
     );
@@ -356,7 +356,7 @@ void main() {
     // The ruling's whole point: the destructive default stays, so the bar
     // must offer the way back — and the offer has to be real, which means
     // asserting the rows, not just the widget.
-    await seedLedger(kept: 1, future: 1);
+    await seedLedger();
     await tester.pumpWidget(
       MaterialApp(home: CategoryListScreen(repository: repo)),
     );

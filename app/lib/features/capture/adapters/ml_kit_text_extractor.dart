@@ -18,10 +18,9 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
-
 import 'package:capture/capture.dart' show TextExtractor;
 import 'package:core/core.dart' show OcrLineAssembly, OcrWord;
+import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:path_provider/path_provider.dart';
 

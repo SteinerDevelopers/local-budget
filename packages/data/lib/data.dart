@@ -26,7 +26,6 @@ export 'package:drift/drift.dart' show Value;
 
 // E7b own-cloud transport (naming grammar, retention, WebDAV client).
 export 'cloud/cloud.dart';
-
 export 'src/attachment_store.dart';
 export 'src/backup.dart';
 export 'src/backup_crypto.dart'
@@ -35,9 +34,9 @@ export 'src/backup_crypto.dart'
         BackupFormatTooNewException,
         BackupPassphraseException,
         backupDefaultKdfIterations,
-        backupMagic,
         backupFormatVersion,
-        backupHeaderBytes;
+        backupHeaderBytes,
+        backupMagic;
 export 'src/converters.dart';
 export 'src/csv_codec.dart';
 export 'src/csv_import.dart';
@@ -46,10 +45,10 @@ export 'src/export_csv.dart';
 export 'src/fx_service.dart';
 export 'src/integrity.dart';
 export 'src/ledger_repository.dart';
-export 'src/sql_errors.dart' show isUniqueConflict;
 export 'src/ofx_import.dart';
 export 'src/report_workbook.dart';
 export 'src/restore_gate.dart';
+export 'src/sql_errors.dart' show isUniqueConflict;
 export 'src/statement_lines.dart';
 export 'src/tables.dart';
 export 'src/xlsx.dart';

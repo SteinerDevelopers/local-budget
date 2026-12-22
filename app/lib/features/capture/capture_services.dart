@@ -21,7 +21,7 @@ import 'package:capture/capture.dart';
 import 'package:core/core.dart';
 import 'package:data/data.dart';
 
-import 'capture_intake.dart';
+import 'package:local_budget/features/capture/capture_intake.dart';
 
 /// External share / open-with ingest (§5, decision 5): the first shared
 /// image/PDF goes to Review, the rest get the "one at a time" snackbar.

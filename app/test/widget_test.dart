@@ -96,7 +96,7 @@ void main() {
   testWidgets('cold month: header, zero strip, empty state (§2.1)', (
     tester,
   ) async {
-    final (db: db, repo: repo) = freshRepo();
+    final (:db, :repo) = freshRepo();
     try {
       await repo.ensureDefaults();
       await pumpApp(tester, repo);
@@ -115,7 +115,7 @@ void main() {
   testWidgets('QuickAdd saves a row, the strip updates, warm reopen (§2.2)', (
     tester,
   ) async {
-    final (db: db, repo: repo) = freshRepo();
+    final (:db, :repo) = freshRepo();
     try {
       await repo.ensureDefaults();
       await pumpApp(tester, repo);
@@ -148,7 +148,7 @@ void main() {
   testWidgets('swipe deletes with SnackBar Undo that restores (§2.1)', (
     tester,
   ) async {
-    final (db: db, repo: repo) = freshRepo();
+    final (:db, :repo) = freshRepo();
     try {
       await repo.ensureDefaults();
       await pumpApp(tester, repo);
@@ -191,7 +191,7 @@ void main() {
   testWidgets('a failed Undo says so and puts the offer back (#72, #75)', (
     tester,
   ) async {
-    final (db: db, repo: repo) = freshRepo();
+    final (:db, :repo) = freshRepo();
     try {
       await repo.ensureDefaults();
       await pumpApp(tester, repo);
@@ -243,7 +243,7 @@ void main() {
   testWidgets('a raced second tap is not called a failure (#75)', (
     tester,
   ) async {
-    final (db: db, repo: repo) = freshRepo();
+    final (:db, :repo) = freshRepo();
     try {
       await repo.ensureDefaults();
       await pumpApp(tester, repo);
@@ -287,7 +287,7 @@ void main() {
   testWidgets('income entries sum apart from expenses (§2.1 strip)', (
     tester,
   ) async {
-    final (db: db, repo: repo) = freshRepo();
+    final (:db, :repo) = freshRepo();
     try {
       await repo.ensureDefaults();
       final foodId = (await repo.categories(income: false)).first.id;
@@ -310,7 +310,7 @@ void main() {
       expect(find.text(r'$50.00'), findsOneWidget); // expenses
       expect(find.text(r'$2,350.00'), findsOneWidget); // net stays positive
       // Signed amounts on the rows: +income primary, −expense onSurface.
-      expect(find.text('+\$2,400.00'), findsOneWidget);
+      expect(find.text(r'+$2,400.00'), findsOneWidget);
       expect(find.text('\u2212\$50.00'), findsOneWidget);
     } finally {
       await db.close();

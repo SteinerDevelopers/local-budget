@@ -33,12 +33,12 @@ void main() {
       'VERA BRADLEY',
       'STORE #1120',
       '02 Nov 2026  3:44 PM',
-      'SCARF LUCY \$24.00',
-      'TOTE POPPY \$39.50',
-      'SUBTOTAL \$63.50',
-      'SALES TAX \$5.33',
-      'Total Amount:        \$68.83',
-      'VISA 1234 \$68.83',
+      r'SCARF LUCY $24.00',
+      r'TOTE POPPY $39.50',
+      r'SUBTOTAL $63.50',
+      r'SALES TAX $5.33',
+      r'Total Amount:        $68.83',
+      r'VISA 1234 $68.83',
       'THANK YOU FOR SHOPPING WITH US!',
     ]);
     expect(r?.amount.minorUnits, 6883);
@@ -47,26 +47,26 @@ void main() {
   test('ocr column split: label line then amount line', () {
     final r = h().guessTotal([
       'VERA BRADLEY',
-      'SUBTOTAL \$63.50',
-      'SALES TAX \$5.33',
+      r'SUBTOTAL $63.50',
+      r'SALES TAX $5.33',
       'Total Amount:',
-      '\$68.83',
+      r'$68.83',
       'THANK YOU!',
     ]);
     expect(r?.amount.minorUnits, 6883);
   });
 
   test('colon glued to amount', () {
-    final r = h().guessTotal(['Total Amount:\$68.83', 'THANK YOU']);
+    final r = h().guessTotal([r'Total Amount:$68.83', 'THANK YOU']);
     expect(r?.amount.minorUnits, 6883);
   });
 
   test('total above tender block (tendered/change must not win)', () {
     final r = h().guessTotal([
-      'Total Amount: \$68.83',
-      'TENDERED \$68.83',
-      'CASH BACK \$0.00',
-      'CHANGE \$0.00',
+      r'Total Amount: $68.83',
+      r'TENDERED $68.83',
+      r'CASH BACK $0.00',
+      r'CHANGE $0.00',
     ]);
     expect(r?.amount.minorUnits, 6883);
   });

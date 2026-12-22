@@ -106,17 +106,17 @@ void main() {
           db.execute(ddl);
         }
         db.execute(
-          "INSERT INTO accounts (name, currency_code, created_at_ms) "
+          'INSERT INTO accounts (name, currency_code, created_at_ms) '
           "VALUES ('Cash', 'USD', 1)",
         );
         db.execute("INSERT INTO categories (name) VALUES ('Food')");
         db.execute(
-          "INSERT INTO budgets (category_id, year_month, limit_minor, "
+          'INSERT INTO budgets (category_id, year_month, limit_minor, '
           "currency_code) VALUES (1, '2026-11', 25000, 'USD')",
         );
         db.execute(
-          "INSERT INTO transactions (account_id, category_id, date_days, "
-          "amount_minor, currency_code, source) "
+          'INSERT INTO transactions (account_id, category_id, date_days, '
+          'amount_minor, currency_code, source) '
           "VALUES (1, 1, 20760, 1234, 'USD', 'manual')",
         );
         db.dispose();

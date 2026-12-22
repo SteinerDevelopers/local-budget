@@ -83,7 +83,7 @@ void main() {
       );
     });
     test('slug with dashes parses time from the fixed tail', () {
-      final name = 'localbudget-kitchen-nas-20260309-0705.lzbak';
+      const name = 'localbudget-kitchen-nas-20260309-0705.lzbak';
       expect(parseBackupObjectTime(name), DateTime.utc(2026, 3, 9, 7, 5));
     });
   });

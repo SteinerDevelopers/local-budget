@@ -22,12 +22,18 @@
 /// a tip.
 library;
 
+import 'package:billing/billing.dart' show TipService;
+import 'package:billing/src/tip_service.dart' show TipService;
+
 /// A catalog entry as the coffee sheet renders it. [price] is the
 /// store-localized string straight from billing (never recomputed — §4.5
 /// honesty).
 class BillingProduct {
-  const BillingProduct(
-      {required this.id, required this.title, required this.price});
+  const BillingProduct({
+    required this.id,
+    required this.title,
+    required this.price,
+  });
 
   final String id;
   final String title;

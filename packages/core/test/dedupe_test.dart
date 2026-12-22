@@ -20,10 +20,11 @@ import 'package:test/test.dart';
 
 void main() {
   DedupeKey k(int account, String date, int amount) => DedupeKey.of(
-      accountId: account,
-      date: DateTime.parse(date),
-      amountMinor: amount,
-      currencyCode: 'USD');
+        accountId: account,
+        date: DateTime.parse(date),
+        amountMinor: amount,
+        currencyCode: 'USD',
+      );
 
   group('classify', () {
     test('exact duplicate flagged (already in ledger)', () {
@@ -37,8 +38,10 @@ void main() {
       final d = Dedupeer(existing: {});
       final rows = ['a', 'b'];
       final res = d.classify(rows, (r) => k(1, '2026-03-15', 1050));
-      expect(res.map((r) => r.verdict),
-          [DedupeVerdict.fresh, DedupeVerdict.duplicateExact]);
+      expect(
+        res.map((r) => r.verdict),
+        [DedupeVerdict.fresh, DedupeVerdict.duplicateExact],
+      );
     });
 
     test('same amount ±1 day = suspect (surfaced, not dropped)', () {
@@ -75,7 +78,6 @@ void main() {
     test('the far edge of the window is really probed', () {
       final d = Dedupeer(
         existing: {k(7, '2026-10-27', 2500)},
-        suspectDayWindow: 2,
       );
       final res = d.classify(['x'], (r) => k(7, '2026-10-25', 2500));
       expect(res.single.verdict, DedupeVerdict.duplicateSuspect);
@@ -84,7 +86,6 @@ void main() {
     test('and so is the near edge, both directions', () {
       final back = Dedupeer(
         existing: {k(7, '2026-10-23', 2500)},
-        suspectDayWindow: 2,
       );
       expect(
         back.classify(['x'], (r) => k(7, '2026-10-25', 2500)).single.verdict,
@@ -92,7 +93,6 @@ void main() {
       );
       final out = Dedupeer(
         existing: {k(7, '2026-10-22', 2500)},
-        suspectDayWindow: 2,
       );
       expect(
         out.classify(['x'], (r) => k(7, '2026-10-25', 2500)).single.verdict,

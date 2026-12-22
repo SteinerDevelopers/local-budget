@@ -20,6 +20,8 @@
 /// wrong in either direction is a data-loss bug: treating a real failure as a
 /// conflict silently writes less than the user approved, while treating a
 /// conflict as fatal kills a batch over one row.
+library;
+
 import 'package:sqlite3/sqlite3.dart' show SqliteException;
 
 /// A UNIQUE / PRIMARY KEY conflict, and only that (#81).

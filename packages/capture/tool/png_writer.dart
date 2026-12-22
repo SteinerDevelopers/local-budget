@@ -68,7 +68,7 @@ Uint8List encodePng(Pixmap pixmap) {
     raw.addByte(0); // filter: None
     raw.add(pixmap.pixels.sublist(y * stride, (y + 1) * stride));
   }
-  final idat = ZLibEncoder(level: 6).convert(raw.takeBytes());
+  final idat = ZLibEncoder().convert(raw.takeBytes());
 
   final out = BytesBuilder();
   out.add(const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);

@@ -15,13 +15,13 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-import 'currency.dart';
-import 'heuristics.dart';
-import 'civil.dart';
-import 'money.dart';
-import 'payee_sanity.dart';
-import 'receipt.dart';
-import 'clock.dart';
+import 'package:core/src/civil.dart';
+import 'package:core/src/clock.dart';
+import 'package:core/src/currency.dart';
+import 'package:core/src/heuristics.dart';
+import 'package:core/src/money.dart';
+import 'package:core/src/payee_sanity.dart';
+import 'package:core/src/receipt.dart';
 
 /// Recurrence suggested by document text. Mirrors the frequencies the rule
 /// engine (E3) actually stores; since e12 §1 the engine knows biweekly and
@@ -360,8 +360,8 @@ class BillDraft {
   /// NOTICE` — are document titles, not payees.
   static final RegExp _paperTitleRe = RegExp(
     r"^[A-Z][A-Z0-9&'\-\s]*"
-    r"\b(?:STATEMENT|NOTICE|INVOICE|SUMMARY|REMINDER|SUMMONS"
-    r"|HANDOUT|WORKSHEET)\b"
+    r'\b(?:STATEMENT|NOTICE|INVOICE|SUMMARY|REMINDER|SUMMONS'
+    r'|HANDOUT|WORKSHEET)\b'
     r"[A-Z0-9&'\-\s]*$",
   );
 
@@ -379,7 +379,7 @@ class BillDraft {
   /// section of someone else's paper.
   static final RegExp _sectionHeadingRe = RegExp(
     r'^\s*(?:IMPORTANT DATES|MESSAGE CENTER|INTEREST CALCULATION'
-    r'|(?:PAYMENT|ACCOUNT|CUSTOMER|CONTACT|BILLING|ACTIVITY|TRANSACTION)'
+    '|(?:PAYMENT|ACCOUNT|CUSTOMER|CONTACT|BILLING|ACTIVITY|TRANSACTION)'
     r'\s+(?:INFORMATION|INQUIRIES|DETAILS|HISTORY|SUMMARY))\s*$',
     caseSensitive: false,
   );
@@ -440,7 +440,7 @@ class BillDraft {
         for (var j = i + 1; j <= i + 4 && j < lines.length; j++) {
           final nxt = lines[j].trim();
           if (nxt.isEmpty) continue;
-          final int? maxWords = j > i + 1 ? 4 : null;
+          final maxWords = j > i + 1 ? 4 : null;
           if (_nameish(nxt, maxWords: maxWords)) {
             tail = nxt;
             break;
@@ -539,7 +539,8 @@ class BillDraft {
       token.trim(),
     );
     if (m != null) {
-      final a = int.parse(m.group(1)!), b = int.parse(m.group(2)!);
+      final a = int.parse(m.group(1)!);
+      final b = int.parse(m.group(2)!);
       var y = int.parse(m.group(3)!);
       if (y < 100) y += 2000;
       // Values above 12 disambiguate; otherwise day-first is the calmer
@@ -581,7 +582,8 @@ class BillDraft {
     // Year-less numeric pair (`05/09`), same >12 rule.
     m = RegExp(r'^(\d{1,2})[/.-](\d{1,2})$').firstMatch(token.trim());
     if (m != null && yearFallback != null) {
-      final a = int.parse(m.group(1)!), b = int.parse(m.group(2)!);
+      final a = int.parse(m.group(1)!);
+      final b = int.parse(m.group(2)!);
       final (day, month) = a > 12
           ? (a, b)
           : b > 12
@@ -665,11 +667,11 @@ class BillDraft {
       r'|\d{1,2}[/.-]\d{1,2}(?![\d/.-])'
       // Real month names with a word boundary: a loose `[JFMASOND]` class
       // reads the D of "DATE" as December and swallows the digits after it.
-      r'|(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?'
-      r'|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?'
+      '|(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?'
+      '|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?'
       r'|Nov(?:ember)?|Dec(?:ember)?)(?![a-z])\.?,?\s*\d{1,2}(?:,?\s*\d{4})?'
       r'|\d{1,2}\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May'
-      r'|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?'
+      '|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?'
       r'|Nov(?:ember)?|Dec(?:ember)?)(?![a-z])\.?(?:,?\s*\d{4})?',
       caseSensitive: false,
     );
@@ -680,7 +682,7 @@ class BillDraft {
     return tok?.trim();
   }
 
-  static final List<String> _months = const [
+  static const List<String> _months = [
     'january',
     'february',
     'march',

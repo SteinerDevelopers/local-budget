@@ -103,7 +103,7 @@ void main() {
   testWidgets('KPI strip counts engine-scope spend, income and net', (
     tester,
   ) async {
-    final (db: db, repo: repo) = freshRepo();
+    final (:db, :repo) = freshRepo();
     final food = await repo.addCategory('Food');
     final pay = await repo.addCategory('Pay', isIncome: true);
     await spend(repo, catId: food, date: thisMonth, minor: 12000);
@@ -122,8 +122,8 @@ void main() {
     expect(kpiValue('kpi-income', Money(30000, usd).format()), findsOne);
     expect(kpiValue('kpi-net', Money(10000, usd).format()), findsOne);
     // Current month → run-rate tile, never the per-day tile (§2.1).
-    expect(find.byKey(Key('kpi-pacing')), findsOne);
-    expect(find.byKey(Key('kpi-daily-avg')), findsNothing);
+    expect(find.byKey(const Key('kpi-pacing')), findsOne);
+    expect(find.byKey(const Key('kpi-daily-avg')), findsNothing);
     expect(find.text('On pace for'), findsOne);
 
     await db.close();
@@ -132,7 +132,7 @@ void main() {
   testWidgets('donut shows the month total and drills into a category', (
     tester,
   ) async {
-    final (db: db, repo: repo) = freshRepo();
+    final (:db, :repo) = freshRepo();
     final food = await repo.addCategory('Food');
     final rent = await repo.addCategory('Rent');
     await spend(repo, catId: food, date: thisMonth, minor: 12000);
@@ -148,7 +148,7 @@ void main() {
 
     // The key sits on the center Text itself, so read its data.
     expect(
-      tester.widget<Text>(find.byKey(Key('donut-total'))).data,
+      tester.widget<Text>(find.byKey(const Key('donut-total'))).data,
       Money(20500, usd).format(),
     );
 
@@ -156,7 +156,7 @@ void main() {
     // the first (largest, Food) slice for sure; the ring spans radii
     // 52..104 around the chart center.
     final center = tester.getCenter(find.byType(PieChart));
-    final r = 78.0;
+    const r = 78.0;
     await tester.tapAt(center + Offset(r * math.sin(0.2), -r * math.cos(0.2)));
     await settle(tester);
 
@@ -184,7 +184,7 @@ void main() {
   });
 
   testWidgets('top merchants list shows spend and row counts', (tester) async {
-    final (db: db, repo: repo) = freshRepo();
+    final (:db, :repo) = freshRepo();
     final food = await repo.addCategory('Food');
     await spend(
       repo,
@@ -209,7 +209,7 @@ void main() {
 
     expect(find.textContaining('Food Co'), findsOne);
     expect(find.text('${Money(7500, usd).format()} · 2'), findsOne);
-    expect(find.byKey(Key('merchants-empty')), findsNothing);
+    expect(find.byKey(const Key('merchants-empty')), findsNothing);
 
     await db.close();
   });
@@ -217,7 +217,7 @@ void main() {
   testWidgets('the stepper walks back; the future is not navigable', (
     tester,
   ) async {
-    final (db: db, repo: repo) = freshRepo();
+    final (:db, :repo) = freshRepo();
     final food = await repo.addCategory('Food');
     await spend(repo, catId: food, date: prevMonth, minor: prevDays * 1000);
     await pumpReports(tester, repo);
@@ -225,26 +225,26 @@ void main() {
     // At the current month the forward chevron is dead (§2.1).
     expect(find.text(monthTitle(monthIndexOf(now))), findsOne);
     expect(
-      tester.widget<IconButton>(find.byKey(Key('month-next'))).onPressed,
+      tester.widget<IconButton>(find.byKey(const Key('month-next'))).onPressed,
       isNull,
     );
     // This month has no spend: honest empty states on both cards (§2.1).
-    expect(find.byKey(Key('donut-empty')), findsOne);
+    expect(find.byKey(const Key('donut-empty')), findsOne);
     expect(
       find.text('Merchant stats fill in as you scan or import.'),
       findsOne,
     );
 
-    await tester.tap(find.byKey(Key('month-prev')));
+    await tester.tap(find.byKey(const Key('month-prev')));
     await settle(tester);
 
     expect(find.text(monthTitle(monthIndexOf(now) - 1)), findsOne);
     expect(
-      tester.widget<IconButton>(find.byKey(Key('month-next'))).onPressed,
+      tester.widget<IconButton>(find.byKey(const Key('month-next'))).onPressed,
       isNotNull,
     );
     // A past month swaps the run-rate for the per-day average (§2.1).
-    expect(find.byKey(Key('kpi-daily-avg')), findsOne);
+    expect(find.byKey(const Key('kpi-daily-avg')), findsOne);
     expect(kpiValue('kpi-daily-avg', Money(1000, usd).format()), findsOne);
 
     await db.close();
@@ -253,7 +253,7 @@ void main() {
   testWidgets('service maps merchants and period for loadMonth', (
     tester,
   ) async {
-    final (db: db, repo: repo) = freshRepo();
+    final (:db, :repo) = freshRepo();
     final food = await repo.addCategory('Food');
     await spend(
       repo,

@@ -65,7 +65,7 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('type a draft and hold the door for the kill', (tester) async {
-    await tester.runAsync(() => app.main());
+    await tester.runAsync(app.main);
     // Cold start needs real wall-clock room (~5 s to first interaction
     // on this panel); fake settling outruns it.
     await tester.runAsync(

@@ -117,7 +117,7 @@ Uint8List backupBuildHeader({
   out[5] = backupFormatVersion;
   out.setRange(6, 6 + salt.length, salt);
   final bd = ByteData.sublistView(out, 22, 26);
-  bd.setUint32(0, iterations, Endian.big);
+  bd.setUint32(0, iterations);
   out.setRange(26, 38, nonce);
   return out;
 }
@@ -143,7 +143,7 @@ Uint8List backupBuildHeader({
     bytes,
     22,
     26,
-  ).getUint32(0, Endian.big);
+  ).getUint32(0);
   if (iterations < _minIterations || iterations > _maxIterations) {
     throw const BackupFormatException('implausible KDF iterations');
   }

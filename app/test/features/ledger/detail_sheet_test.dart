@@ -20,9 +20,8 @@
 // through the ledger's Undo path (the sheet never deletes by itself).
 //
 // Same drift rules as manage_test.dart: db.close() INSIDE the test body.
-import 'dart:ffi';
-
 import 'dart:async';
+import 'dart:ffi';
 
 import 'package:core/core.dart';
 import 'package:data/data.dart';

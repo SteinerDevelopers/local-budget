@@ -17,7 +17,7 @@
 
 import 'package:flutter/material.dart';
 
-import 'help_articles.dart';
+import 'package:local_budget/features/help/help_articles.dart';
 
 /// The Help section: a searchable list plus one reading page per article.
 /// Full-screen instead of a sheet because reading beats scrolling a modal,
@@ -91,7 +91,7 @@ class _HelpScreenState extends State<HelpScreen> {
 /// One article, plain readable column. Public so the golden harness can
 /// render exactly this page.
 class HelpArticlePage extends StatelessWidget {
-  const HelpArticlePage({super.key, required this.article});
+  const HelpArticlePage({required this.article, super.key});
 
   final HelpArticle article;
 

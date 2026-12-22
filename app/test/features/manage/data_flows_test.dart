@@ -242,7 +242,7 @@ void _main() {
         final cash = await r.repo.defaultAccount();
         await r.repo.addTransaction(
           accountId: cash.id,
-          date: DateTime(2026, 11, 1),
+          date: DateTime(2026, 11),
           amount: Money(475, Currency.resolve('USD')),
           merchant: 'Coffee Shop',
           source: TransactionSource.manual,
@@ -281,7 +281,7 @@ void _main() {
         );
         await r.repo.addTransaction(
           accountId: cash.id,
-          date: DateTime(2026, 11, 1),
+          date: DateTime(2026, 11),
           amount: Money(475, Currency.resolve('USD')),
           merchant: 'Cash Only',
           source: TransactionSource.manual,
@@ -731,7 +731,7 @@ void _main() {
 
   group('document import (E11 §5)', () {
     // ≥ kStatementMinRows date+amount lines, no bill signature.
-    final statementLines = const [
+    const statementLines = [
       '12/01/2026 CORNER MARKET 24.60 1,204.60',
       '12/03/2026 SALARY CREDIT 2,400.00 3,604.60',
       '12/05/2026 UTILITY AUTO PAY 84.00 3,520.60',
@@ -899,7 +899,7 @@ void _main() {
           repo: r.repo,
           db: r.db,
           docs: r.docs,
-          capture: docServices(lines: const []),
+          capture: docServices(),
         );
         await openDocument(tester, 'Photos');
         expect(

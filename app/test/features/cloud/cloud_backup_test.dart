@@ -48,7 +48,7 @@ class _FakeTarget implements CloudTarget {
           name: e.key.substring(relPath.length + 1),
           path: e.key,
           size: e.value.length,
-          modified: DateTime.utc(2026, 10, 1),
+          modified: DateTime.utc(2026, 10),
         ),
   ];
 
@@ -90,7 +90,7 @@ void main() {
     sqlite3_open.OperatingSystem.linux,
     () => DynamicLibrary.open('libsqlite3.so.0'),
   );
-  final isPro = appFlavor == AppFlavor.pro;
+  const isPro = appFlavor == AppFlavor.pro;
 
   late Directory tmp;
   late MemoryCloudSecretStore store;
@@ -104,7 +104,6 @@ void main() {
     hub = CloudHub(
       config: CloudConfigStore(File('${tmp.path}/cloud-destinations.json')),
       secrets: store,
-      profileName: 'default',
       targets: (d, pw) => target,
     );
   });
@@ -323,7 +322,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.byKey(Key('restore-notes.txt')), findsNothing);
+    expect(find.byKey(const Key('restore-notes.txt')), findsNothing);
     // A deeper entry is named by its path under the folder, not by its last
     // segment — the parser's `name` would have read just `stray.bin`.
     expect(
@@ -333,7 +332,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.byKey(Key('version-sub/stray.bin')), findsNothing);
+    expect(find.byKey(const Key('version-sub/stray.bin')), findsNothing);
 
     await tester.tap(find.byKey(Key('drop-${_objHour(3, 12)}')));
     await tester.pumpAndSettle();

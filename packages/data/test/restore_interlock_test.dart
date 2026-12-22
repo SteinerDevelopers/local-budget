@@ -61,7 +61,7 @@ void main() {
       final acc = await r.createAccount(name: 'Cash', currencyCode: 'USD');
       await r.addTransaction(
         accountId: acc,
-        date: DateTime(2026, 11, 1),
+        date: DateTime(2026, 11),
         amount: Money.tryParse('1.00', Currency.resolve('USD'))!,
         source: TransactionSource.manual,
         merchant: name,
@@ -131,11 +131,7 @@ void main() {
       () {
         final f = File('${root.path}/${RestoreGate.fileName}');
         final dead =
-            DateTime.now()
-                .subtract(const Duration(hours: 3))
-                .millisecondsSinceEpoch
-                .toString() +
-            ' dead-process';
+            '${DateTime.now().subtract(const Duration(hours: 3)).millisecondsSinceEpoch} dead-process';
         f.writeAsStringSync(dead);
 
         final gate = RestoreGate(root);
@@ -226,7 +222,7 @@ void main() {
       // POSIX only, which is what every pipeline runner in this project is;
       // on a host without `ln` the exit-code expectation below fails loudly
       // rather than passing quietly.
-      final witness = File('${dbPath}.witness');
+      final witness = File('$dbPath.witness');
       final linked = Process.runSync('ln', [dbPath, witness.path]);
       expect(linked.exitCode, 0, reason: linked.stderr.toString());
       await applyRestore(backup, dbPath: dbPath, root: root);

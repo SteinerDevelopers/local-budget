@@ -29,13 +29,12 @@ import 'package:core/core.dart' show AppClock, Currency, Money;
 // declarations, which a `show` clause would hide.
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
-
-import '../../design/tokens.dart';
-import '../manage/icon_registry.dart';
-import '../quickadd/amount_display.dart';
-import '../quickadd/amount_pad.dart';
-import '../quickadd/keypad.dart';
-import 'goals_service.dart';
+import 'package:local_budget/design/tokens.dart';
+import 'package:local_budget/features/goals/goals_service.dart';
+import 'package:local_budget/features/manage/icon_registry.dart';
+import 'package:local_budget/features/quickadd/amount_display.dart';
+import 'package:local_budget/features/quickadd/amount_pad.dart';
+import 'package:local_budget/features/quickadd/keypad.dart';
 
 Future<String?> showGoalDetail(
   BuildContext context, {
@@ -105,7 +104,7 @@ class _GoalDetailSheetState extends State<_GoalDetailSheet> {
     final line = _line;
     final fraction = line.fraction;
     return SizedBox(
-      height: math.max(520.0, MediaQuery.sizeOf(context).height * 0.72),
+      height: math.max(520, MediaQuery.sizeOf(context).height * 0.72),
       child: Padding(
         // Deposit/Withdraw are the sheet's last row — clear the nav bar
         // strip (Tokens.sheetBottomInset; 2026-11-04 pm second wave).
@@ -358,7 +357,7 @@ class _AmountSheetState extends State<_AmountSheet> {
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SizedBox(
-        height: math.max(440.0, MediaQuery.sizeOf(context).height * 0.5),
+        height: math.max(440, MediaQuery.sizeOf(context).height * 0.5),
         child: Padding(
           // Fixed-height box under a keyboard-lift: nav-bar clearance
           // belongs INSIDE the box (bill_editor grammar). The keypad

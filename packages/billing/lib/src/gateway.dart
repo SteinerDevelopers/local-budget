@@ -24,7 +24,11 @@
 /// from the installed SKU (`FeatureFlags.pro`), never from billing.
 library;
 
-import 'models.dart';
+import 'package:billing/billing.dart' show FakeBillingGateway;
+
+import 'package:billing/src/fake_gateway.dart' show FakeBillingGateway;
+
+import 'package:billing/src/models.dart';
 
 abstract class BillingGateway {
   /// Idempotent connect; failures throw — callers degrade per §6.

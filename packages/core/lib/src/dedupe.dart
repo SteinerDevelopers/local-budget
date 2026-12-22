@@ -15,7 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-import 'civil.dart';
+import 'package:core/src/civil.dart';
 
 /// Statement-import dedupe (decision 3: CSV + OFX import in v1, free).
 ///
@@ -75,17 +75,19 @@ class DedupeResult<T> {
 }
 
 class Dedupeer {
+  Dedupeer({required this.existing, this.suspectDayWindow = 2})
+      : assert(suspectDayWindow >= 0);
+
   /// Exact keys already present in the ledger.
   final Set<DedupeKey> existing;
 
   /// ± days tolerance for *suspect* (surfaced, never auto-dropped).
   final int suspectDayWindow;
 
-  Dedupeer({required this.existing, this.suspectDayWindow = 2})
-      : assert(suspectDayWindow >= 0);
-
   List<DedupeResult<T>> classify<T>(
-      Iterable<T> incoming, DedupeKey Function(T) keyOf) {
+    Iterable<T> incoming,
+    DedupeKey Function(T) keyOf,
+  ) {
     final seenThisBatch = <DedupeKey>{};
     return [
       for (final item in incoming)

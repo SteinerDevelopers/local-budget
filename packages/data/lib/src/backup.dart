@@ -26,13 +26,12 @@ import 'dart:typed_data';
 
 import 'package:archive/archive_io.dart';
 import 'package:core/core.dart';
+import 'package:data/src/attachment_store.dart';
+import 'package:data/src/backup_crypto.dart';
+import 'package:data/src/database.dart';
+import 'package:data/src/integrity.dart';
+import 'package:data/src/restore_gate.dart';
 import 'package:sqlite3/sqlite3.dart';
-
-import 'attachment_store.dart';
-import 'backup_crypto.dart';
-import 'database.dart';
-import 'integrity.dart';
-import 'restore_gate.dart';
 
 /// Passphrase for the E6 §3 free→paid *transfer snapshot*: one pipeline, one
 /// envelope, zero plaintext special-casing. It is obfuscation, not a secret
@@ -73,8 +72,10 @@ class BackupManifest {
     if (raw is! Map) {
       throw const BackupFormatException('manifest is not an object');
     }
-    final v = raw['appVersion'], s = raw['schemaVersion'];
-    final c = raw['createdAt'], a = raw['attachmentCount'];
+    final v = raw['appVersion'];
+    final s = raw['schemaVersion'];
+    final c = raw['createdAt'];
+    final a = raw['attachmentCount'];
     if (v is! String || s is! int || c is! String || a is! int) {
       throw const BackupFormatException('manifest fields malformed');
     }
@@ -415,7 +416,7 @@ Future<RestoreSafety> _applyRestoreStaged(
   if (live.existsSync()) live.copySync(dbCopy);
 
   // 3. Write the incoming attachments beside the live tree, then swap.
-  final dirName = AttachmentStore.dirName;
+  const dirName = AttachmentStore.dirName;
   final dir = Directory('${root.path}/$dirName');
   final incoming = Directory('${root.path}/$dirName.new');
   if (incoming.existsSync()) incoming.deleteSync(recursive: true);

@@ -19,7 +19,7 @@ import 'package:core/core.dart' show Currency;
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 
-import '../../undo_window.dart';
+import 'package:local_budget/undo_window.dart';
 
 /// Account edit sheet (issue #64): rename field + Archive/Unarchive + Delete.
 ///

@@ -25,7 +25,9 @@ import 'package:test/test.dart';
 void main() {
   // USD base, fixed clock — same harness as heuristics_test.dart.
   ReceiptHeuristics heur() => ReceiptHeuristics(
-      currency: Currency.find('USD')!, now: DateTime.utc(2026, 11, 3));
+        currency: Currency.find('USD')!,
+        now: DateTime.utc(2026, 11, 3),
+      );
 
   group('OcrLineAssembly', () {
     OcrWord w(String t, double x, double y, {double h = 20}) =>
@@ -34,25 +36,26 @@ void main() {
     test('splits label/amount columns back into visual lines', () {
       final lines = OcrLineAssembly.assemble([
         w('TOTAL', 30, 102),
-        w('\$42.50', 220, 100), // same visual line, right column
+        w(r'$42.50', 220, 100), // same visual line, right column
         w('TAX', 30, 80),
         w('3.10', 210, 79),
       ]);
-      expect(lines, ['TAX 3.10', 'TOTAL \$42.50']);
+      expect(lines, ['TAX 3.10', r'TOTAL $42.50']);
     });
 
     test('tolerance follows median word height, not a magic constant', () {
       // Tall 60px glyphs: centers 25px apart are still one line.
       final lines = OcrLineAssembly.assemble([
         w('TOTAL', 30, 100, h: 60),
-        w('\$5.00', 200, 125, h: 60),
+        w(r'$5.00', 200, 125, h: 60),
       ]);
-      expect(lines, ['TOTAL \$5.00']);
+      expect(lines, [r'TOTAL $5.00']);
       // Same 25px gap with small glyphs: two lines.
       expect(
         OcrLineAssembly.assemble(
-            [w('TOTAL', 30, 100, h: 14), w('\$5.00', 200, 125, h: 14)]),
-        ['TOTAL', '\$5.00'],
+          [w('TOTAL', 30, 100, h: 14), w(r'$5.00', 200, 125, h: 14)],
+        ),
+        ['TOTAL', r'$5.00'],
       );
     });
 
@@ -85,7 +88,7 @@ void main() {
         'MILK 2.00',
         'TOTAL',
         '2 ITEMS', // integer without money look: rejected
-        '\$42.50',
+        r'$42.50',
       ])!;
       expect(t.amount.minorUnits, 4250);
       expect(t.confidence, FieldConfidence.low); // re-joined: demoted

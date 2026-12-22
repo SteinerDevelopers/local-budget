@@ -17,7 +17,7 @@
 
 import 'package:flutter/material.dart';
 
-import '../../undo_window.dart';
+import 'package:local_budget/undo_window.dart';
 
 /// Offline help articles (feasibility §4.1-10, E2 §7). Everything ships in
 /// the binary — search runs over these strings, so "offline" is literal,
@@ -146,13 +146,13 @@ const List<HelpArticle> kHelpArticles = [
       'Rollover is the switch at the bottom of the Budgets screen. '
           'Here '
           'is exactly what it does. With it on, a month you did not '
-          'spend out of passes the leftover along: a badge like +\$20 '
+          r'spend out of passes the leftover along: a badge like +$20 '
           'from Oct means last month’s leftover is part of this '
           'month’s limit. The leftover never grows past your own limit '
-          '— a \$30 budget carries at most \$30, however many good '
+          r'— a $30 budget carries at most $30, however many good '
           'months came before it — and if you overspent, the overshoot '
-          'carries the same way: a \$50 budget finished \$80 over '
-          'starts the next month at −\$30. If a month has no budget for '
+          r'carries the same way: a $50 budget finished $80 over '
+          r'starts the next month at −$30. If a month has no budget for '
           'that category, the carry-along stops there.',
       'Only monthly budgets roll over. A weekly or yearly budget shows '
           'progress for its own period and carries nothing forward. You '
@@ -529,7 +529,7 @@ const List<HelpArticle> kHelpArticles = [
 // back to the old substring test, so odd single letters keep matching the
 // way people expect while typing.
 
-final RegExp _wordPattern = RegExp(r'[a-z0-9]+');
+final RegExp _wordPattern = RegExp('[a-z0-9]+');
 
 /// token → article indices, per field; built lazily from [kHelpArticles].
 final (Map<String, Set<int>>, Map<String, Set<int>>) _index = () {

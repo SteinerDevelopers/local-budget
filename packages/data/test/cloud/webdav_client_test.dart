@@ -191,7 +191,8 @@ void main() {
   });
 
   test('list parses multistatus, skips the folder itself', () async {
-    final a = seed(1, 1), b = seed(2, 2);
+    final a = seed(1, 1);
+    final b = seed(2, 2);
     nas.cols.add('/dav/bk');
     nas.files['/dav/bk/$a'] = List.filled(40, 1);
     nas.files['/dav/bk/$b'] = List.filled(17, 2);
@@ -222,7 +223,7 @@ void main() {
   test('PUT recovers from a transient 500 (partial-upload retry)', () async {
     final t = await connect();
     addTearDown(t.close);
-    final path = '/dav/one.lzbak';
+    const path = '/dav/one.lzbak';
     nas.putFailures[path] = 1; // first attempt 500s, second lands
     await t.client.put('one.lzbak', Uint8List.fromList([1, 2, 3]));
     expect(nas.putAttempts[path], 2);
@@ -232,7 +233,7 @@ void main() {
   test('PUT gives up after the retry budget on hard 500s', () async {
     final t = await connect();
     addTearDown(t.close);
-    final path = '/dav/dead.lzbak';
+    const path = '/dav/dead.lzbak';
     nas.putFailures[path] = 99;
     await expectLater(
       t.client.put('dead.lzbak', Uint8List(4)),

@@ -17,8 +17,12 @@
 
 import 'dart:typed_data';
 
-import 'interfaces.dart';
-import 'pdf_text.dart';
+import 'package:capture/capture.dart' show DocumentRouter;
+
+import 'package:capture/src/document_router.dart' show DocumentRouter;
+
+import 'package:capture/src/interfaces.dart';
+import 'package:capture/src/pdf_text.dart';
 
 /// Outcome of reading one bill/statement document (e11 §2).
 final class DocumentRead {
@@ -162,7 +166,7 @@ class DocumentExtractor {
 
   static List<String> _nonBlank(List<String> lines) => [
         for (final l in lines)
-          if (l.trim().isNotEmpty) l
+          if (l.trim().isNotEmpty) l,
       ];
 
   static int _pageChars(List<String> page) {

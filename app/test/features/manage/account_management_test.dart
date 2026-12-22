@@ -179,10 +179,9 @@ void main() {
       final cat = (await r.repo.categories()).first;
       await r.repo.addTransaction(
         accountId: cash.id,
-        date: DateTime(2026, 6, 1),
+        date: DateTime(2026, 6),
         amount: Money(1000, Currency.resolve('USD')),
         source: TransactionSource.manual,
-        isIncome: false,
         categoryId: cat.id,
       );
       await pumpApp(tester, r.repo);
@@ -222,10 +221,9 @@ void main() {
       final cat = (await r.repo.categories()).first;
       await r.repo.addTransaction(
         accountId: cash.id,
-        date: DateTime(2026, 6, 1),
+        date: DateTime(2026, 6),
         amount: Money(1000, Currency.resolve('USD')),
         source: TransactionSource.manual,
-        isIncome: false,
         categoryId: cat.id,
       );
       await pumpApp(tester, r.repo);
@@ -272,10 +270,9 @@ void main() {
       for (final minor in [1000, 250]) {
         await r.repo.addTransaction(
           accountId: cash.id,
-          date: DateTime(2026, 6, 1),
+          date: DateTime(2026, 6),
           amount: Money(minor, Currency.resolve('USD')),
           source: TransactionSource.manual,
-          isIncome: false,
           categoryId: cat.id,
         );
       }
@@ -297,7 +294,7 @@ void main() {
       final all = await r.db.select(r.db.transactions).get();
       final rows = all.where((t) => t.accountId == cash.id).toList();
       expect(rows.length, 2);
-      expect(rows.fold(0, (int s, t) => s + t.amountMinor), 1250);
+      expect(rows.fold(0, (s, t) => s + t.amountMinor), 1250);
       // The list re-read after Undo — the snack bar outlived the sheet, so
       // without [onChanged] the user would restore rows they cannot see.
       expect(find.text('Cash'), findsOneWidget);

@@ -100,7 +100,7 @@ void main() {
     final r = h().guessTotal([
       'ITEM            QTY    PRICE     TOTAL',
       'Hathaway Tote   -1     180.00    (126.00)',
-      "Baird Hipster   -1      70.00     (70.00)",
+      'Baird Hipster   -1      70.00     (70.00)',
     ]);
     expect(r, isNull);
   });

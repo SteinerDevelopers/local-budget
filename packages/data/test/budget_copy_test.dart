@@ -141,7 +141,7 @@ void main() {
     expect(
       (await repo.budgetsIn('2026-12')).where((b) => b.categoryId == null),
       isEmpty,
-      reason: 'the overall limit is not the previous month\'s to impose',
+      reason: "the overall limit is not the previous month's to impose",
     );
   });
 

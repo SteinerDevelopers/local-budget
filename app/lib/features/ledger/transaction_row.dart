@@ -17,9 +17,9 @@
 
 import 'package:flutter/material.dart';
 
-import '../../design/tokens.dart';
-import 'day_label.dart';
-import 'view_models.dart';
+import 'package:local_budget/design/tokens.dart';
+import 'package:local_budget/features/ledger/day_label.dart';
+import 'package:local_budget/features/ledger/view_models.dart';
 
 /// One transaction (design §2.1): icon, title (+ optional memo), right-aligned
 /// amount. 64 dp row, horizontal padding = space-4. Expense amount is
@@ -29,7 +29,7 @@ import 'view_models.dart';
 /// E5 §6: a foreign row saved without an FX rate gets a quiet amber
 /// "No rate" under the amount; tapping the row opens the detail sheet.
 class TransactionRow extends StatelessWidget {
-  const TransactionRow({super.key, required this.tile, this.onTap});
+  const TransactionRow({required this.tile, super.key, this.onTap});
 
   final EntryTile tile;
   final VoidCallback? onTap;
@@ -131,6 +131,6 @@ class TransactionRow extends StatelessWidget {
 /// row box never outgrows its own text (#48). Below default the rhythm is
 /// deliberately kept — shrinking rows is not what a small-text request means.
 double _heightScale(BuildContext context) {
-  final scale = MediaQuery.textScalerOf(context).scale(1.0);
+  final scale = MediaQuery.textScalerOf(context).scale(1);
   return scale < 1.0 ? 1.0 : scale;
 }

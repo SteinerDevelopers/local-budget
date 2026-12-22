@@ -23,13 +23,13 @@
 // phones (320 dp is a phone, not a torture test).
 import 'package:flutter/material.dart';
 
-import 'tokens.dart';
+import 'package:local_budget/design/tokens.dart';
 
 /// The standard home-panel add bar. `secondary` (usually the document
 /// scanner) is *hidden*, never disabled, when a surface can't offer it —
 /// the same no-dead-end rule the Bills tab shipped with.
 class PanelAddBar extends StatelessWidget {
-  const PanelAddBar({super.key, required this.primary, this.secondary});
+  const PanelAddBar({required this.primary, super.key, this.secondary});
 
   final Widget primary;
   final Widget? secondary;
@@ -54,7 +54,7 @@ class PanelAddBar extends StatelessWidget {
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerRight,
-                  child: secondary!,
+                  child: secondary,
                 ),
               ),
           ],

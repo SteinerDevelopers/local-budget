@@ -27,7 +27,6 @@
 // Keep this file pure Dart + dart:convert: the Kotlin side parses these
 // key names directly (org.json), so renames here are contract breaks the
 // parity tests must catch.
-library;
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -70,6 +69,19 @@ class WidgetSnapshot {
     required this.envelopes,
   });
 
+  factory WidgetSnapshot.fromJson(Map<String, Object?> j) => WidgetSnapshot(
+        updatedAtMs: j['updatedAtMs']! as int,
+        yearMonth: j['yearMonth']! as String,
+        currency: j['currency']! as String,
+        spentMinor: j['spentMinor']! as int,
+        budgetSpentMinor: j['budgetSpentMinor']! as int,
+        budgetLimitMinor: j['budgetLimitMinor']! as int,
+        envelopes: [
+          for (final e in (j['envelopes']! as List))
+            WidgetEnvelope.fromJson(e! as Map<String, Object?>),
+        ],
+      );
+
   final int updatedAtMs;
   final String yearMonth;
   final String currency;
@@ -84,19 +96,6 @@ class WidgetSnapshot {
   /// Per-envelope remaining, sorted remaining-asc (tightest first) by the
   /// writer; the Envelope widget picks its configured name from here.
   final List<WidgetEnvelope> envelopes;
-
-  factory WidgetSnapshot.fromJson(Map<String, Object?> j) => WidgetSnapshot(
-        updatedAtMs: j['updatedAtMs']! as int,
-        yearMonth: j['yearMonth']! as String,
-        currency: j['currency']! as String,
-        spentMinor: j['spentMinor']! as int,
-        budgetSpentMinor: j['budgetSpentMinor']! as int,
-        budgetLimitMinor: j['budgetLimitMinor']! as int,
-        envelopes: [
-          for (final e in (j['envelopes']! as List))
-            WidgetEnvelope.fromJson(e! as Map<String, Object?>),
-        ],
-      );
 
   Map<String, Object?> toJson() => {
         'v': kWidgetSnapshotSchemaV,
@@ -115,13 +114,13 @@ class WidgetSnapshot {
 class WidgetEnvelope {
   const WidgetEnvelope({required this.name, required this.remainingMinor});
 
-  final String name;
-  final int remainingMinor;
-
   factory WidgetEnvelope.fromJson(Map<String, Object?> j) => WidgetEnvelope(
         name: j['name']! as String,
         remainingMinor: j['remainingMinor']! as int,
       );
+
+  final String name;
+  final int remainingMinor;
 
   Map<String, Object?> toJson() => {
         'name': name,

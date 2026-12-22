@@ -15,9 +15,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+import 'package:data/src/converters.dart';
 import 'package:drift/drift.dart';
-
-import 'converters.dart';
 
 /// Schema v1 (plan §5, decision 2). Money is always integer minor units plus
 /// an ISO 4217 code — never doubles. `lineItems` is **reserved** in v1: the

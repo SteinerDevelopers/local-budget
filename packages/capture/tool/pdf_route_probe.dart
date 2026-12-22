@@ -26,7 +26,7 @@ import 'package:core/core.dart';
 
 Future<void> main(List<String> args) async {
   final bytes = Uint8List.fromList(File(args.first).readAsBytesSync());
-  final reader = DocumentExtractor(extractor: null);
+  const reader = DocumentExtractor(extractor: null);
   final read = await reader.fromPdf(bytes);
   if (read == null || read.isEmpty) {
     stdout.writeln('NO TEXT (extractor returned nothing)');

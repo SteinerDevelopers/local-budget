@@ -21,11 +21,10 @@
 // proTrio gate, so the free flavor never touches the keystore).
 import 'dart:typed_data';
 
-import 'package:data/data.dart';
-
-import 'cloud_config.dart';
-import 'secret_store.dart';
 import 'package:core/core.dart';
+import 'package:data/data.dart';
+import 'package:local_budget/features/cloud/cloud_config.dart';
+import 'package:local_budget/features/cloud/secret_store.dart';
 
 /// Uploads [bytes] then prunes per §3.2 — the CloudTarget-shaped twin of
 /// WebdavClient.putAndPrune, so the Drive follow-up reuses this flow.

@@ -19,34 +19,31 @@ import 'dart:async';
 import 'dart:io' show Directory, File, Platform;
 
 import 'package:billing/billing.dart' show TipService;
+import 'package:core/core.dart';
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
-import 'package:path_provider/path_provider.dart';
-
-import 'design/theme.dart';
-import 'features/bills/bill_notifier.dart';
-import 'features/bills/notif_asked_store.dart';
-import 'features/bills/bills_service.dart'
+import 'package:local_budget/design/theme.dart';
+import 'package:local_budget/features/bills/bill_notifier.dart';
+import 'package:local_budget/features/bills/bills_service.dart'
     show MaterializeOutcome, materializeDueBills, materializeOnResume;
-import 'features/budgets/budgets_sheet.dart';
-import 'features/capture/android_capture_intake.dart';
-import 'features/capture/adapters/channel_pdf_text_renderer.dart';
-import 'features/capture/adapters/gemini_nano_structurer.dart';
-import 'features/capture/adapters/ml_kit_text_extractor.dart';
-
-import 'features/capture/capture_services.dart';
-import 'features/cloud/auto_backup.dart';
-import 'features/cloud/cloud_hub.dart';
-import 'features/ledger/ledger_screen.dart';
-import 'features/manage/io.dart';
-import 'features/reports/reports_screen.dart';
-import 'features/support/support_services.dart';
-import 'features/support/transfer.dart';
-import 'features/widgets/widget_bridge.dart';
-import 'features/widgets/widget_snapshot_service.dart';
-import 'flavor.dart';
-
-import 'package:core/core.dart';
+import 'package:local_budget/features/bills/notif_asked_store.dart';
+import 'package:local_budget/features/budgets/budgets_sheet.dart';
+import 'package:local_budget/features/capture/adapters/channel_pdf_text_renderer.dart';
+import 'package:local_budget/features/capture/adapters/gemini_nano_structurer.dart';
+import 'package:local_budget/features/capture/adapters/ml_kit_text_extractor.dart';
+import 'package:local_budget/features/capture/android_capture_intake.dart';
+import 'package:local_budget/features/capture/capture_services.dart';
+import 'package:local_budget/features/cloud/auto_backup.dart';
+import 'package:local_budget/features/cloud/cloud_hub.dart';
+import 'package:local_budget/features/ledger/ledger_screen.dart';
+import 'package:local_budget/features/manage/io.dart';
+import 'package:local_budget/features/reports/reports_screen.dart';
+import 'package:local_budget/features/support/support_services.dart';
+import 'package:local_budget/features/support/transfer.dart';
+import 'package:local_budget/features/widgets/widget_bridge.dart';
+import 'package:local_budget/features/widgets/widget_snapshot_service.dart';
+import 'package:local_budget/flavor.dart';
+import 'package:path_provider/path_provider.dart';
 
 /// The navigator notification taps resolve against (§5: tap opens the bill).
 final appNavigatorKey = GlobalKey<NavigatorState>();
@@ -443,8 +440,8 @@ class LocalBudgetApp extends StatelessWidget {
   /// [capture] is injected by tests/goldens with fakes; `main()` wires the
   /// real Android services (null → the capture FAB explains).
   const LocalBudgetApp({
-    super.key,
     required this.repository,
+    super.key,
     this.db,
     this.fx,
     this.integrity,

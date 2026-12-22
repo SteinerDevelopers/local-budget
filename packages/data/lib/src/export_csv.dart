@@ -16,12 +16,11 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:core/core.dart' show Currency;
+import 'package:data/src/csv_codec.dart';
+import 'package:data/src/database.dart';
+import 'package:data/src/integrity.dart';
+import 'package:data/src/ledger_repository.dart' show dateFromEpochDay;
 import 'package:drift/drift.dart';
-
-import 'csv_codec.dart';
-import 'database.dart';
-import 'integrity.dart';
-import 'ledger_repository.dart' show dateFromEpochDay;
 
 /// E5 spec §2 — CSV export builder (free, lossless-enough, re-importable).
 ///
@@ -61,7 +60,7 @@ class CsvExport {
   Future<String> build({int? accountId}) async {
     // §7: snapshot consistency — flush WAL first (no-op on rollback).
     await DbIntegrity.walCheckpoint(db);
-    Expression<bool> cond = db.transactions.goalId.isNull();
+    var cond = db.transactions.goalId.isNull();
     if (accountId != null) {
       cond = cond & db.transactions.accountId.equals(accountId);
     }
@@ -94,7 +93,7 @@ class CsvExport {
       final note = t.note ?? '';
       out.add([
         _dateFormat.format(dateFromEpochDay(t.dateDays)),
-        (merchant != null && merchant.isNotEmpty) ? merchant : note,
+        if (merchant != null && merchant.isNotEmpty) merchant else note,
         row.readTableOrNull(db.categories)?.name ?? '',
         note,
         signedDecimal(t.amountMinor, t.isIncome, t.currencyCode),

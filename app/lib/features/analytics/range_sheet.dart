@@ -21,8 +21,8 @@
 import 'package:budget/budget.dart' show DayRange, dayOf;
 import 'package:flutter/material.dart';
 
-import '../../design/tokens.dart';
-import 'analytics_service.dart';
+import 'package:local_budget/design/tokens.dart';
+import 'package:local_budget/features/analytics/analytics_service.dart';
 
 /// Returns the chosen [DayRange] (closed-open), or null if dismissed.
 Future<DayRange?> showRangeSheet(

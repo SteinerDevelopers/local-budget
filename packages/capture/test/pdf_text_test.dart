@@ -38,15 +38,16 @@ Uint8List pdfFixture(List<String> streams, {List<bool> flate = const []}) {
   }
   sb.write('%%EOF');
   return Uint8List.fromList(
-      sb.toString().codeUnits.map((c) => c & 0xFF).toList());
+    sb.toString().codeUnits.map((c) => c & 0xFF).toList(),
+  );
 }
 
 /// One object whose stream body is [body] verbatim: an already-compressed
 /// payload cannot go through [pdfFixture], which encodes its argument as text.
 Uint8List _rawStreamPdf(Uint8List body) => Uint8List.fromList(
-      ('%PDF-1.4\n1 0 obj\n<< /Filter /FlateDecode '
+      '%PDF-1.4\n1 0 obj\n<< /Filter /FlateDecode '
               '/Length ${body.length} >>\n'
-              'stream\n${String.fromCharCodes(body)}\nendstream\nendobj\n%%EOF')
+              'stream\n${String.fromCharCodes(body)}\nendstream\nendobj\n%%EOF'
           .codeUnits
           .map((c) => c & 0xFF)
           .toList(),
@@ -136,7 +137,7 @@ void main() {
       // scan stopped at the inner `)`, so this line came back as `SALE`:
       // label and amount both gone (review X4).
       expect(
-        pdfText.readTextLayer(pdfFixture([r'BT (TOTAL 1.50 (SALE)) Tj ET'])),
+        pdfText.readTextLayer(pdfFixture(['BT (TOTAL 1.50 (SALE)) Tj ET'])),
         ['TOTAL 1.50 (SALE)'],
       );
     });
@@ -144,7 +145,7 @@ void main() {
     test('balanced parentheses inside a TJ kerning array too', () {
       expect(
         pdfText.readTextLayer(
-          pdfFixture([r'BT [(TOTAL 1.50 (SALE)) -20 ( 4.00)] TJ ET']),
+          pdfFixture(['BT [(TOTAL 1.50 (SALE)) -20 ( 4.00)] TJ ET']),
         ),
         ['TOTAL 1.50 (SALE) 4.00'],
       );
@@ -152,28 +153,30 @@ void main() {
 
     test('an unterminated literal ends the stream without throwing', () {
       expect(
-        pdfText.readTextLayer(pdfFixture([r'BT (oops Tj ET'])),
+        pdfText.readTextLayer(pdfFixture(['BT (oops Tj ET'])),
         isEmpty,
       );
     });
 
     test('escapes: parentheses and octal latin-1', () {
-      final lines = pdfText.readTextLayer(pdfFixture([
-        content(['Total (incl) VAT', r'Caf\351'])
-      ]));
+      final lines = pdfText.readTextLayer(
+        pdfFixture([
+          content(['Total (incl) VAT', r'Caf\351']),
+        ]),
+      );
       expect(lines, ['Total (incl) VAT', 'Café']);
     });
 
     test('TJ kerning arrays concatenate; digit runs stay intact', () {
-      const ops = r'BT [(TOTA) -20 (L) 5 ( ) -10 (1) 2 (2.50)] TJ T*'
-          r' [(2) -1 (4.00)] TJ ET';
+      const ops = 'BT [(TOTA) -20 (L) 5 ( ) -10 (1) 2 (2.50)] TJ T*'
+          ' [(2) -1 (4.00)] TJ ET';
       final lines = pdfText.readTextLayer(pdfFixture([ops]));
       expect(lines, ['TOTAL 12.50', '24.00']);
     });
 
     test('hex strings decode', () {
       const ops =
-          r'BT <4752414E4420544F54414C2039392E3030> Tj ET'; // GRAND TOTAL 99.00
+          'BT <4752414E4420544F54414C2039392E3030> Tj ET'; // GRAND TOTAL 99.00
       final lines = pdfText.readTextLayer(pdfFixture([ops]));
       expect(lines, ['GRAND TOTAL 99.00']);
     });
@@ -188,7 +191,7 @@ void main() {
       // Field-probe regression (2026-11): a ToUnicode-CMap-shaped Flate
       // stream carries operator-shaped bytes; decoding it poured binary
       // residue into the router's input on a real statement PDF.
-      final cmap = '10 dict begin begincmap <0003> <0020> endbfchar '
+      const cmap = '10 dict begin begincmap <0003> <0020> endbfchar '
           '(CMAP-JUNK-marker) Tj \u0080\u00FF AdobeUCS endcmap';
       final bytes = pdfFixture(
         [cmap, content(receiptLines)],
@@ -212,9 +215,10 @@ void main() {
 
     test('undecodable Flate stream is skipped, never throws', () {
       final bad = Uint8List.fromList(
-          utf8.encode('1 0 obj\n<< /Filter /FlateDecode >>\nstream\n') +
-              utf8.encode('not-deflate') +
-              utf8.encode('\nendstream\nendobj'));
+        utf8.encode('1 0 obj\n<< /Filter /FlateDecode >>\nstream\n') +
+            utf8.encode('not-deflate') +
+            utf8.encode('\nendstream\nendobj'),
+      );
       expect(pdfText.readTextLayer(bad), isEmpty);
     });
   });
@@ -234,8 +238,10 @@ void main() {
     });
 
     test('single page: exactly one group, no empty edge pages', () {
-      expect(pdfText.readTextLayerPages(pdfFixture([content(receiptLines)])),
-          [receiptLines]);
+      expect(
+        pdfText.readTextLayerPages(pdfFixture([content(receiptLines)])),
+        [receiptLines],
+      );
     });
 
     test('Flate page counts as a page; silent streams vanish', () {
@@ -243,7 +249,7 @@ void main() {
         [
           content(['P1']),
           '',
-          content(['P2'])
+          content(['P2']),
         ],
         flate: [false, false, true],
       );
@@ -265,7 +271,7 @@ void main() {
       final pages =
           await renderer.renderPages(pdfFixture([content(receiptLines)]));
       expect(pages, [
-        Uint8List.fromList([9, 9, 9])
+        Uint8List.fromList([9, 9, 9]),
       ]);
       expect(renderer.calls, 1);
     });
@@ -280,11 +286,14 @@ void main() {
         () async {
       final renderer = CountingRenderer();
       final pipe = CapturePipeline(
-          currency: usd,
-          extractor: StubExtractor(['BOGUS']),
-          now: DateTime(2026, 11, 2));
-      final draft = await pipe.fromPdf(pdfFixture([content(receiptLines)]),
-          renderer: renderer);
+        currency: usd,
+        extractor: StubExtractor(['BOGUS']),
+        now: DateTime(2026, 11, 2),
+      );
+      final draft = await pipe.fromPdf(
+        pdfFixture([content(receiptLines)]),
+        renderer: renderer,
+      );
       expect(renderer.calls, 0);
       expect(draft.merchant, 'GREEN GROCERS');
       expect(draft.date, DateTime(2026, 3, 15));
@@ -299,7 +308,8 @@ void main() {
         now: DateTime(2026, 11, 2),
       );
       final scanned = pdfFixture(
-          ['\u00FF\u00D8 binary image data with no text operators whatsoever']);
+        ['\u00FF\u00D8 binary image data with no text operators whatsoever'],
+      );
       final draft = await pipe.fromPdf(scanned, renderer: renderer);
       expect(renderer.calls, 1);
       expect(draft.merchant, 'GREEN GROCERS');
@@ -308,9 +318,11 @@ void main() {
 
     test('scanned + no renderer: partial text layer still helps', () async {
       final pipe = CapturePipeline(currency: usd, now: DateTime(2026, 11, 2));
-      final draft = await pipe.fromPdf(pdfFixture([
-        content(['TOTAL 9.99'])
-      ])); // < 20 chars
+      final draft = await pipe.fromPdf(
+        pdfFixture([
+          content(['TOTAL 9.99']),
+        ]),
+      ); // < 20 chars
       expect(draft.total!.minorUnits, 999);
     });
   });

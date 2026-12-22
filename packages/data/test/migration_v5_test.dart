@@ -55,7 +55,6 @@ void main() {
     await repo1.addGoal(
       name: 'Camera',
       currencyCode: 'USD',
-      targetMinor: null,
       note: 'old note', // will vanish with the column
     );
     await db1.close();

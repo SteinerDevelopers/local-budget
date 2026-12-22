@@ -134,7 +134,9 @@ commit-lint:
         else
           RANGE="HEAD~1..HEAD"
         fi
+        echo "=== WRAPPER BLOCK END ==="
       fi
+        echo "=== WRAPPER BLOCK END ==="
       echo "lint range: $RANGE"
       git log --no-merges --pretty=%s $RANGE | while IFS= read -r subject; do
         echo "checking: $subject"
@@ -320,6 +322,7 @@ data-coverage:
         # The suite's own result line, streamed above, is the only verdict.
         echo "PARTIAL-FIGURE WARNING: the instrumented run ended at rc=$RUN_RC (137 = killed after the cap; 124 = the cap expired and the run was signalled — neither is a verdict, see the suite's own line above). The money-path line below is measured on the coverage collected so far, not on the whole suite."
       fi
+        echo "=== WRAPPER BLOCK END ==="
       # `|| true` because this line must not be able to end a lane whose whole
       # contract is `exit 0`: if tee could not create the log (disk full in the
       # container) tail exits nonzero under the `set -e` re-enabled above, and
@@ -342,6 +345,7 @@ data-coverage:
       if grep -q 'not measured here' "$CI_PROJECT_DIR/money-path-line.txt"; then
         echo 'MONEY-PATHS-NOT-MEASURED: no ruled file appeared in the data lcov. Either the ruled files moved or the collection broke; the figure is not a measurement of the money path.'
       fi
+        echo "=== WRAPPER BLOCK END ==="
       # Always 0: this lane reports a scope figure. Escalating it to a gate
       # is the owner's call, not a line in a YAML file (report-only law).
       exit 0
@@ -592,6 +596,123 @@ app-test:
 # for the owner to approve — escalating a report-only gate is his call, not an
 # agent's (AGENTS.md Law 4) — and the flip should wait until it has run on real
 # merge requests without a false red.
+# ---------------------------------------------------------------------------
+# code-quality — dart analyze JSON → CodeClimate artifact for MR diff annotations.
+#
+# Report-only: produces a GitLab Code Quality artifact that shows lint findings
+# inline on MR diffs. Does not block merges. The verdict stays with app-test and
+# the package test jobs. This job just makes the findings visible where reviewers
+# look — in the MR diff view, not buried in job logs.
+# ---------------------------------------------------------------------------
+code-quality:
+  stage: test
+  image: ghcr.io/cirruslabs/flutter:3.44.0   # needs Flutter SDK for app/pubspec.yaml; dart pub get resolves deps so analyzer sees proper package_config
+  tags: [SteinerRunner]
+  needs: []
+  allow_failure: true              # report-only; escalating is the owner's call
+  script:
+    - |
+      set -e
+      cd app
+      dart pub get >/dev/null 2>&1
+      dart analyze --format=json > "$CI_PROJECT_DIR/analyze-app.json" || true
+      cd ..
+      for pkg in packages/*/; do
+        cd "$pkg"
+        dart pub get >/dev/null 2>&1
+        dart analyze --format=json > "$CI_PROJECT_DIR/analyze-$(basename $pkg).json" || true
+        cd ../..
+      done
+      python3 ci/merge-analyze-json.py "$CI_PROJECT_DIR/analyze-*.json" "$CI_PROJECT_DIR/analyze-all.json"
+      dart run ci/dart_analyze_to_codeclimate.dart "$CI_PROJECT_DIR/analyze-all.json" "$CI_PROJECT_DIR/codequality.json" --project-root "$CI_PROJECT_DIR"
+
+
+  artifacts:
+    reports:
+      codequality: codequality.json
+    when: always
+    expire_in: 4 weeks
+
+# ---------------------------------------------------------------------------
+# opengrep — cross-file pattern enforcement for repo-specific laws.
+#
+# Report-only: scans with 5 custom rules (no raw SQL outside packages/data,
+# no SharedPreferences outside secret_store.dart, no print in lib/, no dynamic
+# casts in lib/, drift table DAO check). Does not block merges. The verdict
+# stays with app-test and the package test jobs. This job makes architectural
+# violations visible as MR annotations.
+# ---------------------------------------------------------------------------
+opengrep-scan:
+  stage: test
+  image: ghcr.io/cirruslabs/flutter:3.44.0
+  tags: [SteinerRunner]
+  needs: []
+  allow_failure: true              # report-only; escalating is the owner's call
+  before_script:
+    - |
+      # Install opengrep binary (not in the flutter image)
+      curl -sL "https://github.com/opengrep/opengrep/releases/download/v2.2.0/opengrep_linux_x86" -o /usr/local/bin/opengrep
+      chmod +x /usr/local/bin/opengrep
+  script:
+    - |
+      set -e
+      opengrep scan --config .semgrep/rules/ --json > "$CI_PROJECT_DIR/opengrep-findings.json" || true
+      # Convert to SARIF for GitLab security report (optional, report-only)
+      # For now, just upload the raw JSON as an artifact
+      cp "$CI_PROJECT_DIR/opengrep-findings.json" "$CI_PROJECT_DIR/opengrep.json"
+  artifacts:
+    paths:
+      - opengrep.json
+    when: always
+    expire_in: 4 weeks
+
+# ---------------------------------------------------------------------------
+# sonarqube-check — static analysis via SonarQube Community Build on .17.
+#
+# Report-only: runs sonar-scanner against the SonarQube server, uploads results.
+# Does not block merges. The verdict stays with app-test and the package test jobs.
+# This job adds: duplication detection across monorepo packages, cumulative
+# technical debt tracking, coverage integration (cobertura), and quality gate.
+#
+# Prerequisites (owner action on .17):
+#   1. docker compose up -d in infra/sonarqube/
+#   2. Generate SONAR_TOKEN in SonarQube UI (Project Settings → Analysis Method)
+#   3. Add SONAR_HOST_URL and SONAR_TOKEN as CI/CD variables in GitLab project settings
+# ---------------------------------------------------------------------------
+sonarqube-check:
+  stage: test
+  image: ghcr.io/cirruslabs/flutter:3.44.0
+  tags: [SteinerRunner]
+  needs: []
+  allow_failure: false             # blocking gate — owner escalated 2026-12-21
+  variables:
+    SONAR_USER_HOME: "/tmp/sonar-home"
+    GIT_DEPTH: "0"                 # sonar-scanner needs full history for blame data
+  cache:
+    key: sonar-cache
+    paths:
+      - .sonar/cache
+  before_script:
+    - bash ci/install-sonar-scanner.sh
+  script:
+    - |
+      set -e
+      # Use system JDK 21 instead of the embedded JRE (which lacks +x after extraction)
+      export JAVA_HOME="/usr/lib/jvm/java-21-openjdk-amd64"
+      export PATH="$JAVA_HOME/bin:$PATH"
+        export SONAR_SCANNER_OPTS="-Djdk.lang.Process.launchMechanism=VFORK"
+        export SON_SCANNER_JAVA_HOME="$JAVA_HOME"
+      # Verify java is available
+      java -version
+      
+      SCANNER_ARGS="-Dsonar.scanner.skipJreProvisioning=true -Dson.scanner.javaHome=$JAVA_HOME -Dsonar.projectKey=steiner-budget -Dsonar.sources=app/lib,packages/billing/lib,packages/budget/lib,packages/capture/lib,packages/core/lib,packages/data/lib -Dsonar.tests=app/test,packages/billing/test,packages/budget/test,packages/capture/test,packages/core/test,packages/data/test -Dsonar.exclusions=**/*.g.dart,**/*.freezed.dart,**/generated/**,**/build/**,**/android/**,**/ios/** -Dsonar.language=dart -Dsonar.host.url=$SONAR_HOST_URL -Dsonar.token=$SONAR_TOKEN -Dsonar.scanner.scanAll=false"
+      
+        # JRE provisioning skipped — scanner uses system JAVA_HOME directly.
+        # VFORK launch mechanism needed for ProcessBuilder in Docker container.
+        sonar-scanner $SCANNER_ARGS
+        
+        mkdir -p sonar-logs
+        cp -r /tmp/sonar-home/.sonar/logs/* sonar-logs/ 2>/dev/null || true
 union-preflight:
   stage: test
   # Same image and same floor as app-test (its comment explains why the version is
@@ -727,6 +848,7 @@ epoch-ruler-guard:
         echo "$hits"
         exit 1
       fi
+        echo "=== WRAPPER BLOCK END ==="
       echo "epoch-ruler-guard: OK ($n files scanned)"
 
 # ── duplicate mapping keys (#84 + #86, owner-approved 2026-12-17) ─────────────
@@ -855,6 +977,7 @@ license-header:
         echo "$missing of $total lib files carry no licence header"
         exit 1
       fi
+        echo "=== WRAPPER BLOCK END ==="
       echo "licence headers hold ($total lib files)"
 
 # Secret custody is one place (finding Q + its gate, owner-escalated with the
@@ -886,6 +1009,7 @@ secret-custody-guard:
         echo "secret, that is an owner decision and the allow-list changes there."
         exit 1
       fi
+        echo "=== WRAPPER BLOCK END ==="
       echo "secret custody is one file ($allowed)"
 
 # Adoption rung 3 (playbook docs/adoption.md): secret-scan, REPORT-ONLY —
@@ -918,6 +1042,7 @@ secret-scan:
       else
         echo "secret-scan: no credential shapes in tracked files"
       fi
+        echo "=== WRAPPER BLOCK END ==="
 
 # Pixel-comparison of the §6 golden set. Refs live in app/test_goldens/goldens/
 # and are generated BY CI (goldens:generate job below) so light/dark rendering
@@ -994,6 +1119,7 @@ goldens:
         echo "no golden refs found in app/test_goldens/goldens — nothing was compared; refusing to report a pass (play goldens:generate and commit its artifacts)"
         exit 1
       fi
+        echo "=== WRAPPER BLOCK END ==="
       flutter pub get
       flutter test test_goldens --reporter compact
   artifacts:
@@ -1095,10 +1221,14 @@ e2e-android:
         apt-get update -qq > /dev/null 2>&1 || true
         apt-get install -y -qq --no-install-recommends openjdk-17-jdk-headless > /dev/null 2>&1 || true
       fi
+        echo "=== WRAPPER BLOCK END ==="
       if [ -d /usr/lib/jvm/java-17-openjdk-amd64 ]; then
         export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
         export PATH="$JAVA_HOME/bin:$PATH"
+        export SONAR_SCANNER_OPTS="-Djdk.lang.Process.launchMechanism=VFORK"
+        export SON_SCANNER_JAVA_HOME="$JAVA_HOME"
       fi
+        echo "=== WRAPPER BLOCK END ==="
       # Stale Gradle daemon + modules cache from builtInKotlin=false builds NPEs
       # when the flag flips to true (pipelines 1409/1410: NPE on JDK 17 with a warm
       # .gradle-home; local cold-cache build succeeds in 481s). Wipe the entire
@@ -1110,6 +1240,7 @@ e2e-android:
         done
         rm -rf "$GH"
       fi
+        echo "=== WRAPPER BLOCK END ==="
       # The image bakes platforms 34-37 and the app compiles against 37
       # (receive_sharing_intent 1.9.0 declares compileSdk 37; the base-SDK
       # directory is synthesised in docker/e2e-android because sdkmanager only
@@ -1127,6 +1258,7 @@ e2e-android:
         while [ "$D" != "/" ] && [ ! -d "$D/platforms" ]; do D="$(dirname "$D")"; done
         SDK="$D"
       fi
+        echo "=== WRAPPER BLOCK END ==="
       if [ ! -d "$SDK/platforms/android-37" ]; then
         echo "e2e image predates android-37 — synthesising the base platform at job time"
         sdkmanager --install "platforms;android-37.0" > /dev/null || true
@@ -1134,6 +1266,7 @@ e2e-android:
           echo "sdkmanager did not provide platforms/android-37.0 under $SDK — re-bake the image" >&2
           exit 1
         fi
+        echo "=== WRAPPER BLOCK END ==="
         cp -r "$SDK/platforms/android-37.0" "$SDK/platforms/android-37"
         sed -i -e 's/^AndroidVersion\.ApiLevel=.*/AndroidVersion.ApiLevel=37/' \
                -e 's/^AndroidVersion\.ExtensionLevel=.*/AndroidVersion.ExtensionLevel=0/' \
@@ -1141,6 +1274,7 @@ e2e-android:
         grep -q IsBaseSdk "$SDK/platforms/android-37/source.properties" \
           || echo 'AndroidVersion.IsBaseSdk=true' >> "$SDK/platforms/android-37/source.properties"
       fi
+        echo "=== WRAPPER BLOCK END ==="
       test -f "$SDK/platforms/android-37/android.jar"
       emulator -avd ci -no-window -no-audio -no-boot-anim -no-snapshot-save \
         -gpu swiftshader_indirect -accel on > /tmp/emu.log 2>&1 &
@@ -1195,6 +1329,7 @@ e2e-android:
             echo "SLOW-RUN NOTICE: suite reported All tests passed! but the process outlived its 1500 s bound (rc=$rc)."
             echo "SLOW-RUN NOTICE: green here is the suite's verdict; the overrun is runner performance, tracked on #67, not a test failure."
           fi
+        echo "=== WRAPPER BLOCK END ==="
           exit 0
           ;;
         *'All tests skipped.'*)
@@ -1226,6 +1361,7 @@ e2e-android:
         ps aux --sort=-%mem 2>/dev/null | head -12
         exit "$rc"
       fi
+        echo "=== WRAPPER BLOCK END ==="
   after_script:
     - cp /tmp/emu.log emu.log 2> /dev/null || true
     - cp /tmp/e2e.log e2e.log 2> /dev/null || true
@@ -1302,10 +1438,14 @@ e2e-android:
         apt-get update -qq > /dev/null 2>&1 || true
         apt-get install -y -qq --no-install-recommends openjdk-17-jdk-headless > /dev/null 2>&1 || true
       fi
+        echo "=== WRAPPER BLOCK END ==="
       if [ -d /usr/lib/jvm/java-17-openjdk-amd64 ]; then
         export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
         export PATH="$JAVA_HOME/bin:$PATH"
+        export SONAR_SCANNER_OPTS="-Djdk.lang.Process.launchMechanism=VFORK"
+        export SON_SCANNER_JAVA_HOME="$JAVA_HOME"
       fi
+        echo "=== WRAPPER BLOCK END ==="
       # Stale Gradle daemon + modules cache from builtInKotlin=false builds NPEs
       # when the flag flips to true (pipelines 1409/1410). Same fix as e2e-android.
       GH="${GRADLE_USER_HOME:-$CI_PROJECT_DIR/.gradle-home}"
@@ -1315,6 +1455,7 @@ e2e-android:
         done
         rm -rf "$GH"
       fi
+        echo "=== WRAPPER BLOCK END ==="
       # android-37 stop-gap, identical to e2e-android's: the durable home is
       # docker/e2e-android (re-bake both fleet members), but until then the host
       # image predates it and if-not-present keeps serving it. Idempotent.
@@ -1324,6 +1465,7 @@ e2e-android:
         while [ "$D" != "/" ] && [ ! -d "$D/platforms" ]; do D="$(dirname "$D")"; done
         SDK="$D"
       fi
+        echo "=== WRAPPER BLOCK END ==="
       if [ ! -d "$SDK/platforms/android-37" ]; then
         echo "e2e image predates android-37 — synthesising the base platform at job time"
         sdkmanager --install "platforms;android-37.0" > /dev/null || true
@@ -1331,6 +1473,7 @@ e2e-android:
           echo "sdkmanager did not provide platforms/android-37.0 under $SDK — re-bake the image" >&2
           exit 1
         fi
+        echo "=== WRAPPER BLOCK END ==="
         cp -r "$SDK/platforms/android-37.0" "$SDK/platforms/android-37"
         sed -i -e 's/^AndroidVersion\.ApiLevel=.*/AndroidVersion.ApiLevel=37/' \
                -e 's/^AndroidVersion\.ExtensionLevel=.*/AndroidVersion.ExtensionLevel=0/' \
@@ -1338,6 +1481,7 @@ e2e-android:
         grep -q IsBaseSdk "$SDK/platforms/android-37/source.properties" \
           || echo 'AndroidVersion.IsBaseSdk=true' >> "$SDK/platforms/android-37/source.properties"
       fi
+        echo "=== WRAPPER BLOCK END ==="
       test -f "$SDK/platforms/android-37/android.jar"
     - |
       # FIT-15-GiB CAP (owner 2026-11-05): VM2 was deliberately shrunk to
@@ -1364,6 +1508,7 @@ e2e-android:
         echo "FATAL: LB_DEBUG_KEYSTORE_B64 not set - refusing to build with a throwaway key" >&2
         exit 1
       fi
+        echo "=== WRAPPER BLOCK END ==="
       mkdir -p "$HOME/.android"
       printf '%s' "$LB_DEBUG_KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
       # Pinned bytes (rotate both together only with a fresh test-install
@@ -1406,6 +1551,7 @@ package-apk-free:
         echo "variable SIGNING_KEYSTORE_PASSWORD under Settings → CI/CD."
         exit 1
       fi
+        echo "=== WRAPPER BLOCK END ==="
       # SIGNING_KEYSTORE is a File variable holding base64 of the PKCS12;
       # decode into a real keystore gradle can open. Ephemeral runner
       # container — the plaintext dies with the job.
@@ -1456,6 +1602,7 @@ package-apk-free:
         echo "then re-run; runner-probe and runner-probe-r2 list what each box has."
         exit 1
       fi
+        echo "=== WRAPPER BLOCK END ==="
       "$AAPT" dump badging "$CI_PROJECT_DIR/out/app-free-release.apk" \
         > "$CI_PROJECT_DIR/out/badge-free.txt"
       got=$(sed -n "s/^package: name='\\([^']*\\)' versionCode='\\([0-9]*\\)' versionName='\\([^']*\\)'.*/\\2 \\3/p" \
@@ -1539,6 +1686,7 @@ package-aab-release-free:
         echo "variable SIGNING_KEYSTORE_PASSWORD under Settings → CI/CD."
         exit 1
       fi
+        echo "=== WRAPPER BLOCK END ==="
       # SIGNING_KEYSTORE is a File variable holding base64 of the PKCS12
       # (text-safe through the GitLab API); the File variable expands to a
       # path, so decode that file into a real keystore gradle can open.
@@ -1589,6 +1737,7 @@ package-aab-release-pro:
         echo "variable SIGNING_KEYSTORE_PASSWORD under Settings → CI/CD."
         exit 1
       fi
+        echo "=== WRAPPER BLOCK END ==="
       mkdir -p "$CI_PROJECT_DIR/.signing"
       base64 -d "$SIGNING_KEYSTORE" > "$CI_PROJECT_DIR/.signing/release.p12"
       export SIGNING_KEYSTORE="$CI_PROJECT_DIR/.signing/release.p12"
@@ -1636,6 +1785,7 @@ package-apk-soak-release:
         echo "variable SIGNING_KEYSTORE_PASSWORD under Settings → CI/CD."
         exit 1
       fi
+        echo "=== WRAPPER BLOCK END ==="
       mkdir -p "$CI_PROJECT_DIR/.signing"
       base64 -d "$SIGNING_KEYSTORE" > "$CI_PROJECT_DIR/.signing/release.p12"
       export SIGNING_KEYSTORE="$CI_PROJECT_DIR/.signing/release.p12"
@@ -1705,6 +1855,7 @@ runner-probe:
       # fleet, not a guess. Runs on both members via the anchors below.
       AAPT="$(command -v aapt 2>/dev/null || ls "$ANDROID_HOME"/build-tools/*/aapt 2>/dev/null | tail -1)"
       if [ -n "$AAPT" ]; then echo "aapt present: $AAPT"; else echo "aapt MISSING"; fi
+        echo "=== WRAPPER BLOCK END ==="
       echo "== executor =="; echo "HOME=$HOME PWD=$PWD CI_RUNNER_DESCRIPTION=$CI_RUNNER_DESCRIPTION"
 
 # Same probe pinned to the second fleet member (SteinerRunner2), so a
@@ -1923,6 +2074,7 @@ mirror-github:
         [ "$FORCE_MIRROR" = "1" ] || exit 1
         PUSH_ARGS="--force"
       fi
+        echo "=== WRAPPER BLOCK END ==="
       REFS="refs/heads/main:refs/heads/main"
       [ -n "$(git tag -l | head -n1)" ] && REFS="$REFS refs/tags/*:refs/tags/*"
       # shellcheck disable=SC2086
@@ -1957,6 +2109,7 @@ publish-downloads:
       if [ -z "${SIGNING_KEYSTORE:-}" ] || [ ! -f "$SIGNING_KEYSTORE" ] || [ -z "${SIGNING_KEYSTORE_PASSWORD:-}" ]; then
         echo "RELEASE SIGNING SECRETS MISSING (same kit package-aab-release-free uses)."; exit 1
       fi
+        echo "=== WRAPPER BLOCK END ==="
       mkdir -p "$CI_PROJECT_DIR/.signing"
       base64 -d "$SIGNING_KEYSTORE" > "$CI_PROJECT_DIR/.signing/release.p12"
       export SIGNING_KEYSTORE="$CI_PROJECT_DIR/.signing/release.p12"
@@ -1977,6 +2130,7 @@ publish-downloads:
       if [ -n "$APKSIGNER" ]; then
         FP=$("$APKSIGNER" verify --print-certs "$APK" 2>/dev/null | grep 'SHA-256 digest' | head -1 | awk '{print $NF}') || true
       fi
+        echo "=== WRAPPER BLOCK END ==="
       [ -n "$FP" ] || FP="(compute from artifact: apksigner verify --print-certs)"
       { echo "Steiner Budget free - release-signed direct-install channel"
         echo "version=$VERSION commit=$CI_COMMIT_SHA"
