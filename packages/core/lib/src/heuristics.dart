@@ -471,26 +471,37 @@ class ReceiptHeuristics {
     required bool requireExact,
   }) {
     ({String token, Money amount, bool negative})? firstInt;
+
     for (final m in _amountRe.allMatches(s)) {
       final token = m.namedGroup('amount')!;
       final exact = _looksLikeMoney(token);
+
       if (requireExact && !exact) continue;
-      // An unformatted run longer than _maxBareDigits is a barcode or an
-      // account number, not a price, and must not survive even as the
-      // fallback candidate.
-      if (!exact &&
-          (_digitsRe.stringMatch(token)?.length ?? 0) > _maxBareDigits) {
-        continue;
-      }
+      if (!_isPlausibleAmount(token, exact)) continue;
+
       var parsed = Money.tryParse(token, currency);
       if (parsed == null || parsed.isZero) continue;
+
       final negative = parsed.isNegative;
       if (negative && !exact) continue;
       if (negative) parsed = -parsed;
+
       if (exact) return (token: token, amount: parsed, negative: negative);
       firstInt ??= (token: token, amount: parsed, negative: false);
     }
+
     return firstInt;
+  }
+
+  /// Check if a token is a plausible amount (not a barcode/account number).
+  bool _isPlausibleAmount(String token, bool exact) {
+    // An unformatted run longer than _maxBareDigits is a barcode or an
+    // account number, not a price.
+    if (!exact &&
+        (_digitsRe.stringMatch(token)?.length ?? 0) > _maxBareDigits) {
+      return false;
+    }
+    return true;
   }
 
   /// An item-table header line: an anchor word (`TOTAL` as column title)
@@ -536,22 +547,37 @@ class ReceiptHeuristics {
   ) {
     final text = lines.join('\n');
 
-    // ISO first — unambiguous.
-    final iso = RegExp(r'(\d{4})-(\d{2})-(\d{2})').firstMatch(text);
-    if (iso != null) {
-      final d = _safeDate(
-        int.parse(iso.group(1)!),
-        int.parse(iso.group(2)!),
-        int.parse(iso.group(3)!),
-      );
-      if (d != null) {
-        return (date: d, ambiguous: false, confidence: FieldConfidence.high);
-      }
-    }
+    // Try ISO format first.
+    final isoResult = _tryIsoDate(text);
+    if (isoResult != null) return isoResult;
 
-    // "5 Mar 2026" / "Mar 5, 2026" — unambiguous. Month alternation is
-    // inlined (not composed) because Dart raw strings do not interpolate
-    // `$_identifier` — verified on Dart 3.13.
+    // Try month name format ("5 Mar 2026" / "Mar 5, 2026").
+    final monthNameResult = _tryMonthNameDate(text);
+    if (monthNameResult != null) return monthNameResult;
+
+    // Try numeric d/m/y format.
+    return _tryNumericDate(text);
+  }
+
+  /// Try to parse ISO date (YYYY-MM-DD).
+  ({DateTime date, bool ambiguous, FieldConfidence confidence})? _tryIsoDate(
+      String text) {
+    final iso = RegExp(r'(\d{4})-(\d{2})-(\d{2})').firstMatch(text);
+    if (iso == null) return null;
+
+    final d = _safeDate(
+      int.parse(iso.group(1)!),
+      int.parse(iso.group(2)!),
+      int.parse(iso.group(3)!),
+    );
+    if (d == null) return null;
+
+    return (date: d, ambiguous: false, confidence: FieldConfidence.high);
+  }
+
+  /// Try to parse month name date ("5 Mar 2026" / "Mar 5, 2026").
+  ({DateTime date, bool ambiguous, FieldConfidence confidence})?
+      _tryMonthNameDate(String text) {
     final monthName = RegExp(
       r'\b(?<d1>\d{1,2})[\s\-]'
       '(?<m1>jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)'
@@ -560,42 +586,37 @@ class ReceiptHeuristics {
       r'[\s\-](?<d2>\d{1,2}),?\s*(?<y2>\d{2,4})\b',
       caseSensitive: false,
     ).firstMatch(text);
-    if (monthName != null) {
-      final dayStr = monthName.namedGroup('d1') ?? monthName.namedGroup('d2');
-      final monStr = monthName.namedGroup('m1') ?? monthName.namedGroup('m2');
-      final yearStr = monthName.namedGroup('y1') ?? monthName.namedGroup('y2');
-      final month = monStr == null ? null : _monthNumber(monStr);
-      if (dayStr != null && yearStr != null && month != null) {
-        final d = _safeDate(_expandYear(yearStr), month, int.parse(dayStr));
-        if (d != null) {
-          return (date: d, ambiguous: false, confidence: FieldConfidence.high);
-        }
-      }
-    }
 
-    // Numeric d/m/y — decide order by *unambiguous* candidates only.
+    if (monthName == null) return null;
+
+    final dayStr = monthName.namedGroup('d1') ?? monthName.namedGroup('d2');
+    final monStr = monthName.namedGroup('m1') ?? monthName.namedGroup('m2');
+    final yearStr = monthName.namedGroup('y1') ?? monthName.namedGroup('y2');
+    final month = monStr == null ? null : _monthNumber(monStr);
+
+    if (dayStr == null || yearStr == null || month == null) return null;
+
+    final d = _safeDate(_expandYear(yearStr), month, int.parse(dayStr));
+    if (d == null) return null;
+
+    return (date: d, ambiguous: false, confidence: FieldConfidence.high);
+  }
+
+  /// Try to parse numeric date (d/m/y or m/d/y).
+  ({DateTime date, bool ambiguous, FieldConfidence confidence})?
+      _tryNumericDate(String text) {
     final numeric = RegExp(r'\b(\d{1,2})[./](\d{1,2})[./](\d{2,4})\b')
         .allMatches(text)
         .toList();
+
     for (final m in numeric) {
       final a = int.parse(m.group(1)!);
       final b = int.parse(m.group(2)!);
       final year = _expandYear(m.group(3)!);
-      int? day;
-      int? month;
-      var ambiguous = false;
-      if (a > 12 && b <= 12) {
-        day = a;
-        month = b;
-      } else if (b > 12 && a <= 12) {
-        month = a;
-        day = b;
-      } else {
-        ambiguous = true;
-        day = a;
-        month = b;
-      } // flag: assume D/M (device default)
+
+      final (day, month, ambiguous) = _resolveDayMonth(a, b);
       final d = _safeDate(year, month, day);
+
       if (d != null) {
         return (
           date: d,
@@ -604,7 +625,19 @@ class ReceiptHeuristics {
         );
       }
     }
+
     return null;
+  }
+
+  /// Resolve day and month from two numbers, flagging ambiguity.
+  (int, int, bool) _resolveDayMonth(int a, int b) {
+    if (a > 12 && b <= 12) {
+      return (a, b, false); // Day > 12, so it's d/m
+    } else if (b > 12 && a <= 12) {
+      return (b, a, false); // Second > 12, so it's m/d
+    } else {
+      return (a, b, true); // Ambiguous: assume D/M (device default)
+    }
   }
 
   DateTime? _safeDate(int y, int m, int d) {
