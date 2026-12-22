@@ -696,6 +696,7 @@ sonarqube-check:
       # Use system JDK 21 instead of the embedded JRE (which lacks +x after extraction)
       export JAVA_HOME="/usr/lib/jvm/java-21-openjdk-amd64"
       export PATH="$JAVA_HOME/bin:$PATH"
+        export SONAR_SCANNER_OPTS="-Djdk.lang.Process.launchMechanism=VFORK"
         export SON_SCANNER_JAVA_HOME="$JAVA_HOME"
       # Verify java is available
       java -version
@@ -1226,6 +1227,7 @@ e2e-android:
       if [ -d /usr/lib/jvm/java-17-openjdk-amd64 ]; then
         export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
         export PATH="$JAVA_HOME/bin:$PATH"
+        export SONAR_SCANNER_OPTS="-Djdk.lang.Process.launchMechanism=VFORK"
         export SON_SCANNER_JAVA_HOME="$JAVA_HOME"
       fi
         echo "=== WRAPPER BLOCK END ==="
@@ -1442,6 +1444,7 @@ e2e-android:
       if [ -d /usr/lib/jvm/java-17-openjdk-amd64 ]; then
         export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
         export PATH="$JAVA_HOME/bin:$PATH"
+        export SONAR_SCANNER_OPTS="-Djdk.lang.Process.launchMechanism=VFORK"
         export SON_SCANNER_JAVA_HOME="$JAVA_HOME"
       fi
         echo "=== WRAPPER BLOCK END ==="
