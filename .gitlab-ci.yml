@@ -625,6 +625,11 @@ code-quality:
       done
       python3 ci/merge-analyze-json.py "$CI_PROJECT_DIR/analyze-*.json" "$CI_PROJECT_DIR/analyze-all.json"
       dart run ci/dart_analyze_to_codeclimate.dart "$CI_PROJECT_DIR/analyze-all.json" "$CI_PROJECT_DIR/codequality.json" --project-root "$CI_PROJECT_DIR"
+      echo "=== CODEQUALITY OUTPUT ==="
+      cat "$CI_PROJECT_DIR/codequality.json"
+      echo ""
+      echo "=== MERGED DIAGNOSTICS ==="
+      python3 -c "import json; d=json.load(open('$CI_PROJECT_DIR/analyze-all.json')); [print(json.dumps(x)) for x in d.get('diagnostics',[])]"
 
   artifacts:
     reports:
