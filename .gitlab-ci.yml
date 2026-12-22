@@ -697,6 +697,9 @@ sonarqube-check:
       
       SCANNER_ARGS="-Dsonar.projectKey=steiner-budget -Dsonar.sources=app/lib,packages/billing/lib,packages/budget/lib,packages/capture/lib,packages/core/lib,packages/data/lib -Dsonar.tests=app/test,packages/billing/test,packages/budget/test,packages/capture/test,packages/core/test,packages/data/test -Dsonar.exclusions=**/*.g.dart,**/*.freezed.dart,**/generated/**,**/build/**,**/android/**,**/ios/** -Dsonar.language=dart -Dsonar.host.url=$SONAR_HOST_URL -Dsonar.token=$SONAR_TOKEN -Dsonar.scanner.scanAll=false"
       
+        # Wipe any cached JRE extraction (it lacks +x from previous runs)
+        rm -rf /tmp/sonar-home/cache
+
       # First pass: extracts JRE, fails on permission
       sonar-scanner $SCANNER_ARGS || true
       
