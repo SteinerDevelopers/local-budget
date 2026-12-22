@@ -711,16 +711,25 @@ sonarqube-check:
       # fix paths, then flutter pub get at root AND in app/ to create
       # .dart_tool/package_config.json in both locations (the analyzer looks
       # for package_config.json relative to each source file's package root).
+      echo "=== Sonar setup: creating symlinks and running pub get ==="
       ln -sfn app/lib lib
       ln -sfn app/test test
+      ls -la lib test | sed 's/^/  /'
       cp app/pubspec.yaml ./pubspec.yaml
       sed -i 's|path: ../packages/|path: packages/|g' ./pubspec.yaml
       cp app/analysis_options.yaml ./analysis_options.yaml
-      flutter pub get >/dev/null 2>&1
-      cd app && flutter pub get >/dev/null 2>&1 && cd ..
+      echo "=== Root pub get ==="
+      flutter pub get
+      echo "=== App pub get ==="
+      cd app && flutter pub get && cd ..
+      echo "=== Package pub gets ==="
       for pkg in packages/*/; do
-        [ -f "$pkg/pubspec.yaml" ] && (cd "$pkg" && dart pub get >/dev/null 2>&1) || true
+        [ -f "$pkg/pubspec.yaml" ] && (cd "$pkg" && dart pub get) || true
       done
+      echo "=== Verifying package_config.json ==="
+      ls -la .dart_tool/package_config.json app/.dart_tool/package_config.json 2>&1 | sed 's/^/  /'
+      echo "=== local_budget entry in root package_config.json ==="
+      python3 -c "import json; d=json.load(open('.dart_tool/package_config.json')); [print(f'  {p[\"name\"]}: rootUri={p[\"rootUri\"]} packageUri={p.get(\"packageUri\",\"?\")}') for p in d['packages'] if p['name']=='local_budget']"
       
       SCANNER_ARGS="-Dsonar.scanner.skipJreProvisioning=true -Dson.scanner.javaHome=$JAVA_HOME -Dsonar.projectKey=steiner-budget -Dsonar.sources=app/lib,app/pubspec.yaml,packages/billing/lib,packages/billing/pubspec.yaml,packages/budget/lib,packages/budget/pubspec.yaml,packages/capture/lib,packages/capture/pubspec.yaml,packages/core/lib,packages/core/pubspec.yaml,packages/data/lib,packages/data/pubspec.yaml -Dsonar.tests=app/test,packages/billing/test,packages/budget/test,packages/capture/test,packages/core/test,packages/data/test -Dsonar.exclusions=**/*.g.dart,**/*.freezed.dart,**/generated/**,**/build/**,**/android/**,**/ios/** -Dsonar.language=dart -Dsonar.dart.analysisOptionsFile=analysis_options.yaml -Dsonar.host.url=$SONAR_HOST_URL -Dsonar.token=$SONAR_TOKEN -Dsonar.scanner.scanAll=false"
       
