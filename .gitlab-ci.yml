@@ -706,9 +706,10 @@ sonarqube-check:
       java -version
       
       # The sonar-flutter-plugin runs 'dart analyze' from project root.
-      # Copy app/pubspec.yaml to root so package:local_budget/... resolves,
+      # Copy app/pubspec.yaml to root, fix path deps (../packages/X -> packages/X),
       # then run pub get at root to create .dart_tool/package_config.json.
       cp app/pubspec.yaml ./pubspec.yaml
+      sed -i 's|path: ../packages/|path: packages/|g' ./pubspec.yaml
       dart pub get >/dev/null 2>&1
       for pkg in packages/*/; do
         [ -f "$pkg/pubspec.yaml" ] && (cd "$pkg" && dart pub get >/dev/null 2>&1) || true
