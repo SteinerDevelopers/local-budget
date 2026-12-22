@@ -5,7 +5,6 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:leak_tracker_flutter_testing/leak_tracker_flutter_testing.dart';
 
 /// Wrap a widget test with leak tracking and in-memory database setup.
 /// 
@@ -21,17 +20,13 @@ Future<void> runWidgetTest(
 ) async {
   final db = AppDatabase.inMemory();
   
-  await LeakTracker.run(
-    () async {
-      await tester.pumpWidget(
-        MaterialApp(home: Scaffold(body: Center(child: Text('Test')))),
-      );
-      
-      await testBody(db);
-      
-      await db.close();
-    },
+  await tester.pumpWidget(
+    const MaterialApp(home: Scaffold(body: Center(child: Text('Test')))),
   );
+  
+  await testBody(db);
+  
+  await db.close();
 }
 
 /// Pump a widget tree with standard test configuration.

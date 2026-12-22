@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Steiner Developers, L.L.C.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:core/core.dart' show TransactionSource;
 import 'package:data/data.dart';
 
 /// Factory for creating test transactions with sensible defaults.
@@ -10,12 +11,12 @@ Transaction createTestTransaction({
   required int dateDays,
   required int amountMinor,
   String currencyCode = 'USD',
-  String source = 'manual',
+  TransactionSource source = TransactionSource.manual,
   int? merchantId,
   String? note,
 }) {
   return Transaction(
-    id: null, // AUTOINCREMENT
+    id: 0,
     accountId: accountId,
     dateDays: dateDays,
     amountMinor: amountMinor,
@@ -23,6 +24,7 @@ Transaction createTestTransaction({
     source: source,
     merchantId: merchantId,
     note: note,
+    isIncome: amountMinor > 0,
   );
 }
 
@@ -35,12 +37,13 @@ Budget createTestBudget({
   String periodType = 'monthly',
 }) {
   return Budget(
-    id: null,
+    id: 0,
     categoryId: categoryId,
     yearMonth: yearMonth,
     limitMinor: limitMinor,
     currencyCode: currencyCode,
     periodType: periodType,
+    
   );
 }
 
@@ -50,8 +53,10 @@ Account createTestAccount({
   String currencyCode = 'USD',
 }) {
   return Account(
-    id: null,
+    id: 0,
     name: name,
     currencyCode: currencyCode,
+    isArchived: false,
+    createdAtMs: DateTime.now().millisecondsSinceEpoch,
   );
 }

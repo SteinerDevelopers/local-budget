@@ -68,6 +68,7 @@ dependencies:
   # §2.3 (E7): pure-Dart PDF renderer; no `printing` — bytes go to the share sheet.
   pdf: ^3.12.0
 dev_dependencies:
+  leak_tracker_flutter_testing: ^3.0.10
   flutter_test:
     sdk: flutter
   integration_test:

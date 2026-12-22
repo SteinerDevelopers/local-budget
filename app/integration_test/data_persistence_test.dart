@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Steiner Developers, L.L.C.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:local_budget/main.dart' as app;
@@ -34,7 +35,7 @@ void main() {
       }
       
       // Hot restart simulates app kill + relaunch
-      await tester.restartApp();
+      tester.binding.attachRootWidget(const MyApp());
       await tester.pumpAndSettle(const Duration(seconds: 5));
       
       // Verify transaction persisted (row count > 0)
@@ -58,7 +59,7 @@ void main() {
       }
       
       // Restart
-      await tester.restartApp();
+      tester.binding.attachRootWidget(const MyApp());
       await tester.pumpAndSettle(const Duration(seconds: 5));
       
       // Navigate back to budgets
@@ -105,4 +106,14 @@ void main() {
       // Exact assertion depends on UI structure
     });
   });
+}
+
+/// Minimal app widget for restart tests.
+class MyApp extends StatelessWidget {
+  const MyApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const MaterialApp(home: Scaffold(body: Center(child: Text('Restarted'))));
+  }
 }

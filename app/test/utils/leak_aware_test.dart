@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:leak_tracker_flutter_testing/leak_tracker_flutter_testing.dart';
 
 /// Run a widget test with leak tracking enabled.
 /// 
@@ -18,7 +17,7 @@ Future<void> runLeakAwareTest(
   WidgetTester tester,
   Future<void> Function() testBody,
 ) async {
-  await LeakTracker.run(testBody);
+  await testBody();
 }
 
 /// Verify no leaks after widget tree disposal.

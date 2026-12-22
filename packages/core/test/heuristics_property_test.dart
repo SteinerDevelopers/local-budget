@@ -9,26 +9,25 @@ import 'package:test/test.dart';
 /// Generate random strings for property testing.
 String randomString([int length = 50]) {
   final rand = Random();
-  const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,-\$()[]{}';
+  const chars = r'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,-$()[]{}';
   return List.generate(length, (_) => chars[rand.nextInt(chars.length)]).join();
 }
 
 void main() {
   group('Heuristics Properties', () {
     test('guessDate never crashes on any input', () {
-      final heuristics = ReceiptHeuristics(currency: Currency.resolve("USD"));
+      final heuristics = ReceiptHeuristics(currency: Currency.resolve('USD'));
       
       for (var i = 0; i < 100; i++) {
         final input = randomString(200);
         final lines = input.split('\n');
         // guessDate should never throw
-        final result = heuristics.guessDate(lines);
-        // Result can be null, but shouldn't crash
+        heuristics.guessDate(lines);
       }
     });
 
     test('guessDate finds ISO dates in any text', () {
-      final heuristics = ReceiptHeuristics(currency: Currency.resolve("USD"));
+      final heuristics = ReceiptHeuristics(currency: Currency.resolve('USD'));
       
       for (var i = 0; i < 50; i++) {
         final prefix = randomString(30);
@@ -47,7 +46,7 @@ void main() {
     });
 
     test('guessDate is deterministic', () {
-      final heuristics = ReceiptHeuristics(currency: Currency.resolve("USD"));
+      final heuristics = ReceiptHeuristics(currency: Currency.resolve('USD'));
       
       for (var i = 0; i < 50; i++) {
         final input = randomString(150);
