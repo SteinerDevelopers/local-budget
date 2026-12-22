@@ -703,12 +703,12 @@ sonarqube-check:
 
         echo "=== CACHE STATE BEFORE FIRST PASS ==="
         ls -la /tmp/sonar-home/cache/ 2>/dev/null || echo "cache dir does not exist"
-        find /tmp/sonar-home/cache -name java -type f -exec ls -la {} ; 2>/dev/null || echo "no java binary found"
+        find /tmp/sonar-home/cache -name java -type f -exec ls -la {} \; 2>/dev/null || echo "no java binary found"
       # First pass: extracts JRE, fails on permission
       sonar-scanner $SCANNER_ARGS || true
       
         echo "=== CACHE STATE AFTER FIRST PASS ==="
-        find /tmp/sonar-home/cache -name java -type f -exec ls -la {} ; 2>/dev/null || echo "no java binary found after first pass"
+        find /tmp/sonar-home/cache -name java -type f -exec ls -la {} \; 2>/dev/null || echo "no java binary found after first pass"
       # Fix permissions on the extracted JRE
       find /tmp/sonar-home/cache -name java -type f -exec chmod +x {} \;
       find /tmp/sonar-home/cache -path "*/bin/*" -type f -exec chmod +x {} \;
