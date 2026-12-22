@@ -3,6 +3,10 @@
 //
 // Usage: dart run ci/dart_analyze_to_codeclimate.dart <input.json> <output.json> [--project-root <path>]
 //
+// Handles two dart analyze JSON formats:
+//   Dart 3.12+: {code, severity, type, location:{file, range:{start:{line}}}, problemMessage}
+//   Dart 3.13:  {code, severity, message, file, range:{startLine}}
+//
 // CodeClimate format: [{check_name, description, categories, severity, fingerprint, location:{path,lines:{begin}}}]
 
 import 'dart:convert';
@@ -16,7 +20,7 @@ void main(List<String> args) {
 
   final inputFile = File(args[0]);
   final outputFile = File(args[1]);
-  
+
   // Extract --project-root if present
   String? projectRoot;
   for (int i = 2; i < args.length - 1; i++) {
@@ -39,10 +43,28 @@ void main(List<String> args) {
   for (final diag in diagnostics) {
     final severity = _mapSeverity(diag['severity'] as String? ?? 'INFO');
     final rule = diag['code'] as String? ?? 'unknown';
-    final message = diag['message'] as String? ?? '';
-    var file = diag['file'] as String? ?? '';
+
+    // Handle both message formats: top-level 'message' (3.13) and 'problemMessage' (3.12)
+    final message = (diag['message'] as String?) ?? (diag['problemMessage'] as String?) ?? '';
+
+    // Handle both file locations: top-level 'file' (3.13) and nested 'location.file' (3.12)
+    var file = (diag['file'] as String?) ?? '';
+    if (file.isEmpty) {
+      final loc = diag['location'] as Map<String, dynamic>?;
+      file = (loc?['file'] as String?) ?? '';
+    }
+
+    // Handle both range formats: 'range.startLine' (3.13) and 'location.range.start.line' (3.12)
+    int startLine = 1;
     final range = diag['range'] as Map<String, dynamic>?;
-    final startLine = (range?['startLine'] as num?)?.toInt() ?? 1;
+    if (range != null) {
+      startLine = (range['startLine'] as num?)?.toInt() ?? 1;
+    } else {
+      final loc = diag['location'] as Map<String, dynamic>?;
+      final locRange = loc?['range'] as Map<String, dynamic>?;
+      final start = locRange?['start'] as Map<String, dynamic>?;
+      startLine = (start?['line'] as num?)?.toInt() ?? 1;
+    }
 
     // Skip diagnostics with no file association (project-level analyzer hints)
     if (file.isEmpty) continue;
@@ -67,7 +89,7 @@ void main(List<String> args) {
   }
 
   outputFile.writeAsStringSync(jsonEncode(issues));
-  stdout.writeln('Converted ${diagnostics.length} diagnostics to CodeClimate JSON → ${args[1]}');
+  stdout.writeln('Converted ${issues.length} of ${diagnostics.length} diagnostics to CodeClimate JSON → ${args[1]}');
 }
 
 String _mapSeverity(String dartSeverity) {

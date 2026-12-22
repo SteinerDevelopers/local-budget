@@ -377,9 +377,10 @@ class StatementLines {
     // bare-pair branch could match (`20.00`), but month 20 does not exist —
     // calling that a date would mask a real amount (e12 §5 item lines).
     for (final dm in _dateRe.allMatches(line)) {
-      if (!_plausibleDate(dm.group(0)!)) continue;
-      dateToken = dm.group(0)!;
-      masked = line.replaceRange(dm.start, dm.end, '~' * dateToken.length);
+      final token = dm.group(0)!;
+      if (!_plausibleDate(token)) continue;
+      dateToken = token;
+      masked = line.replaceRange(dm.start, dm.end, '~' * token.length);
       break;
     }
     final amounts = <_Amount>[];
