@@ -707,6 +707,8 @@ sonarqube-check:
         sonar-scanner $SCANNER_ARGS || true
         
         echo "=== WRAPPER BLOCK START ==="
+        echo "=== HASH DIR CONTENTS ==="
+        find /tmp/sonar-home/cache/18f44fab9065217f3ba61d0eef8a7b5f3c3713aa7293001b0d4ac10ede3850f0 -type f 2>/dev/null | head -20 || echo "hash dir empty or missing"
         ls -la /tmp/sonar-home/cache/ 2>/dev/null || echo "cache dir missing"
         JAVA_BIN="/tmp/sonar-home/cache/18f44fab9065217f3ba61d0eef8a7b5f3c3713aa7293001b0d4ac10ede3850f0/OpenJDK21U-jre_x64_linux_hotspot_21.0.13.1_2.tar.gz_extracted/jdk-21.0.13.1+2-jre/bin/java"
         if [ -f "$JAVA_BIN" ]; then
