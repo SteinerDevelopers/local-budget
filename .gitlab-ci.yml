@@ -616,10 +616,12 @@ code-quality:
     - |
       set -e
       cd app
+      dart pub get >/dev/null 2>&1
       dart analyze --format=json > "$CI_PROJECT_DIR/analyze-app.json" || true
       cd ..
       for pkg in packages/*/; do
         cd "$pkg"
+        dart pub get >/dev/null 2>&1
         dart analyze --format=json > "$CI_PROJECT_DIR/analyze-$(basename $pkg).json" || true
         cd ../..
       done
