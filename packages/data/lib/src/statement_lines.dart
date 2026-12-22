@@ -636,29 +636,11 @@ class _StatementParser {
     var itemOwner = -1;
     var itemBlock = <ItemLine>[];
 
-    void closeItemBlock() {
-      if (itemOwner >= 0 && itemBlock.length >= 2) {
-        final owner = rows[itemOwner];
-        final sum = itemBlock.fold<int>(0, (s, it) => s + it.totalMinor);
-        if (sum == owner.minor) {
-          rows[itemOwner] = StatementRow(
-            date: owner.date,
-            minor: owner.minor,
-            isIncome: owner.isIncome,
-            description: owner.description,
-            ambiguous: owner.ambiguous,
-            items: List.unmodifiable(itemBlock),
-          );
-        }
-      }
-      itemOwner = -1;
-      itemBlock = [];
-    }
-
     for (var i = 0; i < cleaned.length; i++) {
       final line = cleaned[i];
       final shape = shapes[i];
 
+      // Dateless priced line: candidate item or block terminator.
       if (shape.dateToken == null && shape.hasAmount) {
         final item = shape.hasLetters && itemOwner == rows.length - 1
             ? StatementLines._itemFrom(line, shape)
@@ -667,30 +649,22 @@ class _StatementParser {
           itemBlock.add(item);
           continue;
         }
-        closeItemBlock();
+        (itemOwner, itemBlock) = _closeItemBlock(rows, itemOwner, itemBlock);
         skipped++;
         continue;
       }
 
+      // No date or no amount: description wrap or skip.
       if (shape.dateToken == null || !shape.hasAmount) {
         if (rows.isNotEmpty && !shape.hasAmount && shape.hasLetters) {
-          final prev = rows.last;
-          rows[rows.length - 1] = StatementRow(
-            date: prev.date,
-            minor: prev.minor,
-            isIncome: prev.isIncome,
-            description: prev.description == null
-                ? line
-                : '${prev.description} $line',
-            ambiguous: prev.ambiguous,
-            items: prev.items,
-          );
+          rows[rows.length - 1] = _appendDescription(rows.last, line);
           continue;
         }
         skipped++;
         continue;
       }
 
+      // Dated line with amount: resolve date, pick amount, add row.
       final date = StatementLines._resolveDate(
         shape.dateToken!,
         dayFirst: dayFirst,
@@ -702,26 +676,64 @@ class _StatementParser {
         continue;
       }
 
-      closeItemBlock();
+      (itemOwner, itemBlock) = _closeItemBlock(rows, itemOwner, itemBlock);
       final amount = StatementLines._pickAmount(shape, balanceColumn: balanceColumn);
       if (amount == null) {
         skipped++;
         continue;
       }
 
-      rows.add(
-        StatementRow(
-          date: date,
-          minor: amount.minor,
-          isIncome: StatementLines._direction(line, amount.explicitSign),
-          description: StatementLines._describe(line, shape),
-          ambiguous: amount.ambiguous || !StatementLines._hasYearOnPaper(shape.dateToken!),
-        ),
-      );
+      rows.add(_buildRow(line, shape, date, amount));
       itemOwner = rows.length - 1;
     }
 
-    closeItemBlock();
+    _closeItemBlock(rows, itemOwner, itemBlock);
     return (rows: rows, skipped: skipped);
+  }
+
+  /// Close the current item block, attaching it to the owner row if it reconciles.
+  (int, List<ItemLine>) _closeItemBlock(
+    List<StatementRow> rows,
+    int itemOwner,
+    List<ItemLine> itemBlock,
+  ) {
+    if (itemOwner >= 0 && itemBlock.length >= 2) {
+      final owner = rows[itemOwner];
+      final sum = itemBlock.fold<int>(0, (s, it) => s + it.totalMinor);
+      if (sum == owner.minor) {
+        rows[itemOwner] = StatementRow(
+          date: owner.date,
+          minor: owner.minor,
+          isIncome: owner.isIncome,
+          description: owner.description,
+          ambiguous: owner.ambiguous,
+          items: List.unmodifiable(itemBlock),
+        );
+      }
+    }
+    return (-1, []);
+  }
+
+  /// Append a wrapped description to the last row.
+  StatementRow _appendDescription(StatementRow prev, String line) {
+    return StatementRow(
+      date: prev.date,
+      minor: prev.minor,
+      isIncome: prev.isIncome,
+      description: prev.description == null ? line : '${prev.description} $line',
+      ambiguous: prev.ambiguous,
+      items: prev.items,
+    );
+  }
+
+  /// Build a statement row from parsed components.
+  StatementRow _buildRow(String line, _LineShape shape, DateTime date, ({int minor, bool ambiguous, bool? explicitSign}) amount) {
+    return StatementRow(
+      date: date,
+      minor: amount.minor,
+      isIncome: StatementLines._direction(line, amount.explicitSign),
+      description: StatementLines._describe(line, shape),
+      ambiguous: amount.ambiguous || !StatementLines._hasYearOnPaper(shape.dateToken!),
+    );
   }
 }

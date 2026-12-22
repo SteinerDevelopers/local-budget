@@ -223,22 +223,34 @@ class BudgetsService {
     }
 
     if (rollover) {
-      for (final (catKey, type) in chains) {
-        var p = periodFor(type);
-        for (var i = 0; i < 24; i++) {
-          final prev = p.previous();
-          if (!rowExists.contains(
-            '$catKey|${_ymOfDay(prev.startDay)}|${type.storageKey}',
-          )) {
-            break;
-          }
-          p = prev;
-        }
-        if (p.startDay < from) from = p.startDay;
-      }
+      from = _extendWindowForRollover(chains, periodFor, rowExists, from);
     }
 
     return (from, to, chains, overallRow);
+  }
+
+  /// Extend the transaction window backward for rollover chains.
+  int _extendWindowForRollover(
+    List<(int, BudgetPeriodType)> chains,
+    BudgetPeriod Function(BudgetPeriodType) periodFor,
+    Set<String> rowExists,
+    int currentFrom,
+  ) {
+    var from = currentFrom;
+    for (final (catKey, type) in chains) {
+      var p = periodFor(type);
+      for (var i = 0; i < 24; i++) {
+        final prev = p.previous();
+        if (!rowExists.contains(
+          '$catKey|${_ymOfDay(prev.startDay)}|${type.storageKey}',
+        )) {
+          break;
+        }
+        p = prev;
+      }
+      if (p.startDay < from) from = p.startDay;
+    }
+    return from;
   }
 
   /// Load transactions in the computed window.
