@@ -27,4 +27,4 @@ dev_dependencies:
   lints: ^6.0.0
   # E7b §6 — in-test WebDAV server for the transport tests.
   shelf: ^1.4.0
-  very_good_analysis: ^11.0.0
+  very_good_analysis: ^10.3.0

@@ -680,7 +680,7 @@ sonarqube-check:
   image: ghcr.io/cirruslabs/flutter:3.44.0
   tags: [SteinerRunner]
   needs: []
-  allow_failure: true              # report-only; escalating is the owner's call
+  allow_failure: false             # blocking gate — owner escalated 2026-12-21
   variables:
     SONAR_USER_HOME: "/tmp/sonar-home"
     GIT_DEPTH: "0"                 # sonar-scanner needs full history for blame data

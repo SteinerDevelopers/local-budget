@@ -21,3 +21,4 @@ linter:
     avoid_print: false
     avoid_js_rounded_ints: false
     unawaited_futures: false
+    one_member_abstracts: false              # 3 findings; abstract classes with single methods are intentional for test mocking

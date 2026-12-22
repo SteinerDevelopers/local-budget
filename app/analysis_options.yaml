@@ -50,6 +50,7 @@ linter:
     avoid_slow_async_io: false               # 1 finding; file I/O in test setup
     unawaited_futures: false                 # 6 findings; fire-and-forget in test teardowns
     prefer_int_literals: false               # 4 findings; double literals in math expressions
+    one_member_abstracts: false              # 1 finding; abstract class with single method is intentional for test mocking
 
 # Additional information about this file can be found at
 # https://dart.dev/guides/language/analysis-options
