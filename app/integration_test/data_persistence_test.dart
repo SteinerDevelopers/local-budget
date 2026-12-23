@@ -28,8 +28,11 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('expense-add')));
       await settle(tester);
 
+      // Keypad layout: row1=[1,2,3], row2=[4,5,6], row3=[7,8,9], row4=[.,0,back]
+      // To get 100.00: tap 1, 0, 0, ., 0, 0 → "100.00"
       for (final key in [
         'keypad-1',
+        'keypad-0',
         'keypad-0',
         'keypad-dot',
         'keypad-0',
@@ -54,7 +57,7 @@ void main() {
       await tester.tap(save);
       await settle(tester);
 
-      // Verify the entry landed — the smoke test uses this exact assertion.
+      // Verify the entry landed — same assertion pattern as smoke test.
       expect(find.text('\u2212\$100.00'), findsWidgets);
     });
 
@@ -83,6 +86,7 @@ void main() {
           await tester.pump();
 
           // Enter 1000 → $1,000.00 limit.
+          // Keypad: 1, 0, 0, 0 → "1000" which displays as $1,000.00
           for (final d in ['1', '0', '0', '0']) {
             await tester.tap(find.byKey(Key('keypad-$d')));
             await tester.pump();
@@ -102,12 +106,13 @@ void main() {
       await tester.runAsync(app.main);
       await settle(tester);
 
-      // Add first transaction.
+      // Add first transaction: 50.00 via keypad 5, 0, ., 0, 0
       await tester.tap(find.byKey(const ValueKey('expense-add')));
       await settle(tester);
 
       for (final key in [
         'keypad-5',
+        'keypad-0',
         'keypad-dot',
         'keypad-0',
         'keypad-0',
