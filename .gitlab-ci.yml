@@ -1311,16 +1311,24 @@ e2e-android:
       cd app
       flutter pub get
       # Flutter 3.44.0's bundled kotlin-dsl (6.4.2) declares a transitive on
-      # kotlin-gradle-plugin:2.2.21, which isn't on Maven Central or Google's
-      # mirror — only the Gradle Plugin Portal has it. The :gradle included build's
-      # settings.gradle.kts only declares google() + mavenCentral(), so its
-      # buildscript classpath can't find the artifact. Inject gradlePluginPortal()
-      # into the SDK's settings at job time. Measured: pipelines 1586/1588 e2e-android
-      # failed on this; pipeline 1575 (same image, before the Plugin Portal metadata
-      # shift) passed. Idempotent: a no-op once the image is re-baked with a newer
-      # Flutter that declares the portal itself.
+      # kotlin-gradle-plugin:2.2.21, which was never published (the version line
+      # jumped from 2.2.20 to 2.3.0, and the Plugin Portal only carries 2.4.x+).
+      # The :gradle included build's buildscript classpath resolves the phantom
+      # version and fails. Patch the SDK's gradle/build.gradle.kts at job time to
+      # force all org.jetbrains.kotlin artifacts to 2.4.20 (a version that exists
+      # on the Plugin Portal). Also inject gradlePluginPortal() into the SDK's
+      # settings.gradle.kts so the buildscript can find it. Measured: pipelines
+      # 1586/1588/1590/1592 e2e-android failed on kotlin-stdlib:2.2.21; pipeline
+      # 1575 (same image, before the Plugin Portal metadata shift) passed.
       FLUTTER_SDK=$(grep 'flutter.sdk' android/local.properties | cut -d= -f2)
-      SDK_SETTINGS="$FLUTTER_SDK/packages/flutter_tools/gradle/settings.gradle.kts"
+      SDK_GRADLE_DIR="$FLUTTER_SDK/packages/flutter_tools/gradle"
+      SDK_BUILD="$SDK_GRADLE_DIR/build.gradle.kts"
+      SDK_SETTINGS="$SDK_GRADLE_DIR/settings.gradle.kts"
+      if [ -f "$SDK_BUILD" ] && ! grep -q 'useVersion.*2.4.20' "$SDK_BUILD"; then
+        # Add a buildscript block that forces kotlin to 2.4.20
+        sed -i '/^plugins {/i buildscript {\n    configurations.all {\n        resolutionStrategy.eachDependency {\n            if (requested.group == "org.jetbrains.kotlin") {\n                useVersion("2.4.20")\n            }\n        }\n    }\n}\n' "$SDK_BUILD"
+        echo "patched $SDK_BUILD with kotlin 2.4.20 force"
+      fi
       if [ -f "$SDK_SETTINGS" ] && ! grep -q gradlePluginPortal "$SDK_SETTINGS"; then
         sed -i 's/mavenCentral()/mavenCentral()\n            gradlePluginPortal()/' "$SDK_SETTINGS"
         echo "injected gradlePluginPortal() into $SDK_SETTINGS"
