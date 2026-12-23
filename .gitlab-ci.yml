@@ -1376,6 +1376,15 @@ e2e-android:
       GH="${GRADLE_USER_HOME:-$CI_PROJECT_DIR/.gradle-home}"
       mkdir -p "$GH/init.d"
       cat > "$GH/init.d/kotlin-repos.gradle.kts" << 'INIT_KTS_EOF'
+      beforeSettings {
+          dependencyResolutionManagement {
+              repositories {
+                  mavenCentral()
+                  google()
+                  gradlePluginPortal()
+              }
+          }
+      }
       allprojects {
           buildscript {
               repositories {
@@ -1384,18 +1393,6 @@ e2e-android:
                   gradlePluginPortal()
               }
               configurations.all {
-                  resolutionStrategy.eachDependency {
-                      if (requested.group == "org.jetbrains.kotlin") {
-                          useVersion("2.2.20")
-                      }
-                  }
-              }
-          }
-      }
-      settingsEvaluated {
-          rootProject.allprojects.forEach { project ->
-              project.buildscript.repositories.mavenCentral()
-              project.buildscript.configurations.all {
                   resolutionStrategy.eachDependency {
                       if (requested.group == "org.jetbrains.kotlin") {
                           useVersion("2.2.20")
