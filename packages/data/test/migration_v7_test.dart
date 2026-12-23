@@ -32,6 +32,7 @@ void main() {
   test(
     'v6 install with duplicate total budgets, orphan line items, and case-duplicate payees upgrades cleanly to v7',
     () async {
+      // Create a current install with real data...
       final db1 = AppDatabase.openFile(path);
       final repo1 = LedgerRepository(db1);
       final accountId = await repo1.createAccount(
@@ -39,7 +40,15 @@ void main() {
         currencyCode: 'USD',
       );
 
-      // Duplicate total budget (category_id IS NULL).
+      // Drop the v7 indexes so we can insert v6-shape data.
+      await db1.customStatement(
+        'DROP INDEX IF EXISTS budget_total_month_period',
+      );
+      await db1.customStatement(
+        'DROP INDEX IF EXISTS merchant_name_normalized',
+      );
+
+      // Duplicate total budget (category_id IS NULL) — v6 allowed this.
       await db1.customStatement(
         'INSERT INTO budgets (year_month, limit_minor, currency_code, period_type) '
         'VALUES (?, ?, ?, ?)',
@@ -59,15 +68,15 @@ void main() {
         source: TransactionSource.manual,
       );
       await db1.customStatement(
-        'INSERT INTO line_items (transaction_id, description, amount_minor) '
-        'VALUES (?, ?, ?)',
-        [txId, 'Coffee', 500],
+        'INSERT INTO line_items (transaction_id, position, name, currency_code) '
+        'VALUES (?, ?, ?, ?)',
+        [txId, 0, 'Coffee', 'USD'],
       );
       await db1.customStatement('DELETE FROM transactions WHERE id = ?', [
         txId,
       ]);
 
-      // Case-duplicate payees.
+      // Case-duplicate payees — v6 had no normalised index.
       await repo1.addTransaction(
         accountId: accountId,
         date: DateTime.utc(2026, 10),
@@ -85,13 +94,14 @@ void main() {
 
       await db1.close();
 
-      // Rewind to v6 shape.
+      // Rewind to v6 shape: drop indexes, pin user_version.
       final raw = raw_sqlite3.sqlite3.open(path);
       raw.execute('DROP INDEX IF EXISTS budget_total_month_period');
       raw.execute('DROP INDEX IF EXISTS merchant_name_normalized');
       raw.execute('PRAGMA user_version = 6');
       raw.dispose();
 
+      // Open again — triggers v7 migration.
       final db2 = AppDatabase.openFile(path);
       addTearDown(db2.close);
 
@@ -113,6 +123,7 @@ void main() {
           )
           .get();
       expect(totalBudgets, hasLength(1));
+      // The newest row (higher id) should be kept.
       expect(totalBudgets.single.data['limit_minor'], 60000);
 
       // Orphan line items swept.
@@ -143,7 +154,7 @@ void main() {
       final idx2 = await db2
           .customSelect(
             "SELECT sql FROM sqlite_master WHERE type = 'index' "
-            "AND name = 'merchant_name_normalized'",
+            "AND name = 'merchant_name_key'",
           )
           .get();
       expect(idx2, hasLength(1));
