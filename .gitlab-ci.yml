@@ -1347,9 +1347,21 @@ e2e-android:
       GRADLE_KTS_EOF
         echo "replaced $SDK_BUILD with kotlin jvm 2.2.20 (no kotlin-dsl)"
       fi
-      if [ -f "$SDK_SETTINGS" ] && ! grep -q gradlePluginPortal "$SDK_SETTINGS"; then
-        sed -i 's/mavenCentral()/mavenCentral()\n            gradlePluginPortal()/' "$SDK_SETTINGS"
-        echo "injected gradlePluginPortal() into $SDK_SETTINGS"
+      # Replace the SDK's settings.gradle.kts entirely: remove FAIL_ON_PROJECT_REPOS
+      # (which restricts resolution to only the declared repos) and add all three
+      # repos so transitives like kotlin-gradle-plugins-bom resolve from Maven Central.
+      if [ -f "$SDK_SETTINGS" ] && ! grep -q 'PREFER_PROJECT_REPOS' "$SDK_SETTINGS"; then
+        cat > "$SDK_SETTINGS" << 'SETTINGS_KTS_EOF'
+      dependencyResolutionManagement {
+          repositoriesMode.set(RepositoriesMode.PREFER_PROJECT_REPOS)
+          repositories {
+              google()
+              mavenCentral()
+              gradlePluginPortal()
+          }
+      }
+      SETTINGS_KTS_EOF
+        echo "replaced $SDK_SETTINGS with PREFER_PROJECT_REPOS + all three repos"
       fi
       # p84 #644 hung after "loading" with 24+ minutes of silence: a stall
       # in the test/device handshake leaves the flutter tool mute until the
