@@ -1324,45 +1324,10 @@ e2e-android:
       SDK_GRADLE_DIR="$FLUTTER_SDK/packages/flutter_tools/gradle"
       SDK_BUILD="$SDK_GRADLE_DIR/build.gradle.kts"
       SDK_SETTINGS="$SDK_GRADLE_DIR/settings.gradle.kts"
-      if [ -f "$SDK_BUILD" ] && ! grep -q 'kotlin.jvm.*2.2.20' "$SDK_BUILD"; then
-        cat > "$SDK_BUILD" << 'GRADLE_KTS_EOF'
-      // Copyright 2014 The Flutter Authors. All rights reserved.
-      // Use of this source code is governed by a BSD-style license that can be
-      // found in the LICENSE file.
-
-      import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-
-      plugins {
-          `java-gradle-plugin`
-          groovy
-          kotlin("jvm") version "2.2.20"
-      }
-
-      group = "dev.flutter.plugin"
-      version = "1.0.0"
-
-      tasks.validatePlugins {
-          enableStricterValidation.set(true)
-      }
-      GRADLE_KTS_EOF
-        echo "replaced $SDK_BUILD with kotlin jvm 2.2.20 (no kotlin-dsl)"
-      fi
-      # Replace the SDK's settings.gradle.kts entirely: remove FAIL_ON_PROJECT_REPOS
-      # (which restricts resolution to only the declared repos) and add all three
-      # repos so transitives like kotlin-gradle-plugins-bom resolve from Maven Central.
-      if [ -f "$SDK_SETTINGS" ] && ! grep -q 'PREFER_SETTINGS' "$SDK_SETTINGS"; then
-        cat > "$SDK_SETTINGS" << 'SETTINGS_KTS_EOF'
-      dependencyResolutionManagement {
-          repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
-          repositories {
-              google()
-              mavenCentral()
-              gradlePluginPortal()
-          }
-      }
-      SETTINGS_KTS_EOF
-        echo "replaced $SDK_SETTINGS with PREFER_SETTINGS + all three repos"
-      fi
+      # Don't replace the SDK's build.gradle.kts — the Gradle cache has working
+      # artifacts from pipeline #1575 when the Plugin Portal POM didn't have the
+      # BOM import. The init script handles the resolution fix instead.
+      # SDK settings.gradle.kts left as-is; the init script handles repo injection.
       # p84 #644 hung after "loading" with 24+ minutes of silence: a stall
       # in the test/device handshake leaves the flutter tool mute until the
       # job timeout. Bound the run well under the job timeout (SIGQUIT makes
