@@ -15,6 +15,18 @@ pluginManagement {
         mavenCentral()
         gradlePluginPortal()
     }
+
+    // Flutter 3.44.0's :gradle included build resolves kotlin-gradle-plugin:2.2.20
+    // through the Plugin Portal, whose POM imports kotlin-gradle-plugins-bom:2.2.20
+    // — a BOM that doesn't exist on the Portal (returns empty). Force all
+    // org.jetbrains.kotlin plugin artifacts to resolve from Maven Central instead.
+    resolutionStrategy {
+        eachPlugin {
+            if (requested.id.namespace == "org.jetbrains.kotlin") {
+                useModule("${requested.id.namespace}:${requested.id.name}:${requested.version}")
+            }
+        }
+    }
 }
 
 plugins {
