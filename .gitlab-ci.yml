@@ -1312,22 +1312,56 @@ e2e-android:
       flutter pub get
       # Flutter 3.44.0's bundled kotlin-dsl (6.4.2) declares a transitive on
       # kotlin-gradle-plugin:2.2.21, which was never published (the version line
-      # jumped from 2.2.20 to 2.3.0, and the Plugin Portal only carries 2.4.x+).
-      # The :gradle included build's buildscript classpath resolves the phantom
-      # version and fails. Patch the SDK's gradle/build.gradle.kts at job time to
-      # force all org.jetbrains.kotlin artifacts to 2.4.20 (a version that exists
-      # on the Plugin Portal). Also inject gradlePluginPortal() into the SDK's
-      # settings.gradle.kts so the buildscript can find it. Measured: pipelines
-      # 1586/1588/1590/1592 e2e-android failed on kotlin-stdlib:2.2.21; pipeline
-      # 1575 (same image, before the Plugin Portal metadata shift) passed.
+      # jumped from 2.2.20 to 2.3.0). The :gradle included build's plugin
+      # classpath resolves the phantom version and fails. Replace the SDK's
+      # build.gradle.kts at job time with a version that uses an explicit
+      # buildscript block forcing all org.jetbrains.kotlin artifacts to 2.2.20
+      # (which exists on the Plugin Portal). Also inject gradlePluginPortal()
+      # into the SDK's settings.gradle.kts. Measured: pipelines 1586/1588/1590/
+      # 1592/1594 e2e-android failed on kotlin-stdlib:2.2.21; pipeline 1575
+      # (same image, before the Plugin Portal metadata shift) passed.
       FLUTTER_SDK=$(grep 'flutter.sdk' android/local.properties | cut -d= -f2)
       SDK_GRADLE_DIR="$FLUTTER_SDK/packages/flutter_tools/gradle"
       SDK_BUILD="$SDK_GRADLE_DIR/build.gradle.kts"
       SDK_SETTINGS="$SDK_GRADLE_DIR/settings.gradle.kts"
-      if [ -f "$SDK_BUILD" ] && ! grep -q 'useVersion.*2.4.20' "$SDK_BUILD"; then
-        # Add a buildscript block that forces kotlin to 2.4.20
-        sed -i '/^plugins {/i buildscript {\n    configurations.all {\n        resolutionStrategy.eachDependency {\n            if (requested.group == "org.jetbrains.kotlin") {\n                useVersion("2.4.20")\n            }\n        }\n    }\n}\n' "$SDK_BUILD"
-        echo "patched $SDK_BUILD with kotlin 2.4.20 force"
+      if [ -f "$SDK_BUILD" ] && ! grep -q 'useVersion.*2.2.20' "$SDK_BUILD"; then
+        cat > "$SDK_BUILD" << 'GRADLE_KTS_EOF'
+// Copyright 2014 The Flutter Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+    configurations.all {
+        resolutionStrategy.eachDependency {
+            if (requested.group == "org.jetbrains.kotlin") {
+                useVersion("2.2.20")
+            }
+        }
+    }
+}
+
+plugins {
+    `java-gradle-plugin`
+    groovy
+    id("org.gradle.kotlin.kotlin-dsl") version "6.4.2"
+    kotlin("jvm") version "2.2.20"
+}
+
+group = "dev.flutter.plugin"
+version = "1.0.0"
+
+tasks.validatePlugins {
+    enableStricterValidation.set(true)
+}
+GRADLE_KTS_EOF
+        echo "replaced $SDK_BUILD with kotlin 2.2.20 force + explicit kotlin-dsl id"
       fi
       if [ -f "$SDK_SETTINGS" ] && ! grep -q gradlePluginPortal "$SDK_SETTINGS"; then
         sed -i 's/mavenCentral()/mavenCentral()\n            gradlePluginPortal()/' "$SDK_SETTINGS"
