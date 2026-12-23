@@ -1341,8 +1341,25 @@ e2e-android:
       group = "dev.flutter.plugin"
       version = "1.0.0"
 
+      gradlePlugin {
+          plugins {
+              create("flutterPlugin") {
+                  id = "dev.flutter.flutter-gradle-plugin"
+                  implementationClass = "com.flutter.gradle.FlutterPlugin"
+              }
+              create("flutterAppPluginLoaderPlugin") {
+                  id = "dev.flutter.flutter-plugin-loader"
+                  implementationClass = "com.flutter.gradle.FlutterAppPluginLoaderPlugin"
+              }
+          }
+      }
+
       tasks.validatePlugins {
           enableStricterValidation.set(true)
+      }
+
+      tasks.withType<JavaCompile> {
+          options.release.set(11)
       }
       GRADLE_KTS_EOF
         echo "replaced $SDK_BUILD with java-gradle-plugin + groovy (no kotlin-dsl)"
