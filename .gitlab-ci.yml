@@ -1321,9 +1321,11 @@ e2e-android:
       # 1592/1594 e2e-android failed on kotlin-stdlib:2.2.21; pipeline 1575
       # (same image, before the Plugin Portal metadata shift) passed.
       FLUTTER_SDK=$(grep 'flutter.sdk' android/local.properties | cut -d= -f2)
+      echo "FLUTTER_SDK=$FLUTTER_SDK"
       SDK_GRADLE_DIR="$FLUTTER_SDK/packages/flutter_tools/gradle"
       SDK_BUILD="$SDK_GRADLE_DIR/build.gradle.kts"
       SDK_SETTINGS="$SDK_GRADLE_DIR/settings.gradle.kts"
+      echo "SDK_BUILD=$SDK_BUILD exists=$([ -f "$SDK_BUILD" ] && echo yes || echo no)"
       # Replace the SDK's build.gradle.kts: drop kotlin-dsl entirely (it pulls
       # gradle-kotlin-dsl-plugins:6.4.2 whose POM declares phantom Kotlin 2.2.21).
       # The :gradle project is just flutter-plugin-loader — it only needs
