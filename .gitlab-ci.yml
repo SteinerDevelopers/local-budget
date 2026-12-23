@@ -1236,6 +1236,14 @@ e2e-android:
           - app/android/gradle/wrapper/gradle-wrapper.properties
       paths:
         - .gradle-home/
+    # Stable-key cache for Gradle modules — survives build.gradle.kts changes.
+    # Without this, any edit to the build file changes the cache key above,
+    # forcing full re-resolution against a Plugin Portal that no longer serves
+    # complete Kotlin artifact sets (measured: pipelines 1622-1634 all fail on
+    # kotlin-gradle-plugins-bom / kotlin-stdlib / kotlin-gradle-plugin-api).
+    - key: gradle-modules-v1
+      paths:
+        - .gradle-home/caches/modules-2/
   script:
     - |
       set -e
