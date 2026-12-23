@@ -2236,7 +2236,7 @@ budget-coverage:
       timeout 300s dart test --coverage=coverage || true
       set -e
       dart run coverage:format_coverage --lcov --in=coverage \
-        --out="$CI_PROJECT_DIR/lcov-core.info" \
+        --out="$CI_PROJECT_DIR/lcov-budget.info" \
         --packages=.dart_tool/package_config.json --report-on=lib || true
   artifacts:
     paths:
@@ -2265,7 +2265,7 @@ capture-coverage:
       timeout 300s dart test --coverage=coverage || true
       set -e
       dart run coverage:format_coverage --lcov --in=coverage \
-        --out="$CI_PROJECT_DIR/lcov-core.info" \
+        --out="$CI_PROJECT_DIR/lcov-capture.info" \
         --packages=.dart_tool/package_config.json --report-on=lib || true
   artifacts:
     paths:
@@ -2294,7 +2294,7 @@ billing-coverage:
       timeout 300s dart test --coverage=coverage || true
       set -e
       dart run coverage:format_coverage --lcov --in=coverage \
-        --out="$CI_PROJECT_DIR/lcov-core.info" \
+        --out="$CI_PROJECT_DIR/lcov-billing.info" \
         --packages=.dart_tool/package_config.json --report-on=lib || true
   artifacts:
     paths:

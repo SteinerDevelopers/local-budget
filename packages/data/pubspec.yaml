@@ -19,9 +19,8 @@ dependencies:
   pointycastle: ^3.9.1
   xml: ^6.6.1
 
-  sqlite3: any
+  sqlite3: ^2.9.4
 dev_dependencies:
-  coverage: ^1.16.0
   build_runner: ^2.4.0
   drift_dev: ^2.28.0
   test: ^1.25.0
