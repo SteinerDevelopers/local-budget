@@ -210,6 +210,7 @@ void main() {
       for (var i = 0; i < 1000; i++) {
         await repo.addTransaction(
           accountId: account.id,
+          // ignore: avoid_redundant_argument_values — computed expression, not a literal default
           date: DateTime(2026, 1, 1).add(Duration(days: i % 365)),
           amount: Money(100 + i, Currency.resolve('USD')),
           source: TransactionSource.manual,
