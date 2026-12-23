@@ -2,6 +2,15 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        // Flutter 3.44.0's bundled kotlin-dsl (6.4.2) declares a transitive on
+        // kotlin-gradle-plugin:2.2.21, which isn't on Maven Central or Google's
+        // mirror. The Gradle Plugin Portal mirrors it. The :gradle included build's
+        // settings.gradle.kts only declares google() + mavenCentral(), so its
+        // buildscript classpath can't find the artifact. Adding gradlePluginPortal()
+        // here ensures all projects' buildscript configurations can resolve it.
+        // Measured: pipelines 1586/1584 e2e-android failed on this; pipeline 1575
+        // (same image, before the Plugin Portal metadata shift) passed.
+        gradlePluginPortal()
     }
 }
 
