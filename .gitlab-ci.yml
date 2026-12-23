@@ -1386,7 +1386,7 @@ e2e-android:
       echo "emulator booted: $(adb shell getprop ro.build.version.sdk)"
       cd app
       flutter pub get
-    - !reference [.gradle-mirror-init, before_script, 0]
+    - !reference [.gradle-mirror-init, before_script]
     - |
       # p84 #644 hung after "loading" with 24+ minutes of silence: a stall
       # in the test/device handshake leaves the flutter tool mute until the
@@ -1568,7 +1568,7 @@ e2e-android:
     # GCS Maven Central mirror — see .gradle-mirror-init above. Delivery
     # jobs (package-apk/aab, soak, publish-downloads via <<:) build with
     # flutter build apk/appbundle and share the blocked network path.
-    - !reference [.gradle-mirror-init, before_script, 0]
+    - !reference [.gradle-mirror-init, before_script]
     - |
       # android-37 stop-gap, identical to e2e-android's: the durable home is
       # docker/e2e-android (re-bake both fleet members), but until then the host
