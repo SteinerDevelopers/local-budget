@@ -1,0 +1,11 @@
+# Steiner Budget — test configuration.
+
+tags:
+  # Unit tests — fast, no I/O, pure logic
+  unit:
+  
+  # Integration tests — slow, database or external dependencies
+  integration:
+  
+  # Slow tests — anything taking >5s
+  slow:

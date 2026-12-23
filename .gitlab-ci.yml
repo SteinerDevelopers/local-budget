@@ -2181,3 +2181,164 @@ publish-downloads:
       npx -y wrangler@4 r2 object get "budget-releases/releases/steiner-budget-$VERSION-manifest.txt" --remote --file /tmp/readback.txt
       grep -q "sha256=$SHA" /tmp/readback.txt
       echo "PUBLISHED https://dl.steinerdevelopers.dev/releases/steiner-budget-$VERSION-free-release.apk sha256=$SHA"
+
+# Coverage jobs for remaining packages — report-only, never blocks.
+core-coverage:
+  stage: test
+  image: dart:stable
+  tags: [SteinerRunner]
+  variables:
+    TZ: "UTC"
+  allow_failure: true
+  timeout: 15m
+  cache:
+    key:
+      files:
+        - packages/core/pubspec.lock
+    paths:
+      - .pub-cache/
+  script:
+    - |
+      set -e
+      cd packages/core
+      dart pub get
+      set +e
+      timeout 300s dart test --coverage=coverage || true
+      set -e
+      if [ -f coverage/lcov.info ]; then
+        dart run coverage:format_coverage --lcov --in=coverage \
+          --out="$CI_PROJECT_DIR/lcov-core.info" \
+          --packages=.dart_tool/package_config.json --report-on=lib || true
+      fi
+
+budget-coverage:
+  stage: test
+  image: dart:stable
+  tags: [SteinerRunner]
+  variables:
+    TZ: "UTC"
+  allow_failure: true
+  timeout: 15m
+  cache:
+    key:
+      files:
+        - packages/budget/pubspec.lock
+    paths:
+      - .pub-cache/
+  script:
+    - |
+      set -e
+      cd packages/budget
+      dart pub get
+      set +e
+      timeout 300s dart test --coverage=coverage || true
+      set -e
+      if [ -f coverage/lcov.info ]; then
+        dart run coverage:format_coverage --lcov --in=coverage \
+          --out="$CI_PROJECT_DIR/lcov-budget.info" \
+          --packages=.dart_tool/package_config.json --report-on=lib || true
+      fi
+
+capture-coverage:
+  stage: test
+  image: dart:stable
+  tags: [SteinerRunner]
+  variables:
+    TZ: "UTC"
+  allow_failure: true
+  timeout: 15m
+  cache:
+    key:
+      files:
+        - packages/capture/pubspec.lock
+    paths:
+      - .pub-cache/
+  script:
+    - |
+      set -e
+      cd packages/capture
+      dart pub get
+      set +e
+      timeout 300s dart test --coverage=coverage || true
+      set -e
+      if [ -f coverage/lcov.info ]; then
+        dart run coverage:format_coverage --lcov --in=coverage \
+          --out="$CI_PROJECT_DIR/lcov-capture.info" \
+          --packages=.dart_tool/package_config.json --report-on=lib || true
+      fi
+
+billing-coverage:
+  stage: test
+  image: dart:stable
+  tags: [SteinerRunner]
+  variables:
+    TZ: "UTC"
+  allow_failure: true
+  timeout: 15m
+  cache:
+    key:
+      files:
+        - packages/billing/pubspec.lock
+    paths:
+      - .pub-cache/
+  script:
+    - |
+      set -e
+      cd packages/billing
+      dart pub get
+      set +e
+      timeout 300s dart test --coverage=coverage || true
+      set -e
+      if [ -f coverage/lcov.info ]; then
+        dart run coverage:format_coverage --lcov --in=coverage \
+          --out="$CI_PROJECT_DIR/lcov-billing.info" \
+          --packages=.dart_tool/package_config.json --report-on=lib || true
+      fi
+
+# Merge all coverage reports into a single cobertura XML for SonarQube.
+merge-coverage:
+  stage: test
+  image: dart:stable
+  tags: [SteinerRunner]
+  needs:
+    - data-coverage
+    - core-coverage
+    - budget-coverage
+    - capture-coverage
+    - billing-coverage
+  allow_failure: true
+  timeout: 10m
+  script:
+    - |
+      set -e
+      # Merge all lcov files into one.
+      lcov_files=$(find . -maxdepth 1 -name "lcov-*.info" | tr '\n' ' ')
+      if [ -z "$lcov_files" ]; then
+        echo "No coverage files found"
+        exit 0
+      fi
+      
+      # Concatenate all lcov files.
+      cat $lcov_files > lcov-all.info
+      
+      # Convert to cobertura for SonarQube.
+      dart run coverage:format_coverage --cobertura --in=lcov-all.info \
+        --out=cobertura-all.xml || echo "COVERAGE-MERGE-FAILED"
+      
+      # Print summary.
+      if [ -f lcov-all.info ]; then
+        lines_found=$(grep "^LF:" lcov-all.info | cut -d: -f2 | awk '{s+=$1} END {print s}')
+        lines_hit=$(grep "^LH:" lcov-all.info | cut -d: -f2 | awk '{s+=$1} END {print s}')
+        if [ "$lines_found" -gt 0 ]; then
+          coverage=$((lines_hit * 100 / lines_found))
+          echo "Merged coverage: $coverage% ($lines_hit/$lines_found lines)"
+        fi
+      fi
+  artifacts:
+    paths:
+      - lcov-all.info
+      - cobertura-all.xml
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: cobertura-all.xml
