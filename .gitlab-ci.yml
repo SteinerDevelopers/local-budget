@@ -1326,41 +1326,41 @@ e2e-android:
       SDK_SETTINGS="$SDK_GRADLE_DIR/settings.gradle.kts"
       if [ -f "$SDK_BUILD" ] && ! grep -q 'useVersion.*2.2.20' "$SDK_BUILD"; then
         cat > "$SDK_BUILD" << 'GRADLE_KTS_EOF'
-// Copyright 2014 The Flutter Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file.
+      // Copyright 2014 The Flutter Authors. All rights reserved.
+      // Use of this source code is governed by a BSD-style license that can be
+      // found in the LICENSE file.
 
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+      import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-buildscript {
-    repositories {
-        google()
-        mavenCentral()
-        gradlePluginPortal()
-    }
-    configurations.all {
-        resolutionStrategy.eachDependency {
-            if (requested.group == "org.jetbrains.kotlin") {
-                useVersion("2.2.20")
-            }
-        }
-    }
-}
+      buildscript {
+          repositories {
+              google()
+              mavenCentral()
+              gradlePluginPortal()
+          }
+          configurations.all {
+              resolutionStrategy.eachDependency {
+                  if (requested.group == "org.jetbrains.kotlin") {
+                      useVersion("2.2.20")
+                  }
+              }
+          }
+      }
 
-plugins {
-    `java-gradle-plugin`
-    groovy
-    id("org.gradle.kotlin.kotlin-dsl") version "6.4.2"
-    kotlin("jvm") version "2.2.20"
-}
+      plugins {
+          `java-gradle-plugin`
+          groovy
+          id("org.gradle.kotlin.kotlin-dsl") version "6.4.2"
+          kotlin("jvm") version "2.2.20"
+      }
 
-group = "dev.flutter.plugin"
-version = "1.0.0"
+      group = "dev.flutter.plugin"
+      version = "1.0.0"
 
-tasks.validatePlugins {
-    enableStricterValidation.set(true)
-}
-GRADLE_KTS_EOF
+      tasks.validatePlugins {
+          enableStricterValidation.set(true)
+      }
+      GRADLE_KTS_EOF
         echo "replaced $SDK_BUILD with kotlin 2.2.20 force + explicit kotlin-dsl id"
       fi
       if [ -f "$SDK_SETTINGS" ] && ! grep -q gradlePluginPortal "$SDK_SETTINGS"; then
