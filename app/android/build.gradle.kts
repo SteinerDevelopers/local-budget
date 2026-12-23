@@ -2,25 +2,6 @@ allprojects {
     repositories {
         google()
         mavenCentral()
-        gradlePluginPortal()
-    }
-
-    // Flutter 3.44.0's bundled kotlin-dsl (6.4.2) declares a transitive on
-    // kotlin-gradle-plugin:2.2.21, which was never published (the version line
-    // jumped from 2.2.20 to 2.3.0, and the Plugin Portal only carries 2.4.x+).
-    // The :gradle included build's buildscript classpath resolves the phantom
-    // version and fails. Force every org.jetbrains.kotlin artifact to 2.4.20 —
-    // a version that exists on the Plugin Portal — so the resolution succeeds.
-    // Measured: pipelines 1586/1588/1590 e2e-android failed on this; pipeline
-    // 1575 (same image, before the Plugin Portal metadata shift) passed.
-    buildscript {
-        configurations.all {
-            resolutionStrategy.eachDependency {
-                if (requested.group == "org.jetbrains.kotlin") {
-                    useVersion("2.4.20")
-                }
-            }
-        }
     }
 }
 

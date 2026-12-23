@@ -1199,6 +1199,69 @@ goldens:generate:
 # (32 vCPU / 60 GiB; probe-r2 confirmed /dev/kvm inside job containers).
 # First green run: job #71, pipeline #18 (2026-11-02). Automatic whenever the
 # app or the emulator image definition changes.
+#
+# Maven Central CDN outage (measured 2026-12-23): repo.maven.apache.org
+# answers 404 + retry-after ~66500s for EVERY artifact probed — the whole
+# org/jetbrains/kotlin/ line and com/google/guava/ alike. An earlier "kotlin
+# 2.2.21 was never published" theory was WRONG and is retracted: Google's
+# GCS mirror (maven-central.storage-download.googleapis.com) serves the same
+# bytes — kotlin-gradle-plugin 2.2.21 POM 13,034 B, kotlin-stdlib 2.2.21 JAR
+# 1,761,445 B, marker POMs 2.1.0-2.4.x all 200. The block made "blocked"
+# indistinguishable from "missing".
+#
+# Single source of truth, referenced by e2e-android and .package-apk-template
+# (and via <<: by publish-downloads). Verified on Gradle 9.3.1 with the
+# repo's real shape (probe: included build + FAIL_ON_PROJECT_REPOS):
+#  * beforeSettings injects the mirror FIRST into pluginManagement and
+#    dependencyResolutionManagement of EVERY settings in the composite,
+#    including the Flutter SDK's :gradle included build — so the SDK is
+#    never patched.
+#  * The app's root build.gradle.kts declares allprojects{repositories},
+#    which under the PREFER_PROJECT default REPLACES the settings list for
+#    the app's own dependencies; hence the mirror also goes into project
+#    repositories. The SDK's settings sets FAIL_ON_PROJECT_REPOS and rejects
+#    init-script project repos (measured verbatim), so this is scoped to the
+#    root build via gradle.parent == null. The init-script action runs
+#    before the project's own block, so the mirror lands first.
+.gradle-mirror-init:
+  before_script:
+    - |
+      GH="${GRADLE_USER_HOME:-$CI_PROJECT_DIR/.gradle-home}"
+      mkdir -p "$GH/init.d"
+      cat > "$GH/init.d/kotlin-repos.gradle.kts" << 'INIT_KTS_EOF'
+      // Injected by CI — see .gradle-mirror-init in .gitlab-ci.yml for the
+      // measured Maven Central CDN outage this works around.
+      val mirror = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+      beforeSettings {
+          pluginManagement.repositories {
+              maven { url = mirror }
+              gradlePluginPortal()
+              google()
+              mavenCentral()
+          }
+          dependencyResolutionManagement.repositories {
+              maven { url = mirror }
+              google()
+              mavenCentral()
+          }
+      }
+      allprojects {
+          buildscript {
+              repositories {
+                  maven { url = mirror }
+                  gradlePluginPortal()
+                  google()
+                  mavenCentral()
+              }
+          }
+          if (gradle.parent == null) {
+              repositories {
+                  maven { url = mirror }
+              }
+          }
+      }
+      INIT_KTS_EOF
+      echo "wrote $GH/init.d/kotlin-repos.gradle.kts"
 e2e-android:
   stage: e2e
   image: localbudget-e2e:latest
@@ -1264,18 +1327,23 @@ e2e-android:
         export SON_SCANNER_JAVA_HOME="$JAVA_HOME"
       fi
         echo "=== WRAPPER BLOCK END ==="
-      # Stale Gradle daemon + modules cache from builtInKotlin=false builds NPEs
-      # when the flag flips to true (pipelines 1409/1410: NPE on JDK 17 with a warm
-      # .gradle-home; local cold-cache build succeeds in 481s). Wipe the entire
-      # GRADLE_USER_HOME so Gradle re-downloads and re-configures from scratch.
+      # Stale Gradle daemon + configuration cache from builtInKotlin=false
+      # builds NPEd when the flag flipped to true (pipelines 1409/1410: NPE
+      # on JDK 17 with a warm .gradle-home; local cold-cache build succeeds
+      # in 481s). The flip is long done. Wipe NARROWED 2026-12-23: with the
+      # Maven Central CDN serving 404 for everything it probed, a cold
+      # modules cache can only be re-filled through the GCS mirror, and
+      # content-addressed wrapper dists + modules-2 cannot carry a daemon/
+      # configuration-cache NPE. Keep those two; wipe daemon state,
+      # notifications and the per-version metadata/config caches.
       GH="${GRADLE_USER_HOME:-$CI_PROJECT_DIR/.gradle-home}"
       if [ -d "$GH" ]; then
         for g in "$GH"/wrapper/dists/*/*/gradle-*/bin/gradle; do
           [ -x "$g" ] && "$g" --stop > /dev/null 2>&1 || true
         done
-        rm -rf "$GH"
+        find "$GH" -mindepth 1 -maxdepth 1 ! -name wrapper ! -name caches -exec rm -rf {} +
+        find "$GH/caches" -mindepth 1 -maxdepth 1 ! -name modules-2 -exec rm -rf {} +
       fi
-        echo "=== WRAPPER BLOCK END ==="
       # The image bakes platforms 34-37 and the app compiles against 37
       # (receive_sharing_intent 1.9.0 declares compileSdk 37; the base-SDK
       # directory is synthesised in docker/e2e-android because sdkmanager only
@@ -1318,107 +1386,12 @@ e2e-android:
       echo "emulator booted: $(adb shell getprop ro.build.version.sdk)"
       cd app
       flutter pub get
-      # Flutter 3.44.0's bundled kotlin-dsl (6.4.2) declares a transitive on
-      # kotlin-gradle-plugin:2.2.21, which was never published (the version line
-      # jumped from 2.2.20 to 2.3.0). The :gradle included build's plugin
-      # classpath resolves the phantom version and fails. Replace the SDK's
-      # build.gradle.kts at job time with a version that uses an explicit
-      # buildscript block forcing all org.jetbrains.kotlin artifacts to 2.2.20
-      # (which exists on the Plugin Portal). Also inject gradlePluginPortal()
-      # into the SDK's settings.gradle.kts. Measured: pipelines 1586/1588/1590/
-      # 1592/1594 e2e-android failed on kotlin-stdlib:2.2.21; pipeline 1575
-      # (same image, before the Plugin Portal metadata shift) passed.
-      FLUTTER_SDK=$(grep 'flutter.sdk' android/local.properties | cut -d= -f2)
-      echo "FLUTTER_SDK=$FLUTTER_SDK"
-      SDK_GRADLE_DIR="$FLUTTER_SDK/packages/flutter_tools/gradle"
-      SDK_BUILD="$SDK_GRADLE_DIR/build.gradle.kts"
-      SDK_SETTINGS="$SDK_GRADLE_DIR/settings.gradle.kts"
-      echo "SDK_BUILD=$SDK_BUILD exists=$([ -f "$SDK_BUILD" ] && echo yes || echo no)"
-      # Replace the SDK's build.gradle.kts: drop kotlin-dsl entirely (it pulls
-      # gradle-kotlin-dsl-plugins:6.4.2 whose POM declares phantom Kotlin 2.2.21).
-      # The :gradle project is just flutter-plugin-loader — it only needs
-      # java-gradle-plugin + groovy, no kotlin at all.
-      SDK_BUILD="$SDK_GRADLE_DIR/build.gradle.kts"
-      if [ -f "$SDK_BUILD" ] && grep -q 'kotlin-dsl' "$SDK_BUILD"; then
-        cat > "$SDK_BUILD" << 'GRADLE_KTS_EOF'
-      plugins {
-          `java-gradle-plugin`
-          kotlin("jvm") version "2.2.0"
-      }
-
-      group = "dev.flutter.plugin"
-      version = "1.0.0"
-
-      gradlePlugin {
-          plugins {
-              create("flutterPlugin") {
-                  id = "dev.flutter.flutter-gradle-plugin"
-                  implementationClass = "com.flutter.gradle.FlutterPlugin"
-              }
-              create("flutterAppPluginLoaderPlugin") {
-                  id = "dev.flutter.flutter-plugin-loader"
-                  implementationClass = "com.flutter.gradle.FlutterAppPluginLoaderPlugin"
-              }
-          }
-      }
-
-      tasks.validatePlugins {
-          enableStricterValidation.set(true)
-      }
-
-      tasks.withType<JavaCompile> {
-          options.release.set(11)
-      }
-      GRADLE_KTS_EOF
-        echo "replaced $SDK_BUILD with java-gradle-plugin + groovy (no kotlin-dsl)"
-      fi
-      # SDK settings.gradle.kts left as-is; the init script handles repo injection.
+    - !reference [.gradle-mirror-init, before_script, 0]
+    - |
       # p84 #644 hung after "loading" with 24+ minutes of silence: a stall
       # in the test/device handshake leaves the flutter tool mute until the
       # job timeout. Bound the run well under the job timeout (SIGQUIT makes
       # the tool dump its Dart stack) and make any failure self-reporting —
-      # Init script: force all org.jetbrains.kotlin plugin classpath artifacts to
-      # resolve from Maven Central. The Plugin Portal serves kotlin-gradle-plugin's
-      # POM which imports kotlin-gradle-plugins-bom, but the Portal doesn't have the
-      # BOM file (returns empty). Gradle only searches the repo that served the parent
-      # POM for its dependencyManagement imports. This init script adds Maven Central
-      # to every buildscript classpath configuration and forces Kotlin artifacts there.
-      GH="${GRADLE_USER_HOME:-$CI_PROJECT_DIR/.gradle-home}"
-      mkdir -p "$GH/init.d"
-      cat > "$GH/init.d/kotlin-repos.gradle.kts" << 'INIT_KTS_EOF'
-      beforeSettings {
-          dependencyResolutionManagement {
-              repositories {
-                  // Google's GCS mirror of Maven Central — bypasses the
-                  // repo.maven.apache.org CDN outage (retry-after ~66500s,
-                  // measured 2026-12-23). All org/jetbrains/kotlin/ artifacts
-                  // return 404 from the primary CDN.
-                  maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
-                  mavenCentral()
-                  google()
-                  gradlePluginPortal()
-              }
-          }
-      }
-      allprojects {
-          buildscript {
-              repositories {
-                  maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
-                  mavenCentral()
-                  google()
-                  gradlePluginPortal()
-              }
-              configurations.all {
-                  resolutionStrategy.eachDependency {
-                      if (requested.group == "org.jetbrains.kotlin") {
-                          useVersion("2.2.0")
-                      }
-                  }
-              }
-          }
-      }
-      INIT_KTS_EOF
-      echo "wrote $GH/init.d/kotlin-repos.gradle.kts"
       # crash logcat, emulator tail, memory — instead of another mute wait.
       # --flavor free: the app has free/pro product flavors (E6 §3), so an
       # unflavored assembleDebug builds EVERY variant — p88 died in the pro
@@ -1578,16 +1551,25 @@ e2e-android:
         export SON_SCANNER_JAVA_HOME="$JAVA_HOME"
       fi
         echo "=== WRAPPER BLOCK END ==="
-      # Stale Gradle daemon + modules cache from builtInKotlin=false builds NPEs
-      # when the flag flips to true (pipelines 1409/1410). Same fix as e2e-android.
+      # Stale Gradle daemon + configuration cache from builtInKotlin=false
+      # builds NPEd when the flag flipped (pipelines 1409/1410). Same
+      # narrowed wipe as e2e-android 2026-12-23: keep the content-addressed
+      # wrapper dists + modules-2 (the Central CDN is serving 404 for all it
+      # probed — a cold cache only refills through the GCS mirror below),
+      # wipe daemon state, notifications and per-version metadata caches.
       GH="${GRADLE_USER_HOME:-$CI_PROJECT_DIR/.gradle-home}"
       if [ -d "$GH" ]; then
         for g in "$GH"/wrapper/dists/*/*/gradle-*/bin/gradle; do
           [ -x "$g" ] && "$g" --stop > /dev/null 2>&1 || true
         done
-        rm -rf "$GH"
+        find "$GH" -mindepth 1 -maxdepth 1 ! -name wrapper ! -name caches -exec rm -rf {} +
+        find "$GH/caches" -mindepth 1 -maxdepth 1 ! -name modules-2 -exec rm -rf {} +
       fi
-        echo "=== WRAPPER BLOCK END ==="
+    # GCS Maven Central mirror — see .gradle-mirror-init above. Delivery
+    # jobs (package-apk/aab, soak, publish-downloads via <<:) build with
+    # flutter build apk/appbundle and share the blocked network path.
+    - !reference [.gradle-mirror-init, before_script, 0]
+    - |
       # android-37 stop-gap, identical to e2e-android's: the durable home is
       # docker/e2e-android (re-bake both fleet members), but until then the host
       # image predates it and if-not-present keeps serving it. Idempotent.

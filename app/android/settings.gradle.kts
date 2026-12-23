@@ -11,25 +11,20 @@ pluginManagement {
     includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
 
     repositories {
-        // Google's GCS mirror of Maven Central — bypasses the repo.maven.apache.org
-        // CDN outage (retry-after ~66500s, measured 2026-12-23).
-        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
         google()
         mavenCentral()
         gradlePluginPortal()
     }
 
-    // Flutter 3.44.0's :gradle included build resolves kotlin-gradle-plugin:2.2.20
-    // through the Plugin Portal, whose POM imports kotlin-gradle-plugins-bom:2.2.20
-    // — a BOM that doesn't exist on the Portal (returns empty). Force all
-    // org.jetbrains.kotlin plugin artifacts to resolve from Maven Central instead.
-    resolutionStrategy {
-        eachPlugin {
-            if (requested.id.namespace == "org.jetbrains.kotlin") {
-                useModule("${requested.id.namespace}:${requested.id.name}:${requested.version}")
-            }
-        }
-    }
+    // The Maven Central CDN outage (measured 2026-12-23: 404 + retry-after
+    // ~66500s for every artifact probed) is worked around in CI by an init
+    // script (.gradle-mirror-init in .gitlab-ci.yml) that prepends Google's
+    // GCS mirror to these very lists — verified on Gradle 9.3.1 that
+    // beforeSettings-injected repos land first. A former eachPlugin/
+    // useModule redirect here was actively broken and is removed: it rewrote
+    // org.jetbrains.kotlin.android to the nonexistent coordinate
+    // org.jetbrains.kotlin:android:<v> (the plugin id's tail is not the
+    // artifactId; kotlin-gradle-plugin is).
 }
 
 plugins {
