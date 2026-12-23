@@ -1389,6 +1389,11 @@ e2e-android:
       beforeSettings {
           dependencyResolutionManagement {
               repositories {
+                  // Google's GCS mirror of Maven Central — bypasses the
+                  // repo.maven.apache.org CDN outage (retry-after ~66500s,
+                  // measured 2026-12-23). All org/jetbrains/kotlin/ artifacts
+                  // return 404 from the primary CDN.
+                  maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
                   mavenCentral()
                   google()
                   gradlePluginPortal()
@@ -1398,6 +1403,7 @@ e2e-android:
       allprojects {
           buildscript {
               repositories {
+                  maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
                   mavenCentral()
                   google()
                   gradlePluginPortal()
