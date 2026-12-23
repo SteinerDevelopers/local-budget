@@ -1324,9 +1324,27 @@ e2e-android:
       SDK_GRADLE_DIR="$FLUTTER_SDK/packages/flutter_tools/gradle"
       SDK_BUILD="$SDK_GRADLE_DIR/build.gradle.kts"
       SDK_SETTINGS="$SDK_GRADLE_DIR/settings.gradle.kts"
-      # Don't replace the SDK's build.gradle.kts — the Gradle cache has working
-      # artifacts from pipeline #1575 when the Plugin Portal POM didn't have the
-      # BOM import. The init script handles the resolution fix instead.
+      # Replace the SDK's build.gradle.kts: drop kotlin-dsl entirely (it pulls
+      # gradle-kotlin-dsl-plugins:6.4.2 whose POM declares phantom Kotlin 2.2.21).
+      # The :gradle project is just flutter-plugin-loader — it only needs
+      # java-gradle-plugin + groovy, no kotlin at all.
+      SDK_BUILD="$SDK/packages/flutter_tools/gradle/build.gradle.kts"
+      if [ -f "$SDK_BUILD" ] && ! grep -q 'java-gradle-plugin' "$SDK_BUILD"; then
+        cat > "$SDK_BUILD" << 'GRADLE_KTS_EOF'
+      plugins {
+          `java-gradle-plugin`
+          groovy
+      }
+
+      group = "dev.flutter.plugin"
+      version = "1.0.0"
+
+      tasks.validatePlugins {
+          enableStricterValidation.set(true)
+      }
+      GRADLE_KTS_EOF
+        echo "replaced $SDK_BUILD with java-gradle-plugin + groovy (no kotlin-dsl)"
+      fi
       # SDK settings.gradle.kts left as-is; the init script handles repo injection.
       # p84 #644 hung after "loading" with 24+ minutes of silence: a stall
       # in the test/device handshake leaves the flutter tool mute until the
@@ -1346,6 +1364,7 @@ e2e-android:
               repositories {
                   mavenCentral()
                   google()
+                  gradlePluginPortal()
               }
           }
       }
@@ -1354,13 +1373,7 @@ e2e-android:
               repositories {
                   mavenCentral()
                   google()
-              }
-              configurations.all {
-                  resolutionStrategy.eachDependency {
-                      if (requested.group == "org.jetbrains.kotlin") {
-                          useVersion("2.2.0")
-                      }
-                  }
+                  gradlePluginPortal()
               }
           }
       }
