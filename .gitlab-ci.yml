@@ -1335,7 +1335,7 @@ e2e-android:
         cat > "$SDK_BUILD" << 'GRADLE_KTS_EOF'
       plugins {
           `java-gradle-plugin`
-          groovy
+          kotlin("jvm") version "2.2.0"
       }
 
       group = "dev.flutter.plugin"
@@ -1393,6 +1393,13 @@ e2e-android:
                   mavenCentral()
                   google()
                   gradlePluginPortal()
+              }
+              configurations.all {
+                  resolutionStrategy.eachDependency {
+                      if (requested.group == "org.jetbrains.kotlin") {
+                          useVersion("2.2.0")
+                      }
+                  }
               }
           }
       }
