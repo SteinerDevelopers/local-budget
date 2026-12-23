@@ -127,4 +127,220 @@ void main() {
       );
     },
   );
+
+  // ---- Expanded performance benchmarks ----
+
+  group('Scale benchmarks', () {
+    test('50,000-transaction bulk insert within 10 s', () async {
+      await repo.ensureDefaults();
+      final account = await repo.defaultAccount();
+      final day0 = DateTime.utc(2024);
+
+      final watch = Stopwatch()..start();
+      await db.batch((b) {
+        b.insertAll(
+          db.transactions,
+          List.generate(50000, (i) {
+            final day = day0.add(Duration(days: i % 730)); // ~2 years
+            return TransactionsCompanion.insert(
+              accountId: account.id,
+              dateDays: epochDayOf(day),
+              amountMinor: 50 + (i % 50000),
+              currencyCode: 'USD',
+              source: TransactionSource.manual,
+            );
+          }),
+        );
+      });
+      watch.stop();
+      expect(
+        watch.elapsedMilliseconds,
+        lessThan(10000),
+        reason: 'seeding 50k rows took ${watch.elapsedMilliseconds} ms',
+      );
+
+      // Verify count.
+      final count = await db
+          .customSelect('SELECT COUNT(*) AS c FROM transactions')
+          .get()
+          .then((rows) => rows.first.data['c'] as int);
+      expect(count, 50000);
+    });
+
+    test('month query at 50k scale stays under 3 s', () async {
+      await repo.ensureDefaults();
+      final account = await repo.defaultAccount();
+      final day0 = DateTime.utc(2024);
+
+      // Seed 50k rows spanning 2 years.
+      await db.batch((b) {
+        b.insertAll(
+          db.transactions,
+          List.generate(50000, (i) {
+            final day = day0.add(Duration(days: i % 730));
+            return TransactionsCompanion.insert(
+              accountId: account.id,
+              dateDays: epochDayOf(day),
+              amountMinor: 50 + (i % 50000),
+              currencyCode: 'USD',
+              source: TransactionSource.manual,
+            );
+          }),
+        );
+      });
+
+      // Query a single month from the middle of the range.
+      final watch = Stopwatch()..start();
+      final rows = await repo.watchMonth('2025-01').first;
+      watch.stop();
+      expect(rows, isNotEmpty);
+      expect(
+        watch.elapsedMilliseconds,
+        lessThan(3000),
+        reason: 'watchMonth at 50k scale took ${watch.elapsedMilliseconds} ms',
+      );
+    });
+
+    test('addTransaction latency: 1,000 sequential inserts under 2 s', () async {
+      await repo.ensureDefaults();
+      final account = await repo.defaultAccount();
+      final food = await repo.addCategory('Food');
+
+      final watch = Stopwatch()..start();
+      for (var i = 0; i < 1000; i++) {
+        await repo.addTransaction(
+          accountId: account.id,
+          date: DateTime(2026, 1, 1).add(Duration(days: i % 365)),
+          amount: Money(100 + i, Currency.resolve('USD')),
+          source: TransactionSource.manual,
+          categoryId: food,
+        );
+      }
+      watch.stop();
+      expect(
+        watch.elapsedMilliseconds,
+        lessThan(2000),
+        reason:
+            '1,000 sequential addTransaction took ${watch.elapsedMilliseconds} ms',
+      );
+    });
+
+    test('category listing at 500 categories under 500 ms', () async {
+      await repo.ensureDefaults();
+      final watch = Stopwatch()..start();
+      for (var i = 0; i < 500; i++) {
+        await repo.addCategory('Cat $i');
+      }
+      watch.stop();
+      expect(
+        watch.elapsedMilliseconds,
+        lessThan(500),
+        reason: 'adding 500 categories took ${watch.elapsedMilliseconds} ms',
+      );
+
+      final cats = await repo.categories();
+      expect(cats.length, greaterThanOrEqualTo(501)); // + default Food etc.
+
+      final readWatch = Stopwatch()..start();
+      await repo.categories();
+      readWatch.stop();
+      expect(
+        readWatch.elapsedMilliseconds,
+        lessThan(500),
+        reason:
+            'reading 500 categories took ${readWatch.elapsedMilliseconds} ms',
+      );
+    });
+
+    test('EXPLAIN at 50k: month query still uses tx_date index', () async {
+      await repo.ensureDefaults();
+      final account = await repo.defaultAccount();
+      final day0 = DateTime.utc(2024);
+
+      await db.batch((b) {
+        b.insertAll(
+          db.transactions,
+          List.generate(50000, (i) {
+            final day = day0.add(Duration(days: i % 730));
+            return TransactionsCompanion.insert(
+              accountId: account.id,
+              dateDays: epochDayOf(day),
+              amountMinor: 50 + (i % 50000),
+              currencyCode: 'USD',
+              source: TransactionSource.manual,
+            );
+          }),
+        );
+      });
+
+      final rows = await db
+          .customSelect(
+            'EXPLAIN QUERY PLAN SELECT * FROM transactions '
+            'WHERE date_days BETWEEN ? AND ? ORDER BY date_days DESC, id DESC',
+            variables: [Variable.withInt(20400), Variable.withInt(20431)],
+          )
+          .get();
+      final plan = rows.map((r) => '${r.data['detail']}').join('\n');
+      expect(plan, contains('tx_date'));
+      expect(plan, isNot(contains('USE TEMP B-TABLE')));
+    });
+  });
+
+  group('Write amplification benchmarks', () {
+    test('100 concurrent-style batched inserts complete under 1 s', () async {
+      await repo.ensureDefaults();
+      final account = await repo.defaultAccount();
+
+      // Simulate the pattern the app uses: rapid-fire adds from the keypad.
+      final watch = Stopwatch()..start();
+      await db.batch((b) {
+        for (var i = 0; i < 100; i++) {
+          b.insert(
+            db.transactions,
+            TransactionsCompanion.insert(
+              accountId: account.id,
+              dateDays: epochDayOf(DateTime(2026, 6, 15)),
+              amountMinor: 1000 + i,
+              currencyCode: 'USD',
+              source: TransactionSource.manual,
+            ),
+          );
+        }
+      });
+      watch.stop();
+      expect(
+        watch.elapsedMilliseconds,
+        lessThan(1000),
+        reason: 'batched 100 inserts took ${watch.elapsedMilliseconds} ms',
+      );
+    });
+
+    test('budget set + read round-trip under 200 ms', () async {
+      await repo.ensureDefaults();
+      final food = await repo.addCategory('Food');
+      const ym = '2026-06';
+
+      final watch = Stopwatch()..start();
+      await repo.setBudget(
+        categoryId: food,
+        yearMonth: ym,
+        limitMinor: 50000,
+        currencyCode: 'USD',
+      );
+      // Read it back via the snapshot path.
+      final rows = await db
+          .customSelect(
+            'SELECT * FROM budgets WHERE year_month = ? AND category_id = ?',
+            variables: [Variable.withString(ym), Variable.withInt(food)],
+          )
+          .get();
+      watch.stop();
+      expect(rows, hasLength(1));
+      expect(
+        watch.elapsedMilliseconds,
+        lessThan(200),
+        reason: 'budget set+read took ${watch.elapsedMilliseconds} ms',
+      );
+    });
+  });
 }
