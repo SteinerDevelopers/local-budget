@@ -1573,6 +1573,44 @@ e2e-android:
       # is per-host cache; Runner2 has its own copy, dev machines their own).
       mkdir -p "$GRADLE_USER_HOME"
       printf 'org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=768m\nkotlin.daemon.jvmargs=-Xmx1536m\n' > "$GRADLE_USER_HOME/gradle.properties"
+      # Init script: force all org.jetbrains.kotlin plugin classpath artifacts to
+      # resolve from Maven Central. The Plugin Portal serves kotlin-gradle-plugin's
+      # POM which imports kotlin-gradle-plugins-bom, but the Portal doesn't have the
+      # BOM file (returns empty). Gradle only searches the repo that served the parent
+      # POM for its dependencyManagement imports. This init script adds Maven Central
+      # to every buildscript classpath configuration and forces Kotlin artifacts there.
+      mkdir -p "$GRADLE_USER_HOME/init.d"
+      cat > "$GRADLE_USER_HOME/init.d/kotlin-repos.gradle.kts" << 'INIT_KTS_EOF'
+      allprojects {
+          buildscript {
+              repositories {
+                  mavenCentral()
+                  google()
+                  gradlePluginPortal()
+              }
+              configurations.all {
+                  resolutionStrategy.eachDependency {
+                      if (requested.group == "org.jetbrains.kotlin") {
+                          useVersion("2.2.20")
+                      }
+                  }
+              }
+          }
+      }
+      settingsEvaluated {
+          rootProject.allprojects.forEach { project ->
+              project.buildscript.repositories.mavenCentral()
+              project.buildscript.configurations.all {
+                  resolutionStrategy.eachDependency {
+                      if (requested.group == "org.jetbrains.kotlin") {
+                          useVersion("2.2.20")
+                      }
+                  }
+              }
+          }
+      }
+      INIT_KTS_EOF
+      echo "wrote $GRADLE_USER_HOME/init.d/kotlin-repos.gradle.kts"
     - |
       # PINNED debug signing identity (owner report 2026-11-04 "App not
       # installed"): an ephemeral container HOME means Gradle generates a
