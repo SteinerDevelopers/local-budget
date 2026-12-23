@@ -1324,7 +1324,7 @@ e2e-android:
       SDK_GRADLE_DIR="$FLUTTER_SDK/packages/flutter_tools/gradle"
       SDK_BUILD="$SDK_GRADLE_DIR/build.gradle.kts"
       SDK_SETTINGS="$SDK_GRADLE_DIR/settings.gradle.kts"
-      if [ -f "$SDK_BUILD" ] && ! grep -q 'kotlin-dsl.*6.4.1' "$SDK_BUILD"; then
+      if [ -f "$SDK_BUILD" ] && ! grep -q 'kotlin.jvm.*2.2.20' "$SDK_BUILD"; then
         cat > "$SDK_BUILD" << 'GRADLE_KTS_EOF'
       // Copyright 2014 The Flutter Authors. All rights reserved.
       // Use of this source code is governed by a BSD-style license that can be
@@ -1335,7 +1335,6 @@ e2e-android:
       plugins {
           `java-gradle-plugin`
           groovy
-          id("org.gradle.kotlin.kotlin-dsl") version "6.4.1"
           kotlin("jvm") version "2.2.20"
       }
 
@@ -1346,7 +1345,7 @@ e2e-android:
           enableStricterValidation.set(true)
       }
       GRADLE_KTS_EOF
-        echo "replaced $SDK_BUILD with kotlin-dsl 6.4.1 + kotlin 2.2.20"
+        echo "replaced $SDK_BUILD with kotlin jvm 2.2.20 (no kotlin-dsl)"
       fi
       if [ -f "$SDK_SETTINGS" ] && ! grep -q gradlePluginPortal "$SDK_SETTINGS"; then
         sed -i 's/mavenCentral()/mavenCentral()\n            gradlePluginPortal()/' "$SDK_SETTINGS"
