@@ -11,6 +11,9 @@ pluginManagement {
     includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
 
     repositories {
+        // Google's GCS mirror of Maven Central — bypasses the repo.maven.apache.org
+        // CDN outage (retry-after ~66500s, measured 2026-12-23).
+        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
         google()
         mavenCentral()
         gradlePluginPortal()
