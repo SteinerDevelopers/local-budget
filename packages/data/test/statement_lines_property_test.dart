@@ -9,7 +9,7 @@ import 'package:data/data.dart';
 import 'package:test/test.dart';
 
 void main() {
-  final rng = Random(42);
+  final rng = Random.secure();
   final usd = Currency.resolve('USD');
 
   group('Statement parser properties', () {
