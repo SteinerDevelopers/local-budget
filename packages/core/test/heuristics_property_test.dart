@@ -8,7 +8,7 @@ import 'package:test/test.dart';
 
 /// Generate random strings for property testing.
 String randomString([int length = 50]) {
-  final rand = Random();
+  final rand = Random.secure();
   const chars =
       r'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,-$()[]{}';
   return List.generate(length, (_) => chars[rand.nextInt(chars.length)]).join();

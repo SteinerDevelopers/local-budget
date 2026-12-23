@@ -504,6 +504,7 @@ app-test:
     paths:
       - junit.xml
       - app/coverage/cobertura.xml
+      - app/coverage/lcov.info
     reports:
       junit: junit.xml
   script:
@@ -2205,11 +2206,12 @@ core-coverage:
       set +e
       timeout 300s dart test --coverage=coverage || true
       set -e
-      if [ -f coverage/lcov.info ]; then
-        dart run coverage:format_coverage --lcov --in=coverage \
-          --out="$CI_PROJECT_DIR/lcov-core.info" \
-          --packages=.dart_tool/package_config.json --report-on=lib || true
-      fi
+      dart run coverage:format_coverage --lcov --in=coverage \
+        --out="$CI_PROJECT_DIR/lcov-core.info" \
+        --packages=.dart_tool/package_config.json --report-on=lib || true
+  artifacts:
+    paths:
+      - lcov-core.info
 
 budget-coverage:
   stage: test
@@ -2233,11 +2235,12 @@ budget-coverage:
       set +e
       timeout 300s dart test --coverage=coverage || true
       set -e
-      if [ -f coverage/lcov.info ]; then
-        dart run coverage:format_coverage --lcov --in=coverage \
-          --out="$CI_PROJECT_DIR/lcov-budget.info" \
-          --packages=.dart_tool/package_config.json --report-on=lib || true
-      fi
+      dart run coverage:format_coverage --lcov --in=coverage \
+        --out="$CI_PROJECT_DIR/lcov-budget.info" \
+        --packages=.dart_tool/package_config.json --report-on=lib || true
+  artifacts:
+    paths:
+      - lcov-budget.info
 
 capture-coverage:
   stage: test
@@ -2261,11 +2264,12 @@ capture-coverage:
       set +e
       timeout 300s dart test --coverage=coverage || true
       set -e
-      if [ -f coverage/lcov.info ]; then
-        dart run coverage:format_coverage --lcov --in=coverage \
-          --out="$CI_PROJECT_DIR/lcov-capture.info" \
-          --packages=.dart_tool/package_config.json --report-on=lib || true
-      fi
+      dart run coverage:format_coverage --lcov --in=coverage \
+        --out="$CI_PROJECT_DIR/lcov-capture.info" \
+        --packages=.dart_tool/package_config.json --report-on=lib || true
+  artifacts:
+    paths:
+      - lcov-capture.info
 
 billing-coverage:
   stage: test
@@ -2289,11 +2293,12 @@ billing-coverage:
       set +e
       timeout 300s dart test --coverage=coverage || true
       set -e
-      if [ -f coverage/lcov.info ]; then
-        dart run coverage:format_coverage --lcov --in=coverage \
-          --out="$CI_PROJECT_DIR/lcov-billing.info" \
-          --packages=.dart_tool/package_config.json --report-on=lib || true
-      fi
+      dart run coverage:format_coverage --lcov --in=coverage \
+        --out="$CI_PROJECT_DIR/lcov-billing.info" \
+        --packages=.dart_tool/package_config.json --report-on=lib || true
+  artifacts:
+    paths:
+      - lcov-billing.info
 
 # Merge all coverage reports into a single cobertura XML for SonarQube.
 merge-coverage:
@@ -2301,6 +2306,7 @@ merge-coverage:
   image: dart:stable
   tags: [SteinerRunner]
   needs:
+    - app-test
     - data-coverage
     - core-coverage
     - budget-coverage
@@ -2311,8 +2317,9 @@ merge-coverage:
   script:
     - |
       set -e
-      # Merge all lcov files into one.
-      lcov_files=$(find . -maxdepth 1 -name "lcov-*.info" | tr '\n' ' ')
+      # Merge all lcov files into one. App lcov lands in app/coverage/,
+      # package lcovs land at root as lcov-*.info.
+      lcov_files=$(find . -maxdepth 3 -name "lcov*.info" | tr '\n' ' ')
       if [ -z "$lcov_files" ]; then
         echo "No coverage files found"
         exit 0

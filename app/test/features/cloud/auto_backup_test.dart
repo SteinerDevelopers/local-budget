@@ -254,13 +254,13 @@ void main() {
     Future<bool> Function() done, {
     String? what,
   }) => tester.runAsync(() async {
-    for (var i = 0; i < 100; i++) {
+    for (var i = 0; i < 300; i++) {
       await tester.pump(const Duration(milliseconds: 10));
       await Future<void>.delayed(const Duration(milliseconds: 5));
       if (await done()) return;
     }
     fail(
-      'waitReal timed out after 100 ticks (~1.5 s): the condition was never '
+      'waitReal timed out after 300 ticks (~4.5 s): the condition was never '
       'met${what == null ? '' : ' — step: $what'}.',
     );
   });

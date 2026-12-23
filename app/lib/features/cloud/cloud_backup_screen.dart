@@ -60,7 +60,10 @@ class CloudBackupScreen extends StatefulWidget {
 class _CloudBackupScreenState extends State<CloudBackupScreen> {
   late List<CloudDestination> _dests = widget.hub.destinations();
 
-  void _reload() => setState(() => _dests = widget.hub.destinations());
+  void _reload() {
+    if (!mounted) return;
+    setState(() => _dests = widget.hub.destinations());
+  }
 
   void _snack(String msg) {
     if (!mounted) return;

@@ -8,7 +8,7 @@ import 'package:budget/budget.dart';
 import 'package:test/test.dart';
 
 void main() {
-  final rng = Random(123);
+  final rng = Random.secure();
 
   group('Budget engine properties', () {
     test('spentIn never returns negative for expense-only transactions', () {
