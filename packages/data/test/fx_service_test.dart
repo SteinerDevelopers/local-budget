@@ -36,6 +36,10 @@ void main() {
 
   final usd = Currency.resolve('USD');
   final eur = Currency.resolve('EUR');
+  // The pair shapes that expose a missing minor-step ratio: JPY has no
+  // minor digits, KWD has three. Both sit in `Currency.known` today.
+  final jpy = Currency.resolve('JPY');
+  final kwd = Currency.resolve('KWD');
 
   late AppDatabase db;
   late LedgerRepository repo;
@@ -280,6 +284,138 @@ void main() {
       expect(byMinor[('EUR', 990)]!.fxRate, 0.80); // existing snapshot wins
       expect(byMinor[('USD', 250)]!.fxRate, isNull);
     });
+
+    // The invariant an EUR/USD-only suite can never see: the bulk stamp must
+    // equal what `Money.convertTo` writes at entry time for ANY pair. Where
+    // the two currencies carry different minor digits (JPY 0, KWD 3) the two
+    // formulas differ by the minor-step ratio — and a swept row also gets
+    // `fx_rate` set, so a wrong stamp is permanent rather than self-healing.
+    test('the sweep matches Money.convertTo across minor scales', () async {
+      await repo.setBaseCurrency('USD');
+      await seedRow(date: now, amount: Money(1000, jpy)); // ¥1,000
+      await seedRow(date: now, amount: Money(2500, kwd)); // KD 2.500
+
+      final (service, _) = fx((req) async {
+        final quote = req.url.queryParameters['symbols']!;
+        return ok(quote, quote == 'JPY' ? 155.0 : 0.31);
+      });
+      addTearDown(service.close);
+      await service.setLiveRatesEnabled(true);
+      await service.lookup('USD', 'JPY');
+      await service.lookup('USD', 'KWD');
+
+      final byCode = {
+        for (final r in await db.select(db.transactions).get())
+          r.currencyCode: r,
+      };
+      // ¥1,000 at 155 yen/dollar is $6.45 — 645 cents. Without the ratio the
+      // sweep wrote ROUND(1000 * 1/155) = 6, a 100× undercount.
+      expect(byCode['JPY']!.baseAmountMinor, 645);
+      // KD 2.500 at 0.31 KWD/dollar is $8.06 — 806 cents. A 3-digit source
+      // overshoots the other way: 8065 without the ratio.
+      expect(byCode['KWD']!.baseAmountMinor, 806);
+
+      // fx_rate stays the major-unit reciprocal the detail sheet renders.
+      expect(byCode['JPY']!.fxRate, closeTo(1 / 155, 1e-9));
+      expect(byCode['KWD']!.fxRate, closeTo(1 / 0.31, 1e-9));
+
+      // The general contract, not only the two literals above.
+      for (final (code, rate) in [('JPY', 155.0), ('KWD', 0.31)]) {
+        final row = byCode[code]!;
+        expect(
+          row.baseAmountMinor,
+          Money(
+            row.amountMinor,
+            Currency.resolve(code),
+          ).convertTo(usd, 1 / rate).minorUnits,
+          reason: '$code→USD sweep disagrees with Money.convertTo',
+        );
+      }
+    });
+
+    // Expenses are stored as NEGATIVE minor units — that is the shape this
+    // ledger actually holds — and SQLite's ROUND must agree with Money's
+    // half-away-from-zero there, not only on the positive fixtures.
+    test('the sweep rounds negative amounts the same way', () async {
+      await repo.setBaseCurrency('USD');
+      await seedRow(date: now, amount: Money(-1000, jpy)); // spent ¥1,000
+      await seedRow(date: now, amount: Money(-2500, kwd)); // spent KD 2.500
+
+      final (service, _) = fx((req) async {
+        final quote = req.url.queryParameters['symbols']!;
+        return ok(quote, quote == 'JPY' ? 155.0 : 0.31);
+      });
+      addTearDown(service.close);
+      await service.setLiveRatesEnabled(true);
+      await service.lookup('USD', 'JPY');
+      await service.lookup('USD', 'KWD');
+
+      final byCode = {
+        for (final r in await db.select(db.transactions).get())
+          r.currencyCode: r,
+      };
+      expect(byCode['JPY']!.baseAmountMinor, -645);
+      expect(byCode['KWD']!.baseAmountMinor, -806);
+      for (final (code, rate) in [('JPY', 155.0), ('KWD', 0.31)]) {
+        final row = byCode[code]!;
+        expect(
+          row.baseAmountMinor,
+          Money(
+            row.amountMinor,
+            Currency.resolve(code),
+          ).convertTo(usd, 1 / rate).minorUnits,
+          reason: '$code→USD sweep disagrees with Money.convertTo on negatives',
+        );
+      }
+    });
+
+    // A code `Currency.known` does not carry is fabricated as 2-minor by
+    // `resolve()` on BOTH paths, so the bulk stamp and the entry-path
+    // conversion stay consistent even when the digit count is a guess.
+    test(
+      'an unknown currency code converts identically on both paths',
+      () async {
+        await repo.setBaseCurrency('USD');
+        final zzz = Currency.resolve('ZZZ');
+        await seedRow(date: now, amount: Money(1000, zzz));
+
+        final (service, _) = fx((_) async => ok('ZZZ', 2));
+        addTearDown(service.close);
+        await service.setLiveRatesEnabled(true);
+        await service.lookup('USD', 'ZZZ');
+
+        final row = (await db.select(db.transactions).get()).single;
+        expect(
+          row.baseAmountMinor,
+          Money(1000, zzz).convertTo(usd, 1 / 2).minorUnits,
+        );
+      },
+    );
+
+    test(
+      'a zero-decimal base converts a two-decimal row the same way',
+      () async {
+        await repo.setBaseCurrency('JPY');
+        await seedRow(date: now, amount: Money(1000, eur)); // €10.00
+
+        // The provider quotes THIS device's base: 1 JPY = 0.00625 EUR, i.e.
+        // 1 EUR = 160 JPY. The row multiplier is the reciprocal, 160.
+        final (service, _) = fx((_) async => ok('EUR', 0.00625));
+        addTearDown(service.close);
+        await service.setLiveRatesEnabled(true);
+        expect(await service.lookup('JPY', 'EUR'), 0.00625);
+
+        final row = (await db.select(db.transactions).get()).single;
+        // €10 at 160 yen/euro is ¥1,600, and a yen's minor step is 1 — so
+        // the ratio runs the other way here: 1000 * 160 * (1/100). Without
+        // it the sweep wrote 160000, a 100× overcount.
+        expect(row.baseAmountMinor, 1600);
+        expect(
+          row.baseAmountMinor,
+          Money(1000, eur).convertTo(jpy, 1 / 0.00625).minorUnits,
+        );
+      },
+    );
 
     test('a foreign-rate fetch never rewrites another base’s rows', () async {
       await repo.setBaseCurrency('GBP');
