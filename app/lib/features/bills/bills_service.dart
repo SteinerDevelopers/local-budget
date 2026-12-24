@@ -159,11 +159,22 @@ bud.RecurringRule engineRule(RecurringRule r) => bud.RecurringRule(
   archived: r.archived,
 );
 
-/// The first occurrence on or after [start]: [bud.nextDueAfter] is strictly
-/// after, so running it from the day before the start answers exactly that.
+/// The first occurrence on or after [fromEpochDay] (default: the anchor day).
+///
+/// Two different days live in this call, and conflating them was the bug (#93).
+/// [startEpochDay] is the rule's own start — the anchor that decides *which*
+/// day of the month a rule with no stored day means, which months a quarterly
+/// ladder steps through, and where a biweekly ladder's 14-day phase begins.
+/// [fromEpochDay] is only where the search starts. `resumeBill` passed today for
+/// both, so pressing Resume re-anchored the rule: a rule storing no day moved to
+/// today's day of the month, and a biweekly or quarterly rule lost the ladder
+/// e12 §1 calls "the occurrence the user reviewed when they saved".
+/// [bud.nextDueAfter] is strictly after its second argument, so running it from
+/// the day before the floor answers exactly "on or after the floor".
 int firstDueOnOrAfter({
   required bud.BillFrequency frequency,
   required int startEpochDay,
+  int? fromEpochDay,
   int? dayOfMonth,
   int? dayOfWeek,
 }) => bud.nextDueAfter(
@@ -178,7 +189,7 @@ int firstDueOnOrAfter({
     startEpochDay: startEpochDay,
     nextDueEpochDay: startEpochDay,
   ),
-  startEpochDay - 1,
+  (fromEpochDay ?? startEpochDay) - 1,
 );
 
 /// Mark paid (§3.4): one real transaction *as if typed by the user* through
@@ -491,7 +502,12 @@ Future<void> resumeBill(
     frequency: bud.BillFrequency.fromStorage(r.frequency),
     dayOfMonth: r.dayOfMonth,
     dayOfWeek: r.dayOfWeek,
-    startEpochDay: epochDayOf(today),
+    // The rule keeps its own anchor; today is only where the search starts.
+    // Passing today for both re-anchored the rule on every Resume (#93): a rule
+    // with no stored day jumped to today's day of the month, and a biweekly or
+    // quarterly rule lost the phase its start date defines (e12 §1).
+    startEpochDay: storedEpochDay(r.startMs),
+    fromEpochDay: epochDayOf(today),
   );
   await repo.updateRuleDue(id: r.id, nextDue: dayFromEpoch(next));
   if (r.notify) {

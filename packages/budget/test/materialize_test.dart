@@ -179,6 +179,79 @@ void main() {
     });
   });
 
+  // #93: a recurrence that stores no dayOfMonth means "the day the rule
+  // started on". Monthly answered the 1st while quarterly and yearly answered
+  // the anchor day, so a bill changed its due date when its owner changed only
+  // its frequency. Nothing pinned the monthly null case before this group.
+  group('anchor day when dayOfMonth is null (#93)', () {
+    // Mid-month on purpose: 1 and 15 cannot both be the answer.
+    final start = d(2026, 3, 15);
+
+    int dayOf(int dueEpochDay) =>
+        DateTime.utc(1970).add(Duration(days: dueEpochDay)).day;
+
+    for (final f in [
+      BillFrequency.monthly,
+      BillFrequency.quarterly,
+      BillFrequency.yearly,
+    ]) {
+      test('$f recurs on the rule’s own start day', () {
+        final r = rule(
+          frequency: f,
+          dayOfMonth: null,
+          startEpochDay: start,
+          nextDueEpochDay: start,
+        );
+        final due = nextDueAfter(r, r.nextDueEpochDay);
+        expect(due, greaterThan(start));
+        expect(dayOf(due), 15, reason: '$f drifted off the anchor day');
+      });
+    }
+
+    test('monthly → quarterly does not move the due day', () {
+      // The exact move in the report: rent started on the 15th, switched to
+      // quarterly, due day jumped by two weeks and the ledger gained or lost an
+      // occurrence at the switch.
+      final monthly = rule(
+        dayOfMonth: null,
+        startEpochDay: start,
+        nextDueEpochDay: start,
+      );
+      final quarterly = rule(
+        frequency: BillFrequency.quarterly,
+        dayOfMonth: null,
+        startEpochDay: start,
+        nextDueEpochDay: start,
+      );
+      expect(
+        dayOf(nextDueAfter(quarterly, start)),
+        dayOf(nextDueAfter(monthly, start)),
+      );
+    });
+
+    test(
+        'a rule started on the 31st clamps into short months, never to the 1st',
+        () {
+      final s = d(2026, 1, 31);
+      final r = rule(
+        dayOfMonth: null,
+        startEpochDay: s,
+        nextDueEpochDay: d(2026, 1, 31),
+      );
+      expect(nextDueAfter(r, d(2026, 1, 31)), d(2026, 2, 28));
+      expect(nextDueAfter(r, d(2026, 2, 28)), d(2026, 3, 31));
+    });
+
+    test('an explicit dayOfMonth still wins over the anchor', () {
+      final r = rule(
+        dayOfMonth: 3,
+        startEpochDay: start,
+        nextDueEpochDay: start,
+      );
+      expect(nextDueAfter(r, start), d(2026, 4, 3));
+    });
+  });
+
   group('planMaterialization', () {
     test('nothing due yields the empty plan', () {
       final plan = planMaterialization(

@@ -21,7 +21,7 @@
 // (§3.4); this sheet only stores the rule and schedules its hint (§5).
 import 'dart:math' as math;
 
-import 'package:budget/budget.dart' show BillFrequency;
+import 'package:budget/budget.dart' show BillFrequency, anchorDay;
 import 'package:core/core.dart' show AppClock, BillFrequencyHint, Currency;
 // Full import: the repository API lives in `extension … on LedgerRepository`
 // declarations, which a `show` clause would hide.
@@ -128,10 +128,16 @@ class _BillEditorSheetState extends State<_BillEditorSheet> {
       : BillFrequency.monthly;
   // E11 §4: a document's due date seeds the cursor — start month and day
   // come from it, so the first occurrence lands exactly where the bill says.
-  late int _dom =
-      widget.line?.rule.dayOfMonth ??
-      widget.prefill?.dueDate?.day ??
-      AppClock.now().day;
+  late int _dom = widget.line != null
+      // An existing rule that stores no day-of-month means its own start day
+      // (#93). Seeding from whatever calendar day the editor happens to be
+      // opened on would write that day as an explicit one and move the bill by
+      // up to a month — silently, on a save the user made to change the amount.
+      ? widget.line!.rule.dayOfMonth ??
+            anchorDay(storedEpochDay(widget.line!.rule.startMs))
+      // A new rule: E11 §4, a document's due date seeds the cursor so the
+      // first occurrence lands exactly where the bill says.
+      : widget.prefill?.dueDate?.day ?? AppClock.now().day;
   late int _dow =
       widget.line?.rule.dayOfWeek ??
       widget.prefill?.dueDate?.weekday ??
