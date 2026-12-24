@@ -45,10 +45,17 @@ void main() {
     );
     await db.customStatement('DROP INDEX IF EXISTS budget_total_month_period');
     // The v7 expression index is what stops two spellings of one payee
-    // coexisting, so it is the one to drop. (`merchant_name_normalized`,
-    // which migration_v7_test drops, is not a name this schema defines:
-    // `merchants.name` is a column-level UNIQUE, so its index is an implicit
-    // sqlite_autoindex that no DROP INDEX can reach.)
+    // coexisting, so it is the one to drop. It is an explicit index —
+    // `merchant_name_key`, created at database.dart:78 over
+    // `LOWER(TRIM(name))` — so DROP INDEX reaches it, which is exactly what the
+    // next line does. (`migration_v7_test` dropped a `merchant_name_normalized`
+    // for the opposite reason: a name invented in the test, invisible because
+    // the statement was `IF EXISTS`. Corrected under #99; the implicit
+    // autoindex behind `merchants.name`'s column-level UNIQUE is a different
+    // object that no DROP INDEX reaches — measured, SQLite answers
+    // `DROP INDEX sqlite_autoindex_merchants_1` with "index associated with
+    // UNIQUE or PRIMARY KEY constraint cannot be dropped" — and that is not a
+    // defect, it is what byte-for-byte uniqueness on the column is for.)
     await db.customStatement('DROP INDEX IF EXISTS merchant_name_key');
     for (final limit in [50000, 60000]) {
       await db.customStatement(
@@ -212,6 +219,107 @@ void main() {
         'transactions': 2,
         'repointed': 2,
       }, reason: 'the retry completes the repair it did not half-apply');
+    },
+  );
+
+  test(
+    'a create that dies halfway leaves no half-built store either',
+    () async {
+      // The other wrapped callback. Until now the onCreate wrap was verified by
+      // reading it: every sabotage this file holds aims at onUpgrade, so
+      // "a fresh install cannot be half-written" was a claim about a line of
+      // source rather than a measured property of the store.
+      //
+      // Where the sabotage lands matters. onCreate is createAll() followed by
+      // three raw indexes — tx_account_external, merchant_name_key,
+      // budget_total_month_period (database.dart:96-103). Failing it on the
+      // first object would leave an empty store whether or not the transaction
+      // works, which proves nothing, so the collision is placed on the LAST
+      // statement: a plain table squatting the index name means every table has
+      // been created by the time the final statement hits a name that is taken.
+      final planter = raw_sqlite3.sqlite3.open(path);
+      planter.execute('CREATE TABLE budget_total_month_period (x INTEGER)');
+      planter.dispose();
+
+      final db = AppDatabase.openFile(path);
+      // A failed first statement is what runs the migration; the handle it
+      // leaves behind is not usable, and close on it is not part of this claim.
+      addTearDown(() async {
+        try {
+          await db.close();
+        } catch (_) {
+          // expected shape of a database whose create never completed
+        }
+      });
+
+      await expectLater(
+        db.customSelect('SELECT * FROM transactions').get(),
+        throwsA(
+          predicate<Object>(
+            (e) => '$e'.contains('budget_total_month_period'),
+            'fails on the planted index name',
+          ),
+        ),
+        reason:
+            'the failure has to be the collision at the last statement. '
+            'Measured shape: SqliteException(1) "there is already a table '
+            'named budget_total_month_period". A bare `anything` matcher is '
+            'also satisfied by an unrelated refusal to open the file, which '
+            'would grade this test green while it tested nothing.',
+      );
+
+      // The store after a failed create: nothing of the ledger is there. Not
+      // "most of it", and not tables-with-no-indexes — the tables, the two
+      // indexes that ran before the collision, and the version pin all go
+      // together or none of them is on disk.
+      //
+      // Which half does which work, because neither assertion is the claim on
+      // its own: the pinned error above says the create died at the LAST
+      // statement, this one says everything before it was undone. "Only the
+      // planted table is on disk" does not by itself prove the wrap did it —
+      // any failure early in createAll rolls back to the same empty picture —
+      // so this test leans on its mutation probe rather than on its own shape.
+      // With the `transaction(` wrapper removed from onCreate the expectation
+      // below fails holding [accounts, budget_total_month_period, budgets,
+      // categories, goals, line_items, merchants, recurring_rules, settings,
+      // sqlite_sequence, transactions]: every table committed, the last index
+      // missing. sqlite_sequence is the tell inside that list — the
+      // AUTOINCREMENT tables create it implicitly, so seeing it means creates
+      // actually ran and committed, not that they never happened.
+      final after = raw_sqlite3.sqlite3.open(path);
+      addTearDown(after.dispose);
+      final surviving =
+          after
+              .select("SELECT name FROM sqlite_master WHERE type = 'table'")
+              .map((r) => r['name'] as String)
+              .toList()
+            ..sort();
+      expect(
+        surviving,
+        ['budget_total_month_period'],
+        reason:
+            'only the planted table may survive a create that was rolled '
+            'back; what was on disk: $surviving',
+      );
+
+      // And the file is not wedged: remove the squatter and the very same path
+      // installs cleanly, which is the difference between a rollback and a
+      // store the user can never open again.
+      final raw = raw_sqlite3.sqlite3.open(path);
+      raw.execute('DROP TABLE budget_total_month_period');
+      raw.dispose();
+      final reopened = AppDatabase.openFile(path);
+      addTearDown(reopened.close);
+      expect(
+        (await reopened.customSelect('PRAGMA user_version').getSingle())
+            .data['user_version'],
+        AppDatabase.kSchemaVersion,
+      );
+      expect(
+        await reopened.customSelect('SELECT * FROM transactions').get(),
+        isEmpty,
+        reason: 'a clean install, not a resurrected half one',
+      );
     },
   );
 }

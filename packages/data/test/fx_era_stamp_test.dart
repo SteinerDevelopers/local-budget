@@ -301,6 +301,18 @@ void main() {
       'gains both columns, keeps every amount, leaves legacy eras unknown',
       () async {
         // Build a v8 store, fill it, then rewind it to the v7 shape.
+        //
+        // #99 — what this fixture is, said plainly: a v8 store with two columns
+        // subtracted, not a file a v7 build wrote. It therefore cannot catch
+        // anything only a real v7 writer produces: a column v7 defaulted and v8
+        // would not, an index v7 created that v8 no longer does, a row layout
+        // from an older CREATE TABLE. What these cases do establish is narrower
+        // and is worth keeping straight rather than overselling — the v8 step
+        // adds its columns without moving an amount, and re-running it is a
+        // no-op. A committed v7 fixture (bytes from a v7 build, or a versioned
+        // schema drift can generate) is the follow-up #99 asks for, and it is
+        // its own packet precisely because it means trusting a file we checked
+        // in rather than one the current build just made.
         final built = AppDatabase.openFile(path);
         final builtRepo = LedgerRepository(built);
         await builtRepo.setBaseCurrency('USD');
