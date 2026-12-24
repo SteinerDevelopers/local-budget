@@ -42,6 +42,7 @@ export 'src/csv_codec.dart';
 export 'src/csv_import.dart';
 export 'src/database.dart';
 export 'src/export_csv.dart';
+export 'src/fx_census.dart';
 export 'src/fx_service.dart';
 export 'src/integrity.dart';
 export 'src/ledger_repository.dart';
