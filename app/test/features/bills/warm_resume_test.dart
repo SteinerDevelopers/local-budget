@@ -26,6 +26,7 @@ import 'dart:async';
 import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_budget/features/bills/bills_service.dart';
+import '../support/host_sqlite.dart';
 
 /// A repository whose first read either never returns or throws the way a
 /// locked database does — the two shapes a resume can meet.
@@ -44,6 +45,7 @@ class _StuckRepo extends LedgerRepository {
 }
 
 void main() {
+  useHostSqliteLibrary();
   test('a wedged store does not hold the warm resume open (AH)', () async {
     final db = AppDatabase.inMemory();
     addTearDown(db.close);
