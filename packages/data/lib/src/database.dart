@@ -91,111 +91,155 @@ class AppDatabase extends _$AppDatabase {
   MigrationStrategy get migration => MigrationStrategy(
     // v1 shipped with drift's default createAll; keep that behaviour —
     // plus the raw partial index fresh installs would otherwise miss.
-    onCreate: (m) async {
-      await m.createAll();
-      await customStatement(_createExternalIndex);
-      await customStatement(_createMerchantNameIndex);
-      await customStatement(_createTotalBudgetIndex);
-    },
-    onUpgrade: (m, from, to) async {
-      if (from < 2) {
-        // #18 (spec §2.4): Manage screen stores an icon key per category.
-        // sortOrder already shipped in v1.
-        await m.addColumn(categories, categories.icon);
-      }
-      if (from < 3) {
-        // Hardening #23: watchMonth ranges on dateDays alone, which the
-        // (accountId, dateDays) index cannot serve — dev installs get the
-        // new index exactly as fresh installs do.
-        await customStatement(
-          'CREATE INDEX IF NOT EXISTS tx_date ON transactions (date_days)',
-        );
-      }
-      if (from < 4) {
-        // E3 §4 ("schema v2" in the design doc; drift v4): goals first so the
-        // transactions.goal_id FK target exists, then rules, then the new
-        // budget columns, then swap the month-unique index for the
-        // period-unique one. Existing rows default to 'monthly' — identical
-        // semantics to v3.
-        await m.createTable(goals);
-        await m.createTable(recurringRules);
-        await _addColumnIfAbsent(m, budgets, budgets.periodType);
-        await _addColumnIfAbsent(m, budgets, budgets.rolloverCapMinor);
-        await _addColumnIfAbsent(m, transactions, transactions.goalId);
-        await customStatement('DROP INDEX IF EXISTS budget_month');
-        await customStatement(
-          'CREATE UNIQUE INDEX IF NOT EXISTS budget_month_period '
-          'ON budgets (category_id, year_month, period_type)',
-        );
-      }
-      if (from < 5) {
-        // B6 (spec §2.4 editor): goals gained a note. Upgrades below 4
-        // create the table with the column already present, so re-running
-        // through here is safe via the same table_info check as v4.
-        await _addColumnIfAbsent(m, goals, goals.note);
-      }
-      if (from < 6) {
-        // E5 §5: OFX FITID for idempotent statement re-imports. Partial
-        // unique index is raw SQL by necessity; the table_info guard keeps
-        // the step re-runnable like v5's.
-        await _addColumnIfAbsent(m, transactions, transactions.externalId);
+    // Both callbacks run inside a transaction; the mechanism and the drift
+    // citations are on onUpgrade, and they apply to onCreate unchanged.
+    onCreate: (m) => transaction(
+      () async {
+        await m.createAll();
         await customStatement(_createExternalIndex);
-      }
-      if (from < 7) {
-        // Review 2026-12-12 repair pass. Every statement is idempotent — the
-        // schema-rewind case in perf_regression_test re-runs these steps.
-        //
-        // 1. Total budgets could duplicate (see [_createTotalBudgetIndex]):
-        //    `setBudget` read then wrote without a transaction, and nothing
-        //    in the schema stopped two rows. Collapse to the newest row per
-        //    (month, period) — the last write is the value the user asked
-        //    for — before the index makes it impossible.
-        await _dedupeTotalBudgets();
-        await customStatement(_createTotalBudgetIndex);
-
-        // 2. Orphan line items. `deleteEntry` removes the transaction and
-        //    nothing cascades (drift declares no FK constraints), so items
-        //    survived their own transaction and kept showing up in per-item
-        //    aggregates. Sweep what the undo path left behind.
-        await customStatement(
-          'DELETE FROM line_items WHERE transaction_id NOT IN '
-          '(SELECT id FROM transactions)',
-        );
-
-        // 3. Payees duplicated by case. Repoint transactions onto the
-        //    oldest row of each case-group, then drop the twins, before the
-        //    expression index makes the shape impossible.
-        await _mergeMerchantCaseDuplicates();
         await customStatement(_createMerchantNameIndex);
-      }
-      if (from < 8) {
-        // #87 option A (owner ruling 2026-12-24): give the FX snapshot a
-        // reference point. `base_currency_code` records which base a stamped
-        // row was priced against; `base_amount_prev` is the undo slot that
-        // keeps a re-price a reversible edit instead of a one-way rewrite.
+        await customStatement(_createTotalBudgetIndex);
+      },
+    ),
+    onUpgrade: (m, from, to) => transaction(
+      () async {
+        // drift calls onUpgrade from beforeOpen with no transaction of its own
+        // (`db_base.dart:133` calls it bare, all lines verified against the
+        // pinned drift 2.31.0) and writes `PRAGMA user_version` only after
+        // beforeOpen returns — `helpers/engines.dart:522` opens with
+        // `_BeforeOpeningExecutor`, then :526-527 `// set version now, after
+        // migrations ran successfully` / `setSchemaVersion(currentVersion)`.
+        // So every DELETE below autocommitted the moment it ran: a process
+        // killed between step 1 and step 3, or a step that throws, left the
+        // duplicate budgets and the orphan line items already deleted while
+        // the store still reported v6 — and the next open re-ran the whole
+        // block against data the previous attempt had already cut up.
+        // Wrapping makes the migration body atomic: the deletes roll back with
+        // the index, user_version is never advanced past them, and the next
+        // launch starts from the store the person actually had. Drift
+        // prescribes this shape (`query_builder/migration.dart:574-577`, the
+        // `onUpgrade` example wrapping its steps in `transaction(`). Nesting
+        // is safe — nothing here asks for a requireNew transaction, and
+        // `_BeforeOpeningExecutor.beginTransactionInContext` defers to the base
+        // executor (engines.dart:600-601).
         //
-        // What this step deliberately does NOT do is rewrite the amounts the
-        // old sweep formula mis-stamped. That rewrite is safe only where the
-        // row's era is known, and for a v7-and-earlier row it is not:
-        // `settings` is (key, value) with no timestamp and `setBaseCurrency`
-        // keeps no history, so an install that changed base leaves no trace
-        // of when. The bug signature — `base_amount_minor` equal to
-        // amount_minor × fx_rate with the scale factor missing — is *shared*
-        // by correctly stamped rows whenever the then-base and the quote had
-        // the same digit count: a EUR row priced while the base was USD is
-        // correct at ×1, and on a device now set to JPY this migration would
-        // multiply it by 0.01. So the repair waits for the era stamp to
-        // accumulate, rather than guessing at rows this bump cannot date.
-        // Both adds are table_info-guarded, so a half-applied v8 completes on
-        // the next open.
-        await _addColumnIfAbsent(
-          m,
-          transactions,
-          transactions.baseCurrencyCode,
-        );
-        await _addColumnIfAbsent(m, transactions, transactions.baseAmountPrev);
-      }
-    },
+        // What the wrap does NOT make atomic is the version pin itself, and
+        // the distinction is worth keeping straight: engines.dart:527 runs
+        // after this transaction commits, on the same connection. A crash in
+        // that narrow window leaves the data already migrated with
+        // user_version still at the old number, and the next open re-runs the
+        // steps. That is survivable rather than corrupt precisely because
+        // every step here is idempotent — `_addColumnIfAbsent` reads
+        // `table_info`, the indexes are `IF NOT EXISTS`, and the repoint UPDATE
+        // is `OR IGNORE` — so re-running is a no-op, not a second rewrite.
+        //
+        // The v8 block below (the FX era stamp, #87) came in after this wrap
+        // was written and belongs inside it for the same reason as v7: a
+        // half-run pair of `ALTER TABLE`s would leave one column added and the
+        // other missing, and the wrap makes that pair indivisible too.
+        if (from < 2) {
+          // #18 (spec §2.4): Manage screen stores an icon key per category.
+          // sortOrder already shipped in v1.
+          await m.addColumn(categories, categories.icon);
+        }
+        if (from < 3) {
+          // Hardening #23: watchMonth ranges on dateDays alone, which the
+          // (accountId, dateDays) index cannot serve — dev installs get the
+          // new index exactly as fresh installs do.
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS tx_date ON transactions (date_days)',
+          );
+        }
+        if (from < 4) {
+          // E3 §4 ("schema v2" in the design doc; drift v4): goals first so the
+          // transactions.goal_id FK target exists, then rules, then the new
+          // budget columns, then swap the month-unique index for the
+          // period-unique one. Existing rows default to 'monthly' — identical
+          // semantics to v3.
+          await m.createTable(goals);
+          await m.createTable(recurringRules);
+          await _addColumnIfAbsent(m, budgets, budgets.periodType);
+          await _addColumnIfAbsent(m, budgets, budgets.rolloverCapMinor);
+          await _addColumnIfAbsent(m, transactions, transactions.goalId);
+          await customStatement('DROP INDEX IF EXISTS budget_month');
+          await customStatement(
+            'CREATE UNIQUE INDEX IF NOT EXISTS budget_month_period '
+            'ON budgets (category_id, year_month, period_type)',
+          );
+        }
+        if (from < 5) {
+          // B6 (spec §2.4 editor): goals gained a note. Upgrades below 4
+          // create the table with the column already present, so re-running
+          // through here is safe via the same table_info check as v4.
+          await _addColumnIfAbsent(m, goals, goals.note);
+        }
+        if (from < 6) {
+          // E5 §5: OFX FITID for idempotent statement re-imports. Partial
+          // unique index is raw SQL by necessity; the table_info guard keeps
+          // the step re-runnable like v5's.
+          await _addColumnIfAbsent(m, transactions, transactions.externalId);
+          await customStatement(_createExternalIndex);
+        }
+        if (from < 7) {
+          // Review 2026-12-12 repair pass. Every statement is idempotent — the
+          // schema-rewind case in perf_regression_test re-runs these steps.
+          //
+          // 1. Total budgets could duplicate (see [_createTotalBudgetIndex]):
+          //    `setBudget` read then wrote without a transaction, and nothing
+          //    in the schema stopped two rows. Collapse to the newest row per
+          //    (month, period) — the last write is the value the user asked
+          //    for — before the index makes it impossible.
+          await _dedupeTotalBudgets();
+          await customStatement(_createTotalBudgetIndex);
+
+          // 2. Orphan line items. `deleteEntry` removes the transaction and
+          //    nothing cascades (drift declares no FK constraints), so items
+          //    survived their own transaction and kept showing up in per-item
+          //    aggregates. Sweep what the undo path left behind.
+          await customStatement(
+            'DELETE FROM line_items WHERE transaction_id NOT IN '
+            '(SELECT id FROM transactions)',
+          );
+
+          // 3. Payees duplicated by case. Repoint transactions onto the
+          //    oldest row of each case-group, then drop the twins, before the
+          //    expression index makes the shape impossible.
+          await _mergeMerchantCaseDuplicates();
+          await customStatement(_createMerchantNameIndex);
+        }
+        if (from < 8) {
+          // #87 option A (owner ruling 2026-12-24): give the FX snapshot a
+          // reference point. `base_currency_code` records which base a stamped
+          // row was priced against; `base_amount_prev` is the undo slot that
+          // keeps a re-price a reversible edit instead of a one-way rewrite.
+          //
+          // What this step deliberately does NOT do is rewrite the amounts the
+          // old sweep formula mis-stamped. That rewrite is safe only where the
+          // row's era is known, and for a v7-and-earlier row it is not:
+          // `settings` is (key, value) with no timestamp and `setBaseCurrency`
+          // keeps no history, so an install that changed base leaves no trace
+          // of when. The bug signature — `base_amount_minor` equal to
+          // amount_minor × fx_rate with the scale factor missing — is *shared*
+          // by correctly stamped rows whenever the then-base and the quote had
+          // the same digit count: a EUR row priced while the base was USD is
+          // correct at ×1, and on a device now set to JPY this migration would
+          // multiply it by 0.01. So the repair waits for the era stamp to
+          // accumulate, rather than guessing at rows this bump cannot date.
+          // Both adds are table_info-guarded, so a half-applied v8 completes on
+          // the next open.
+          await _addColumnIfAbsent(
+            m,
+            transactions,
+            transactions.baseCurrencyCode,
+          );
+          await _addColumnIfAbsent(
+            m,
+            transactions,
+            transactions.baseAmountPrev,
+          );
+        }
+      },
+    ),
     // v2: icon key on categories (Manage screen, #18). Line items remain a
     // feature flag — the table shipped in v1 (decision 2), not a migration.
     // v3: tx_date index for the month query (hardening #23).
