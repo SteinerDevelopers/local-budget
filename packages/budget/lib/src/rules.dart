@@ -94,6 +94,20 @@ int clampDay(int year, int month, int day) {
   return day > lastDay ? lastDay : day;
 }
 
+/// The day-of-month a recurrence anchors on when it stores no explicit one:
+/// the day of the rule's own start date.
+///
+/// This is a rule's meaning, not a default to fall through to — a bill that
+/// started on the 15th is a 15th bill. Quarterly and yearly have read it this
+/// way since e12 §1; monthly alone answered `1`, so the same rent started on
+/// the 15th billed on the 1st as a monthly rule and on the 15th as soon as you
+/// switched it to quarterly, moving the due day two weeks and gaining or losing
+/// an occurrence at the switch (#93). One expression here, read by all three,
+/// so the siblings cannot drift apart again; the Manage/detail label asks this
+/// same function rather than inventing its own fallback, because a label that
+/// says "1st" beside a due date on the 15th is the same bug wearing a UI hat.
+int anchorDay(int startEpochDay) => _date(startEpochDay).day;
+
 /// The next due epoch day strictly after [fromEpochDay] — called once per
 /// materialized occurrence (spec §3.4: exactly one per app-open).
 int nextDueAfter(RecurringRule rule, int fromEpochDay) {
@@ -112,7 +126,10 @@ int nextDueAfter(RecurringRule rule, int fromEpochDay) {
       return start + 14 * k;
     case BillFrequency.monthly:
       final from = _date(fromEpochDay);
-      final day = rule.dayOfMonth ?? 1;
+      // `?? anchorDay(…)`, not `?? 1` — see anchorDay (#93). The clamp below
+      // still applies, so a rule started on the 31st recurs on the 28th in a
+      // February rather than skipping to the 1st.
+      final day = rule.dayOfMonth ?? anchorDay(rule.startEpochDay);
       var due =
           _epoch(from.year, from.month, clampDay(from.year, from.month, day));
       if (due <= fromEpochDay) {
@@ -127,7 +144,7 @@ int nextDueAfter(RecurringRule rule, int fromEpochDay) {
       // quarterly bill lands on month end in short months (e12 §1).
       final from = _date(fromEpochDay);
       final anchor = _date(rule.startEpochDay);
-      final day = rule.dayOfMonth ?? anchor.day;
+      final day = rule.dayOfMonth ?? anchorDay(rule.startEpochDay);
       var idx = from.year * 12 + from.month;
       final ladder = idx - (anchor.year * 12 + anchor.month);
       final rem = ladder % 3; // Dart % is non-negative for a positive divisor
@@ -145,7 +162,7 @@ int nextDueAfter(RecurringRule rule, int fromEpochDay) {
     case BillFrequency.yearly:
       final from = _date(fromEpochDay);
       final anchor = _date(rule.startEpochDay);
-      final day = rule.dayOfMonth ?? anchor.day;
+      final day = rule.dayOfMonth ?? anchorDay(rule.startEpochDay);
       var due = _epoch(
         from.year,
         anchor.month,

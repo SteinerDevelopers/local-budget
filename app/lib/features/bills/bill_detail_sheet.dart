@@ -20,12 +20,24 @@
 // through QuickAdd's path), Edit rule, Delete rule.
 // Full import: the repository API lives in `extension … on LedgerRepository`
 // declarations, which a `show` clause would hide.
+// The recurrence's own anchor day, so this label and the due-date arithmetic
+// read a missing day-of-month the same way (#93).
+import 'package:budget/budget.dart' show anchorDay;
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:local_budget/design/tokens.dart';
 import 'package:local_budget/features/bills/bill_notifier.dart';
 import 'package:local_budget/features/bills/bills_service.dart';
 import 'package:local_budget/features/manage/icon_registry.dart';
+
+/// The day-of-month the detail sheet prints for a rule: the stored one, or the
+/// day of the rule's own start date — the same read `nextDueAfter` makes, so a
+/// rule that stores no day cannot be labelled "1st" while it bills on the 15th
+/// (#93). Separated from the label so the test can pin the contract between the
+/// sheet and the recurrence engine without pumping a widget.
+@visibleForTesting
+int displayDayOfMonth({required int? dayOfMonth, required int startMs}) =>
+    dayOfMonth ?? anchorDay(storedEpochDay(startMs));
 
 /// Returns a result token: 'paid' | 'deleted' | 'edit' | null.
 Future<String?> showBillDetail(
@@ -98,13 +110,14 @@ class _BillDetailSheetState extends State<_BillDetailSheet> {
 
   String get _frequencyText {
     final r = line.rule;
+    final dom = displayDayOfMonth(dayOfMonth: r.dayOfMonth, startMs: r.startMs);
     return switch (r.frequency) {
       'weekly' => 'Weekly · ${billWeekdayShort(r.dayOfWeek ?? 1)}',
       // e12 §1: the biweekly ladder anchors on the rule's start date.
       'biweekly' => 'Every 2 weeks · from ${_startDay(r.startMs)}',
-      'quarterly' => 'Quarterly · every ${_nth(r.dayOfMonth ?? 1)}',
-      'yearly' => 'Yearly · every ${_nth(r.dayOfMonth ?? 1)}',
-      _ => 'Monthly · ${_nth(r.dayOfMonth ?? 1)}',
+      'quarterly' => 'Quarterly · every ${_nth(dom)}',
+      'yearly' => 'Yearly · every ${_nth(dom)}',
+      _ => 'Monthly · ${_nth(dom)}',
     };
   }
 
