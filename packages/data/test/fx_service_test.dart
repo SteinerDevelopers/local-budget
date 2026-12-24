@@ -285,6 +285,53 @@ void main() {
       expect(byMinor[('USD', 250)]!.fxRate, isNull);
     });
 
+    // #88 — the cache is the common answer on the next app open, and it is the
+    // number a row saved without a rate is waiting for. A hit that returns
+    // before the sweep leaves that row showing "no rate" for the whole TTL
+    // while the service is holding the figure that prices it.
+    test('a same-day cache hit stamps the pending rows too', () async {
+      await repo.setBaseCurrency('USD');
+      await seedRow(date: now, amount: Money(1000, eur));
+      await repo.setSetting(FxService.cacheKey('USD', 'EUR', now), '0.93');
+
+      // Any network touch is a failure here: this path must price the row from
+      // what is already on the device.
+      final (service, calls) = fx(
+        (_) async => throw StateError('a cache hit must not dial out'),
+      );
+      addTearDown(service.close);
+      await service.setLiveRatesEnabled(true);
+
+      expect(await service.lookup('USD', 'EUR'), 0.93);
+      expect(calls, isEmpty);
+
+      final row = await db.select(db.transactions).getSingle();
+      expect(
+        row.fxRate,
+        closeTo(1 / 0.93, 1e-9),
+        reason: 'the cached rate is the one that prices the row',
+      );
+      expect(row.baseAmountMinor, 1075);
+      expect(
+        row.baseCurrencyCode,
+        'USD',
+        reason: 'the era stamp (#87) travels with the snapshot it belongs to',
+      );
+
+      // The minor-step pair on the path this adds, not just on the fetch path:
+      // ¥1,000 at 155 JPY/USD is $6.45 — 645 cents, not the 6 a missing ×100
+      // ratio writes (#136). Worth pinning here because stamping sets
+      // `fx_rate`, so a wrong figure on this path is not self-healing.
+      await seedRow(date: now, amount: Money(1000, jpy));
+      await repo.setSetting(FxService.cacheKey('USD', 'JPY', now), '155');
+      expect(await service.lookup('USD', 'JPY'), 155);
+      final yen = await (db.select(
+        db.transactions,
+      )..where((t) => t.currencyCode.equals('JPY'))).getSingle();
+      expect(yen.fxRate, closeTo(1 / 155, 1e-9));
+      expect(yen.baseAmountMinor, 645);
+    });
+
     // The invariant an EUR/USD-only suite can never see: the bulk stamp must
     // equal what `Money.convertTo` writes at entry time for ANY pair. Where
     // the two currencies carry different minor digits (JPY 0, KWD 3) the two
