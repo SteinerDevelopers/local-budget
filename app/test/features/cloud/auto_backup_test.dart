@@ -284,13 +284,35 @@ void main() {
     // scheduler synced, tile redrawn — not just the flag flip. On a
     // contended CI runner the writes land late and a flag-only wait made
     // the later expects flake.
+    //
+    // #69's repro says this comment over-claimed: the condition below waited
+    // for the flag, the key and the sync — everything except the tile the two
+    // render expects then look at. The screen rebuilds once the store settles,
+    // so on a starved runner the last pump of `waitReal` lands before that
+    // frame and the expect reads the pre-save tree. A wait must include what
+    // the test claims, so the tile is part of the condition now.
     await waitReal(
       tester,
-      () async =>
-          dest().autoBackup &&
-          (await store.get('cloud-autokey-nas1')) != null &&
-          scheduler.syncs.isNotEmpty,
-      what: 'enrol: key stored + schedule synced',
+      () async {
+        // Not `dest()`: a save truncates cloud-destinations.json before it
+        // writes, and `load()` swallows that empty read as an empty list
+        // (cloud_config.dart:112-115). A poll calling `.single` across the
+        // window raises StateError "No element" — measured in 3 runs of one
+        // contended wave, and it was this longer predicate that walked into
+        // it. Zero destinations is not the post-condition; it is a retry.
+        final ds = hub.destinations();
+        return ds.length == 1 &&
+            ds.single.autoBackup &&
+            (await store.get('cloud-autokey-nas1')) != null &&
+            scheduler.syncs.isNotEmpty &&
+            // Mirrors the expects below rather than approximating them: they
+            // want exactly one tile, so the wait asks for one. A duplicate
+            // then fails on the expect, where a reader sees the "Found 2",
+            // instead of slipping through an `isNotEmpty`.
+            find.textContaining('auto: daily').evaluate().length == 1 &&
+            find.byKey(const Key('auto-on-nas1')).evaluate().length == 1;
+      },
+      what: 'enrol: key stored + schedule synced + tile drawn',
     );
 
     expect(await store.get('cloud-autokey-nas1'), 'dkey'); // §3.3 enrol once
@@ -329,8 +351,21 @@ void main() {
     // "off means off" — no moment where off and key-alive coexist.
     await waitReal(
       tester,
-      () async =>
-          !dest().autoBackup && (await store.get('cloud-autokey-nas1')) == null,
+      () async {
+        // Same truncate-window guard as the enrol case: this predicate polls
+        // while the off-switch is rewriting the config file, so `dest()` here
+        // is exactly where StateError "No element" was measured.
+        final ds = hub.destinations();
+        return ds.length == 1 &&
+            !ds.single.autoBackup &&
+            (await store.get('cloud-autokey-nas1')) == null &&
+            // The tile leaving the tree is the third half of "off": the expect
+            // at the bottom of this test reads the rendered tree, and a wait on
+            // storage alone lets it see the tile still there (#69 — line 338,
+            // `findsNothing` answered "Found 1").
+            find.byKey(const Key('auto-on-nas1')).evaluate().isEmpty;
+      },
+      what: 'off: flag cleared, key scrubbed, tile removed',
     );
 
     expect(await store.get('cloud-autokey-nas1'), isNull); // off means off
