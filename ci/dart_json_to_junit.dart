@@ -96,6 +96,22 @@ List<String> clipStackForTrace(String s) {
   return shown;
 }
 
+/// The same window as [clipForTrace] taken from the END of the text. A
+/// teardown failure dumps its reason after whatever the app printed during the
+/// test, so a head-only window on the console shows earlier chatter and hides
+/// the one line that says why the runner turned red.
+String clipTailForTrace(String s) {
+  final one = _printable(s).trim().replaceAll(RegExp(r'\s*\n\s*'), ' | ');
+  if (one.length <= traceBodyChars) return one;
+  return '… (+${one.length - traceBodyChars} earlier chars in junit.xml) '
+      '${one.substring(one.length - traceBodyChars)}';
+}
+
+/// Cap on the console text kept per test. A teardown dump is a few hundred
+/// lines at worst and a chatty test must not grow this converter's memory with
+/// output nobody reads; the tail is kept because that is where the dump lands.
+const int consoleCapChars = 12000;
+
 class Case {
   Case(this.name, this.suite);
   String name;
@@ -106,6 +122,16 @@ class Case {
   bool hidden = false;
   String error = '';
   String stack = '';
+
+  /// What the test printed. The JSON reporter carries console output as
+  /// `print` events, and for the failures this repo keeps hitting that is the
+  /// ONLY place the real exception exists: when `flutter_test` fails a test at
+  /// teardown it throws its own failure reading "Test failed. See exception
+  /// logs above." and dumps the actual FlutterError as print output. Until
+  /// #69 that event type was parsed by nobody here, so the dump was discarded
+  /// and the red was unattributable by construction — in the trace and in
+  /// junit.xml alike.
+  String console = '';
 }
 
 String esc(String s) => s
@@ -131,6 +157,8 @@ void main(List<String> args) {
   final started = <int, double>{}; // testID -> stream clock at testStart, ms
   var totalSeconds = 0.0;
   var sawEvent = false;
+  // Print events that arrived with no test to own them; see the `print` case.
+  var orphanPrints = 0;
 
   for (final raw in input.readAsLinesSync()) {
     final line = raw.trim();
@@ -174,6 +202,31 @@ void main(List<String> args) {
         final st = '${ev['stackTrace'] ?? ''}'.trimRight();
         if (st.isNotEmpty) {
           c.stack = c.stack.isEmpty ? st : '${c.stack}\n$st';
+        }
+        break;
+      case 'print':
+        final c = cases[ev['testID'] as int?];
+        if (c == null) {
+          // A print with no case to hang it on (no testID, or one that never
+          // came through testStart). Counting the loss matters: a red that can
+          // say "a dump existed and there was nowhere to put it" is a separate
+          // diagnosis from one that says "the test printed nothing".
+          orphanPrints++;
+          break;
+        }
+        // The reporter's field is `message`, NOT `value` — measured on a real
+        // repro stream (a contended `flutter test --reporter json` of the cloud
+        // suite): 138 print events, every one of them carrying its text in
+        // `message` and nothing in `value`. Reading `value` here would collect
+        // 12 kB of newlines and still lose the exception.
+        final v = '${ev['message'] ?? ev['value'] ?? ''}';
+        if (v.isNotEmpty) {
+          c.console = '${c.console}$v\n';
+          if (c.console.length > consoleCapChars) {
+            c.console =
+                '… (first ${c.console.length - consoleCapChars} chars dropped)'
+                '${c.console.substring(c.console.length - consoleCapChars)}';
+          }
         }
         break;
       case 'testDone':
@@ -250,6 +303,12 @@ void main(List<String> args) {
         b.writeln(
           '      <$tag message="${esc(first.trim())}">${esc('${c.error}\n${c.stack}').trim()}</$tag>',
         );
+        // The dump `flutter_test` printed instead of naming the failure goes
+        // into the artifact, so the XML is no longer the place where the
+        // exception stops existing.
+        if (c.console.trim().isNotEmpty) {
+          b.writeln('      <system-out>${esc(c.console.trim())}</system-out>');
+        }
         b.writeln('    </testcase>');
       } else {
         b.writeln('    <testcase $attrs/>');
@@ -285,5 +344,30 @@ void main(List<String> args) {
     for (final f in clipStackForTrace(c.stack)) {
       stdout.writeln('    $f');
     }
+    if (c.console.trim().isNotEmpty) {
+      // "See exception logs above." points at a log format that had nowhere
+      // for this text: the runner printed the real exception and named none of
+      // it in the event that decided the verdict. Both ends of what the test
+      // printed go here — head and tail, because a teardown dump lands at the
+      // tail — and the complete dump stays in junit.xml's <system-out>. That
+      // is the difference between a red someone can diagnose and #69.
+      final one = _printable(c.console)
+          .trim()
+          .replaceAll(RegExp(r'\s*\n\s*'), ' | ');
+      stdout.writeln(
+        one.length <= traceBodyChars
+            ? '  console: $one'
+            : '  console: ${clipForTrace(one)}\n'
+                  '  console(tail): ${clipTailForTrace(one)}',
+      );
+    }
+  }
+  if (orphanPrints > 0) {
+    // Said out loud so a reader of the trace knows the dumps shown below are
+    // "everything that had an owner", not "everything the run printed".
+    stdout.writeln(
+      'JUNIT: $orphanPrints print event(s) carried no test this converter '
+      'could match and were dropped.',
+    );
   }
 }
