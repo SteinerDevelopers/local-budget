@@ -21,7 +21,7 @@
 // "paused?" split. Engine ordering itself is covered in packages/budget.
 import 'dart:ffi' show DynamicLibrary;
 
-import 'package:core/core.dart' show TransactionSource;
+import 'package:core/core.dart' show Currency, Money, TransactionSource;
 import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_budget/features/bills/bills_service.dart';
@@ -264,6 +264,83 @@ void main() {
       final third = await materializeDueBills(repo, now: noon);
       expect(third.skipped, isTrue);
       expect(third.rearmedRuleIds, [futureId]);
+    });
+    // The marker must cover exactly the occurrence it names and nothing
+    // wider: two rules come due in the same pass, one is already booked, the
+    // other must still land. (The kill-between-the-two-writes window this fix
+    // closes cannot be reproduced by construction once they are one
+    // transaction — there is no partial state to build. A first draft of this
+    // test replayed the pass with only the day-gate cleared and PASSED
+    // against the old code, because that pass had already advanced the
+    // cursor; it was dropped for not discriminating. The rewound-cursor case
+    // below is the one that reproduces the duplicate.)
+    test(
+      'an already-paid occurrence does not suppress its neighbours',
+      () async {
+        final (:db, :repo) = freshRepo();
+        final rent = await seedWeekly(repo, name: 'Rent', due: back(1));
+        final wifi = await seedWeekly(repo, name: 'Wifi', due: back(1));
+        final acc = await repo.defaultAccount();
+
+        // Rent's occurrence is already in the ledger; its cursor is then
+        // rewound behind it, which is the shape a restore leaves.
+        await repo.recordBillPayment(
+          ruleId: rent,
+          dueEpochDay: epochDayOf(back(1)),
+          accountId: acc.id,
+          date: back(1),
+          amount: Money(4500, Currency.resolve('USD')),
+          nextDue: back(1).add(const Duration(days: 7)),
+          note: 'Bill: Rent',
+        );
+        await repo.updateRuleDue(id: rent, nextDue: back(1));
+
+        final outcome = await materializeDueBills(repo, now: noon);
+        expect(outcome.insertedRuleIds, [wifi], reason: 'only the unpaid rule');
+        expect(
+          (await txsInRange(repo)).where((t) => t.note == 'Bill: Rent'),
+          hasLength(1),
+          reason: 'the paid occurrence was not booked twice',
+        );
+        expect(
+          (await txsInRange(repo)).where((t) => t.note == 'Bill: Wifi'),
+          hasLength(1),
+          reason: 'the unpaid rule was not suppressed either',
+        );
+        // The cursor is the part a marker hit forgets: recordBillPayment
+        // returns false before advancing it, and a rule left pointing at a
+        // past day is due on every open forever AND is filtered out of the
+        // re-arm sweep, which only takes future-due rules.
+        final rentRule = (await repo.rules()).firstWhere((r) => r.id == rent);
+        expect(
+          dayFromEpoch(storedEpochDay(rentRule.nextDueMs)),
+          back(1).add(const Duration(days: 7)),
+          reason: 'a marker hit must still advance the cursor',
+        );
+        await db.close();
+      },
+    );
+
+    test('a rewound cursor does not re-book a paid occurrence', () async {
+      final (:db, :repo) = freshRepo();
+      final id = await seedWeekly(repo, name: 'Rent', due: back(1));
+      await materializeDueBills(repo, now: noon);
+
+      // A restore rewinds the cursor onto an occurrence the marker already
+      // covers. planMaterialization asks only archived / nextDue > today, so
+      // without the marker this pass books the same month again with no user
+      // action at all — the shape bill_payment_test.dart names for the manual
+      // path, which this pass does not go through.
+      await repo.updateRuleDue(id: id, nextDue: back(1));
+      await repo.setBillsLastMaterializeMs(0);
+
+      final after = await materializeDueBills(repo, now: noon);
+      expect(after.insertedRuleIds, isEmpty);
+      expect(
+        (await txsInRange(repo)).where((t) => t.note == 'Bill: Rent'),
+        hasLength(1),
+      );
+      await db.close();
     });
   });
 }

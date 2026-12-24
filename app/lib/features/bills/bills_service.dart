@@ -19,8 +19,7 @@
 // plus the mark-paid path (§3.4's explicit, immediate sibling of lazy
 // materialization). Pure-ish: repository in, view-ready rows out.
 import 'package:budget/budget.dart' as bud;
-import 'package:core/core.dart'
-    show AppClock, Currency, Money, TransactionSource;
+import 'package:core/core.dart' show AppClock, Currency, Money;
 // Full import: the repository API lives in `extension … on LedgerRepository`
 // declarations, which a `show` clause would hide.
 import 'package:data/data.dart';
@@ -394,24 +393,60 @@ Future<MaterializeOutcome> materializeDueBills(
       todayEpochDay: todayEpoch,
     );
     final acc = await repo.defaultAccount();
+    final bookedRuleIds = <int>[];
     for (final occ in plan.due) {
       // Oldest-first order is the engine's contract (materialize.dart).
       final r = byId[occ.ruleId]!;
-      await repo.addTransaction(
+      // Book through the same call the manual "Mark paid" sheet uses: the
+      // transaction, the cursor and the occurrence marker in ONE database
+      // transaction, with the marker deciding whether anything happens
+      // (review 2026-12-12, finding AA). This pass used to make two
+      // autocommitted writes — insert, then advance — and the day-gate is
+      // written only after the whole loop, so a phone reclaimed mid-loop left
+      // the rule due and the next boot booked the same rent a second time.
+      // The plan asks only `archived` / `nextDueEpochDay > today`, so nothing
+      // here knew the occurrence was already in the ledger; the marker is the
+      // only value that does, which is also what makes a restore that rewinds
+      // the cursor safe. One consequence of reusing that path: the marker is
+      // permanent per (rule, day), exactly as it is for the manual sheet, so
+      // editing a rule whose occurrence is already booked never re-books that
+      // day automatically — the person corrects the row, as they do today.
+      final booked = await repo.recordBillPayment(
+        ruleId: r.id,
+        dueEpochDay: occ.dueEpochDay,
         accountId: acc.id,
         date: dayFromEpoch(occ.dueEpochDay),
         amount: Money(occ.amountMinor, Currency.resolve(r.currencyCode)),
-        source: TransactionSource.manual,
+        nextDue: dayFromEpoch(occ.nextDueEpochDay),
         categoryId: r.categoryId,
         note: 'Bill: ${r.name}',
       );
-      await repo.updateRuleDue(
-        id: r.id,
-        nextDue: dayFromEpoch(occ.nextDueEpochDay),
-      );
+      if (!booked) {
+        // The occurrence is already in the ledger, and `recordBillPayment`
+        // returned false before it touched anything — including the cursor
+        // (ledger_repository.dart:866). The cursor that pulled this rule into
+        // the plan is a PAST day, and past is permanent here: the plan keeps
+        // yielding it, and `rulesToRearm` only selects rules whose stored day
+        // is strictly after today (bills_service.dart:270), so the rule would
+        // read as due on every open from now on with no reminder ever armed
+        // again. Advance it. This cannot move a cursor backwards: the plan
+        // emits `nextDueEpochDay = nextDueAfter(rule, stored day)`, strictly
+        // after the stored day, so whatever a restore left behind moves
+        // forward to the occurrence after the one already paid.
+        await repo.updateRuleDue(
+          id: r.id,
+          nextDue: dayFromEpoch(occ.nextDueEpochDay),
+        );
+        continue;
+      }
+      bookedRuleIds.add(r.id);
       if (r.notify) {
         // Background materialization (boot/resume) schedules silently —
         // a machine's decision never interrupts a person for consent (F5).
+        // A marker hit skips this call too, and is covered rather than lost:
+        // the cursor is advanced to a future day just above, and the sweep
+        // below selects exactly `notify && !archived && future` rules once per
+        // process, so the next occurrence gets its reminder from there.
         await BillNotifier.schedule(
           ruleId: r.id,
           name: r.name,
@@ -432,7 +467,7 @@ Future<MaterializeOutcome> materializeDueBills(
     final toRearm = await _sweepRearms(repo, todayEpoch);
     await repo.setBillsLastMaterializeMs(today.millisecondsSinceEpoch);
     return MaterializeOutcome(
-      insertedRuleIds: [for (final o in plan.due) o.ruleId],
+      insertedRuleIds: bookedRuleIds,
       pausedRuleIds: plan.pausedRuleIds,
       rearmedRuleIds: [for (final r in toRearm) r.id],
       skipped: false,
