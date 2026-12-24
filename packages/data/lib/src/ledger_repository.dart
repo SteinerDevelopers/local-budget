@@ -1114,16 +1114,44 @@ extension LedgerE1 on LedgerRepository {
   };
 
   /// Idempotent first-launch seeding: default account + category list.
+  ///
+  /// One transaction, so the seed is all of it or none of it (#90) — the
+  /// account included: [defaultAccount] is one validated db insert and nothing
+  /// else, and a store left holding a Cash account but no category list is the
+  /// same half state, only quieter. The guard sits inside with the writes it
+  /// guards, so the check and the inserts are one unit rather than a read that
+  /// can be overtaken.
+  ///
+  /// Why the guard needed help at all: behind "does any category exist" there is
+  /// no retry, no version stamp, and nothing the user would ever see. Measured on
+  /// the unwrapped code, a seed that died on the fourth name left `['Food',
+  /// 'Housing', 'Transport']`, and the next launch read that non-empty table,
+  /// returned immediately, and left three of nine defaults missing for the life
+  /// of the store. Rolled back instead, the store is exactly as first launch
+  /// found it, so the next open seeds the whole list — `seed_atomicity_test.dart`
+  /// walks that recovery instead of asserting it.
+  ///
+  /// What this does not fix, deliberately. The guard still reads *any* category
+  /// as a seeded store, so two paths stay short of the defaults without anyone
+  /// choosing it: deleting every default leaves `General` behind (created by
+  /// [deleteCategory] for #64), and a store restored from a backup that holds one
+  /// hand-typed category never seeds at all. The obvious repair — insert any
+  /// default name that is missing — would re-add a category the user deleted on
+  /// purpose, on every launch, forever, and deleting a default is a supported act
+  /// (§2.4). So the residue is named rather than silently overridden, and the
+  /// last test in that file pins the choice in both directions.
   Future<void> ensureDefaults() async {
-    await defaultAccount();
-    if ((await categories()).isNotEmpty) return;
-    var sort = 0;
-    for (final MapEntry(:key, :value) in defaultExpenseCategories.entries) {
-      await addCategory(key, icon: value, sortOrder: sort++);
-    }
-    for (final MapEntry(:key, :value) in defaultIncomeCategories.entries) {
-      await addCategory(key, icon: value, sortOrder: sort++, isIncome: true);
-    }
+    await db.transaction(() async {
+      await defaultAccount();
+      if ((await categories()).isNotEmpty) return;
+      var sort = 0;
+      for (final MapEntry(:key, :value) in defaultExpenseCategories.entries) {
+        await addCategory(key, icon: value, sortOrder: sort++);
+      }
+      for (final MapEntry(:key, :value) in defaultIncomeCategories.entries) {
+        await addCategory(key, icon: value, sortOrder: sort++, isIncome: true);
+      }
+    });
   }
 
   Future<int> addCategory(
