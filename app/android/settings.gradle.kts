@@ -15,6 +15,16 @@ pluginManagement {
         mavenCentral()
         gradlePluginPortal()
     }
+
+    // The Maven Central CDN outage (measured 2026-12-23: 404 + retry-after
+    // ~66500s for every artifact probed) is worked around in CI by an init
+    // script (.gradle-mirror-init in .gitlab-ci.yml) that prepends Google's
+    // GCS mirror to these very lists — verified on Gradle 9.3.1 that
+    // beforeSettings-injected repos land first. A former eachPlugin/
+    // useModule redirect here was actively broken and is removed: it rewrote
+    // org.jetbrains.kotlin.android to the nonexistent coordinate
+    // org.jetbrains.kotlin:android:<v> (the plugin id's tail is not the
+    // artifactId; kotlin-gradle-plugin is).
 }
 
 plugins {
