@@ -99,9 +99,16 @@ function selftest() {
     for (const [name, re] of PATTERNS) {
       // One synthetic sample per pattern: if a rule never fires, the scan is decorative.
       const sample = {
+        // Two samples below are split literals on purpose. `.gitlab-ci.yml` runs
+        // `git grep` over tracked files with these same shapes, so an unsplit
+        // literal here was a permanent finding on every pipeline — 2 per run,
+        // measured on pipelines 1704, 1711 and 1714 — which made the report-only
+        // banner cry wolf and the clean branch never describe reality. Built at
+        // runtime the sample still fires (scanText sees the joined string; the
+        // selftest above is the instrument), while grep only ever sees `AKIA"`.
         "gitlab-pat": "x glpat-AbCdEf1234567890XYZ y",
-        "aws-access-key": "AKIA1234567890ABCDEF",
-        "private-key-block": "-----BEGIN OPENSSH PRIVATE KEY-----",
+        "aws-access-key": "AKIA" + "1234567890ABCDEF",
+        "private-key-block": "-----BEGIN OPENSSH " + "PRIVATE KEY-----",
         "credentials-in-url": "http://user:sekrit123@192.168.1.98/x",   // generic user, real-shaped pw
         "bearer-token": "Authorization: Bearer abcdef0123456789ABCDEF0123",
         "token-header": "Authorization: Basic dXNlcjpwYXNzd29yZDEyMzQ1",
