@@ -55,7 +55,7 @@ class AppDatabase extends _$AppDatabase {
   /// against this instead of a literal, so raising the number cannot leave a
   /// suite of stale expectations behind (measured: six tests did exactly that
   /// when v7 landed).
-  static const int kSchemaVersion = 8;
+  static const int kSchemaVersion = 9;
 
   @override
   int get schemaVersion => kSchemaVersion;
@@ -87,6 +87,35 @@ class AppDatabase extends _$AppDatabase {
       'CREATE UNIQUE INDEX IF NOT EXISTS budget_total_month_period '
       'ON budgets (year_month, period_type) WHERE category_id IS NULL';
 
+  /// v9 — #91. Reads that reach line items **through their transaction** — the
+  /// ledger window's join, the report's month range, the restore path's
+  /// `transactionId.isIn(slice)` — had no index to use: `LineItems` declares no
+  /// `@TableIndex` and its only key is the autoincrement `id`
+  /// (`tables.dart:216-225`), so SQLite scanned the table. (The issue text says
+  /// the table carried one index on `merchant_id`, measured at 95c6dc5; there is
+  /// no `merchant_id` column on this table at all, so the gap was wider than
+  /// filed, not narrower — which is why the test verifies the index by name and
+  /// by `PRAGMA index_info` rather than by that sentence.)
+  ///
+  /// Not partial, and for a structural reason rather than a tidiness one:
+  /// `transactionId` is non-nullable (`tables.dart:219`, no `.nullable()`), so
+  /// `WHERE transaction_id IS NOT NULL` would select the whole table and the
+  /// partial form would buy nothing. Keep that apart from the orphan question,
+  /// which the lane correctly refused to let this comment conflate with it: the
+  /// v7 sweep removes items whose transaction was already gone *at that
+  /// migration*, which is no promise about a later restore re-inserting an item
+  /// beside an id it no longer has — drift declares no FK constraints, so a
+  /// dangling id remains possible forever. Such a row is indexed and found
+  /// exactly as it is today; this index neither creates nor hides it.
+  ///
+  /// Declared once and reused by `onCreate` and the v9 step, which is how this
+  /// file keeps a fresh install and an upgraded one identical for the shape it
+  /// owns here — the named index, not the whole table, which drift creates the
+  /// same way from v1 in both paths.
+  static const _createLineItemTransactionIndex =
+      'CREATE INDEX IF NOT EXISTS line_item_transaction '
+      'ON line_items (transaction_id)';
+
   @override
   MigrationStrategy get migration => MigrationStrategy(
     // v1 shipped with drift's default createAll; keep that behaviour —
@@ -99,6 +128,7 @@ class AppDatabase extends _$AppDatabase {
         await customStatement(_createExternalIndex);
         await customStatement(_createMerchantNameIndex);
         await customStatement(_createTotalBudgetIndex);
+        await customStatement(_createLineItemTransactionIndex);
       },
     ),
     onUpgrade: (m, from, to) => transaction(
@@ -238,6 +268,20 @@ class AppDatabase extends _$AppDatabase {
             transactions.baseAmountPrev,
           );
         }
+        if (from < 9) {
+          // #91: the index on `line_items.transaction_id`. Schema only — no row
+          // is read, rewritten, or removed. It needs no cleanup pass in front of
+          // it the way v4 and v7 did, and the reason is the statement's own
+          // rule rather than any property of the data: an ordinary index
+          // accepts duplicate keys, so nothing already stored can make this
+          // CREATE fail — unlike the unique indexes above, which v7 had to
+          // dedupe first because a surviving duplicate would have stopped the
+          // migration mid-flight.
+          // `IF NOT EXISTS` keeps it re-runnable through the version-pin window
+          // described at the top of this callback, and an install that skips no
+          // versions gets the identical shape from `onCreate`.
+          await customStatement(_createLineItemTransactionIndex);
+        }
       },
     ),
     // v2: icon key on categories (Manage screen, #18). Line items remain a
@@ -254,6 +298,9 @@ class AppDatabase extends _$AppDatabase {
     // v8: transactions.base_currency_code + base_amount_prev — the FX era
     //     stamp (#87 option A, owner ruling 2026-12-24). Schema only: the
     //     mis-stamped amounts are left alone on purpose, see the v8 block.
+    // v9: line_item_transaction index on line_items.transaction_id (#91) —
+    //     the reads that join items to their transaction were scanning the
+    //     table. Schema only, no data touched, no dedupe needed.
   );
 
   /// Keeps the newest total-budget row per (year_month, period_type); see

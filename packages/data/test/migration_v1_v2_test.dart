@@ -161,6 +161,16 @@ void main() {
         expect(budgetIdx, contains('budget_month_period'));
         expect(budgetIdx, isNot(contains('budget_month')));
 
+        // v9 (#91) rides the same chain. The legacy `line_items` DDL that built
+        // this store (line 83) carries no index at all, so an install upgrading
+        // from v1 or v2 has to end up indexed the way a fresh install is — this
+        // is the assertion that the whole ladder lands the v9 shape, not just a
+        // store pinned back one rung.
+        expect(
+          await indexesOf('line_items'),
+          contains('line_item_transaction'),
+        );
+
         // v4 rung: new tables exist.
         final tables = await db
             .customSelect(
