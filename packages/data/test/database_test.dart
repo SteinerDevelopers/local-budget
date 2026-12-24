@@ -234,6 +234,72 @@ void main() {
       },
     );
 
+    test('income is not spend, in either currency reader (#92)', () async {
+      // A method named "spend" that sums every row and calls the result spend
+      // is a loaded gun: the §2.1 strip splits income from expense (pinned in
+      // `widget_test.dart`), so the two readers disagree about the same month
+      // and which number a user gets depends on which one a screen happens to
+      // pick. Neither of these had a production caller yet, which is the only
+      // reason nobody had been shown a month total inflated by a salary.
+      final acc = await cashAccount();
+      Future<void> tx(
+        String raw, {
+        bool income = false,
+        Currency? ccy,
+      }) => repo.addTransaction(
+        accountId: acc,
+        date: DateTime(2026, 11, 10),
+        amount: Money.tryParse(raw, ccy ?? Currency.resolve('USD'))!,
+        source: TransactionSource.manual,
+        isIncome: income,
+      );
+      await tx('40.00'); // the spend
+      await tx('900.00', income: true); // a salary, no goal attached
+      await tx('50.00', income: true, ccy: Currency.resolve('EUR'));
+
+      expect(
+        await repo.monthSpendMinor(yearMonth: '2026-11', currencyCode: 'USD'),
+        4000,
+        reason: 'the USD reader must not fold a 900.00 salary into spend',
+      );
+
+      final base = await repo.monthSpendBaseMinor(
+        yearMonth: '2026-11',
+        baseCurrencyCode: 'USD',
+      );
+      expect(
+        base.minor,
+        4000,
+        reason: 'the base-currency reader carries the same hole',
+      );
+      // The unpriced count gets its own month on purpose. Asserted here it is
+      // masked — a regression in `minor` fails first and this expectation never
+      // runs, so it would keep passing while the count rotted. A month whose
+      // only row is an unpriced foreign salary has nothing to price and nothing
+      // that needs pricing: zero spend, zero partial.
+      await repo.addTransaction(
+        accountId: acc,
+        date: DateTime(2026, 10, 5),
+        amount: Money.tryParse('70.00', Currency.resolve('EUR'))!,
+        source: TransactionSource.manual,
+        isIncome: true,
+      );
+      final october = await repo.monthSpendBaseMinor(
+        yearMonth: '2026-10',
+        baseCurrencyCode: 'USD',
+      );
+      expect(october.minor, 0);
+      expect(
+        october.unpricedRows,
+        0,
+        reason:
+            'an unpriced income row is not a spend row missing a rate. '
+            'The expense counterpart (one unpriced expense → 1) is pinned by '
+            'the next test, so a zero here cannot be bought by a counter that '
+            'never counts',
+      );
+    });
+
     test(
       'a foreign row without an fx snapshot is counted, not thrown over',
       () async {

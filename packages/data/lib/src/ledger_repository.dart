@@ -502,6 +502,23 @@ class LedgerRepository {
   /// strip and budget sums", and [transactionsInRange] applies the same filter;
   /// this helper was the one place that did not, which made the promise depend on
   /// which reader a caller happened to pick.
+  ///
+  /// Income is excluded for the same reason and with the same consequence
+  /// (#92): this sums rows and calls the result *spend*, while the §2.1 strip
+  /// keeps the two sides apart. Before the filter, a month holding a 40.00
+  /// expense and a 900.00 salary reported 94000 here and the honest 4000 on the
+  /// strip — measured, not reasoned about. The row's own sign is not the
+  /// discriminator: a refund is a negative expense and must still reduce the
+  /// total, which is what `isIncome` is for. It is the same predicate the rest
+  /// of the app already ran: the balance strip splits on the row's `isIncome`
+  /// (`ledger_screen.dart:189`) and the budget engine has summed
+  /// `!isIncome && !isGoalTransfer` since `period.dart:170`. These two readers
+  /// were the stragglers, which is the whole of #92. A negative *income* row
+  /// therefore reduces nothing here — income and spend stay independent buckets,
+  /// and that row lands in the strip's income total. Where a row's flag and its
+  /// category's side disagree (nothing in the schema constrains the two booleans
+  /// together, and CSV import sets the flag from the sign at
+  /// `csv_import.dart:214`), spend follows the row, exactly as the strip does.
   Future<int> monthSpendMinor({
     required String yearMonth,
     required String currencyCode,
@@ -512,6 +529,7 @@ class LedgerRepository {
     var sum = 0;
     for (final t in rows) {
       if (t.goalId != null) continue; // §3.5 transfer, not spend
+      if (t.isIncome) continue; // the other side of the strip, not spend (#92)
       if (t.currencyCode != currencyCode) continue;
       if (categoryId != null && t.categoryId != categoryId) continue;
       sum += t.amountMinor;
@@ -551,6 +569,13 @@ class LedgerRepository {
     var unpriced = 0;
     for (final t in rows) {
       if (t.goalId != null) continue; // §3.5 transfer, not spend
+      // Same filter as [monthSpendMinor] (#92). It matters twice here: an
+      // income row is not spend, and an unpriced foreign salary would also
+      // land in `unpricedRows`, making a month whose spending is fully priced
+      // advertise itself as partial. Transfers are excluded for exactly that
+      // reason, and the count is only trustworthy if both non-spend classes
+      // are.
+      if (t.isIncome) continue;
       if (t.currencyCode == baseCurrencyCode) {
         sum += t.amountMinor;
       } else {
