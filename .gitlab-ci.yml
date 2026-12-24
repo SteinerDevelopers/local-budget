@@ -670,10 +670,23 @@ opengrep-scan:
 # ---------------------------------------------------------------------------
 # sonarqube-check — static analysis via SonarQube Community Build on .17.
 #
-# Report-only: runs sonar-scanner against the SonarQube server, uploads results.
-# Does not block merges. The verdict stays with app-test and the package test jobs.
-# This job adds: duplication detection across monorepo packages, cumulative
-# technical debt tracking, coverage integration (cobertura), and quality gate.
+# BLOCKING since the owner escalated it on 2026-12-21 (see `allow_failure`
+# below). The text above this line used to say "Report-only … does not block
+# merges" and was left behind by that escalation, which is how a gate's readers
+# end up believing a red badge is advisory: the setting and the comment
+# contradicted each other for three days. The verdict still also belongs to
+# app-test and the package test jobs; this one adds duplication detection
+# across monorepo packages, cumulative technical debt, coverage integration
+# (cobertura) and the quality gate.
+#
+# Two kinds of red that mean different things, and must read differently:
+#   * exit 97 or 98 from ci/install-sonar-scanner.sh — 97: no origin served a
+#     copy that matched the pinned digest; 98: a prerequisite (python3) is
+#     missing from the runner image. Infrastructure, not a quality-gate
+#     verdict. The installer prints a `SONAR-UNAVAILABLE:` line naming which,
+#     and the job stays red on purpose: reliability is fixed in the installer,
+#     not by quieting the gate.
+#   * anything else — the scanner ran; read the quality gate.
 #
 # Prerequisites (owner action on .17):
 #   1. docker compose up -d in infra/sonarqube/
