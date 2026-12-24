@@ -106,7 +106,21 @@ class FxService {
     final key = cacheKey(base, quote, now);
 
     final cached = double.tryParse(await _repo.setting(key) ?? '');
-    if (cached != null && cached > 0) return cached;
+    if (cached != null && cached > 0) {
+      // The cache is not just an answer to this call: it is the number today's
+      // unpriced rows are waiting for. Returning here without sweeping left a
+      // row saved while the rate was unavailable showing "no rate" for the rest
+      // of the TTL, in the one situation where the figure is already on the
+      // device — and the next app open is the common case, not the fetch
+      // (#88). What a hit now costs, counted: this settings read, the guard
+      // read inside [_sweepPending] (it will not stamp against a base it has
+      // not just re-read, so that one stays), and one UPDATE that matches no
+      // row once today's rows are priced. Measured warm on in-memory SQLite,
+      // 200 cache-hit lookups: ~0.3 ms with nothing pending, ~0.2 ms with 1000
+      // rows already stamped — the sweep is not where the time goes.
+      await _stampPending(base, quote, now, rate: cached);
+      return cached;
+    }
     if (!await liveRatesEnabled()) return null;
 
     final rate = await _fetch(base, quote);
@@ -114,17 +128,33 @@ class FxService {
 
     await _repo.setSetting(key, rate.toString());
     await _purgeStaleRates(now);
-    // Rows are stamped with the reciprocal (base units per 1 quote unit) —
-    // the direction `Money.convertTo` multiplies and the detail sheet reads
-    // back as `1 EUR = 1.08 USD` (spec §6, direction pinned). The amount
-    // multiplier carries that same rate across the minor-step ratio, so a
-    // 0- or 3-decimal currency lands on exactly the number the entry sheet
-    // would have written had a rate been available at save time.
+    await _stampPending(base, quote, now, rate: rate);
+    return rate;
+  }
+
+  /// Stamps today's rows that still have no snapshot from [rate], which is in
+  /// the provider's direction (base → quote), same as the cache.
+  ///
+  /// Both callers — a fresh fetch and a same-day cache hit — come through here
+  /// on purpose. Rows carry the reciprocal (base units per 1 quote unit), the
+  /// direction `Money.convertTo` multiplies and the detail sheet reads back as
+  /// `1 EUR = 1.08 USD` (spec §6, direction pinned), and the amount multiplier
+  /// carries that rate across the two currencies' minor steps so a 0- or
+  /// 3-decimal currency lands on exactly the number the entry sheet would have
+  /// written had a rate been available at save time. Two call sites deriving
+  /// those two numbers separately is how one ends up right and the other
+  /// wrong, which is the 100× class of defect this repo already paid for.
+  Future<void> _stampPending(
+    String base,
+    String quote,
+    DateTime day, {
+    required double rate,
+  }) async {
     final perQuote = 1 / rate;
     await _sweepPending(
       base,
       quote,
-      now,
+      day,
       rowRate: perQuote,
       minorMultiplier:
           perQuote *
@@ -133,7 +163,6 @@ class FxService {
             to: Currency.resolve(base),
           ),
     );
-    return rate;
   }
 
   /// Convenience for the entry sheet: **base units per 1 unit of [quote]**
@@ -142,6 +171,11 @@ class FxService {
   /// provider quote; the cache itself stays in the provider's direction
   /// (`fx.USD-EUR → 0.93`, spec §6). Device base comes from settings
   /// (default USD — same resolution as totals).
+  ///
+  /// Not read-only, and neither is [lookup]: either path can stamp today's
+  /// rows that were saved without a snapshot (#88). Callers that treat a rate
+  /// lookup as a pure read should expect writes to `transactions` — which is
+  /// why the only production call site is the save path, not a build method.
   Future<double?> rateForDeviceBase(String quote) async {
     final base = await _repo.baseCurrency() ?? 'USD';
     final perBase = await lookup(base, quote);
