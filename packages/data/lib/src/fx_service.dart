@@ -212,12 +212,23 @@ class FxService {
     if ((await _repo.baseCurrency() ?? 'USD') != base) return;
     await _db.customUpdate(
       'UPDATE transactions '
-      'SET fx_rate = ?, base_amount_minor = CAST(ROUND(amount_minor * ?) AS INTEGER) '
+      'SET fx_rate = ?, base_amount_minor = CAST(ROUND(amount_minor * ?) AS INTEGER), '
+      'base_currency_code = ? '
       'WHERE date_days = ? AND fx_rate IS NULL AND base_amount_minor IS NULL '
       'AND currency_code = ?',
       variables: [
         Variable<double>(rowRate),
         Variable<double>(minorMultiplier),
+        // The era stamp. This is the one writer that knows which base it
+        // priced against without another settings read — the guard above has
+        // just proved the device base is still [base]. Note the semantics: it
+        // records the **sweep-time** base, which is the base the snapshot in
+        // the same statement is computed in. The sweep only touches rows with
+        // no snapshot at all, so it never re-labels a row priced in an
+        // earlier era; but a row saved today under one base and swept after a
+        // switch is stamped with the new one, and that is correct — the
+        // figure beside it is the new base's too.
+        Variable<String>(base),
         Variable<int>(epochDayOf(day)),
         Variable<String>(quote),
       ],

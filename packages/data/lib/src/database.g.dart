@@ -1119,6 +1119,28 @@ class $TransactionsTable extends Transactions
     type: DriftSqlType.double,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _baseCurrencyCodeMeta = const VerificationMeta(
+    'baseCurrencyCode',
+  );
+  @override
+  late final GeneratedColumn<String> baseCurrencyCode = GeneratedColumn<String>(
+    'base_currency_code',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _baseAmountPrevMeta = const VerificationMeta(
+    'baseAmountPrev',
+  );
+  @override
+  late final GeneratedColumn<int> baseAmountPrev = GeneratedColumn<int>(
+    'base_amount_prev',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _noteMeta = const VerificationMeta('note');
   @override
   late final GeneratedColumn<String> note = GeneratedColumn<String>(
@@ -1194,6 +1216,8 @@ class $TransactionsTable extends Transactions
     currencyCode,
     baseAmountMinor,
     fxRate,
+    baseCurrencyCode,
+    baseAmountPrev,
     note,
     imageRef,
     source,
@@ -1281,6 +1305,24 @@ class $TransactionsTable extends Transactions
         fxRate.isAcceptableOrUnknown(data['fx_rate']!, _fxRateMeta),
       );
     }
+    if (data.containsKey('base_currency_code')) {
+      context.handle(
+        _baseCurrencyCodeMeta,
+        baseCurrencyCode.isAcceptableOrUnknown(
+          data['base_currency_code']!,
+          _baseCurrencyCodeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('base_amount_prev')) {
+      context.handle(
+        _baseAmountPrevMeta,
+        baseAmountPrev.isAcceptableOrUnknown(
+          data['base_amount_prev']!,
+          _baseAmountPrevMeta,
+        ),
+      );
+    }
     if (data.containsKey('note')) {
       context.handle(
         _noteMeta,
@@ -1356,6 +1398,14 @@ class $TransactionsTable extends Transactions
         DriftSqlType.double,
         data['${effectivePrefix}fx_rate'],
       ),
+      baseCurrencyCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}base_currency_code'],
+      ),
+      baseAmountPrev: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}base_amount_prev'],
+      ),
       note: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}note'],
@@ -1411,6 +1461,36 @@ class Transaction extends DataClass implements Insertable<Transaction> {
   /// Populated only when [currencyCode] differs from the device base then.
   final int? baseAmountMinor;
   final double? fxRate;
+
+  /// The base [baseAmountMinor] was taken against — the reference point
+  /// without which a snapshot is unreadable. `settings.base_currency` is one
+  /// row overwritten in place (`setSetting` → `insertOnConflictUpdate`, and
+  /// `setBaseCurrency` writes nothing else), so the table carried the value
+  /// and lost the reference. Owner ruling 2026-12-24 (issue #87, option A)
+  /// adds it here. NULL means **unknown era** — rows written before v8 — and
+  /// never "same as the current base": the repair #87 option A wants to run
+  /// on those rows is exactly what guessing here would make undetectable.
+  ///
+  /// Forward-looking, deliberately: **nothing reads this column yet.** No
+  /// aggregate, report or screen branches on it, [baseAmountMinor] is still
+  /// summed across eras by `monthSpendBaseMinor` (owner ruling 2026-12-14
+  /// item 2 accepts that for now). It is written first because both the #87
+  /// repair and any era-aware aggregate need rows to carry their era from the
+  /// moment v8 ships — a column added later has no history to fill in.
+  final String? baseCurrencyCode;
+
+  /// The value [baseAmountMinor] held before the most recent **manual**
+  /// re-price, so that edit is reversible rather than a one-way rewrite of
+  /// money data (#87 option A). Written only by `setManualRate` — the pending
+  /// sweep prices rows that had no snapshot at all and so records no
+  /// previous. NULL = never manually re-priced.
+  ///
+  /// Comparable only within one era: if the device base changed between the
+  /// two prices, the stored figure and its predecessor are minor units of
+  /// *different* currencies (e.g. 930 USD-minor against 1710 JPY-minor). Any
+  /// future "undo this re-price" must compare [baseCurrencyCode] first.
+  /// Never read to produce a total.
+  final int? baseAmountPrev;
   final String? note;
 
   /// App-private relative path of the kept original image/PDF (E2/E3).
@@ -1443,6 +1523,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     required this.currencyCode,
     this.baseAmountMinor,
     this.fxRate,
+    this.baseCurrencyCode,
+    this.baseAmountPrev,
     this.note,
     this.imageRef,
     required this.source,
@@ -1469,6 +1551,12 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     }
     if (!nullToAbsent || fxRate != null) {
       map['fx_rate'] = Variable<double>(fxRate);
+    }
+    if (!nullToAbsent || baseCurrencyCode != null) {
+      map['base_currency_code'] = Variable<String>(baseCurrencyCode);
+    }
+    if (!nullToAbsent || baseAmountPrev != null) {
+      map['base_amount_prev'] = Variable<int>(baseAmountPrev);
     }
     if (!nullToAbsent || note != null) {
       map['note'] = Variable<String>(note);
@@ -1510,6 +1598,12 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       fxRate: fxRate == null && nullToAbsent
           ? const Value.absent()
           : Value(fxRate),
+      baseCurrencyCode: baseCurrencyCode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(baseCurrencyCode),
+      baseAmountPrev: baseAmountPrev == null && nullToAbsent
+          ? const Value.absent()
+          : Value(baseAmountPrev),
       note: note == null && nullToAbsent ? const Value.absent() : Value(note),
       imageRef: imageRef == null && nullToAbsent
           ? const Value.absent()
@@ -1540,6 +1634,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       currencyCode: serializer.fromJson<String>(json['currencyCode']),
       baseAmountMinor: serializer.fromJson<int?>(json['baseAmountMinor']),
       fxRate: serializer.fromJson<double?>(json['fxRate']),
+      baseCurrencyCode: serializer.fromJson<String?>(json['baseCurrencyCode']),
+      baseAmountPrev: serializer.fromJson<int?>(json['baseAmountPrev']),
       note: serializer.fromJson<String?>(json['note']),
       imageRef: serializer.fromJson<String?>(json['imageRef']),
       source: serializer.fromJson<TransactionSource>(json['source']),
@@ -1561,6 +1657,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       'currencyCode': serializer.toJson<String>(currencyCode),
       'baseAmountMinor': serializer.toJson<int?>(baseAmountMinor),
       'fxRate': serializer.toJson<double?>(fxRate),
+      'baseCurrencyCode': serializer.toJson<String?>(baseCurrencyCode),
+      'baseAmountPrev': serializer.toJson<int?>(baseAmountPrev),
       'note': serializer.toJson<String?>(note),
       'imageRef': serializer.toJson<String?>(imageRef),
       'source': serializer.toJson<TransactionSource>(source),
@@ -1580,6 +1678,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     String? currencyCode,
     Value<int?> baseAmountMinor = const Value.absent(),
     Value<double?> fxRate = const Value.absent(),
+    Value<String?> baseCurrencyCode = const Value.absent(),
+    Value<int?> baseAmountPrev = const Value.absent(),
     Value<String?> note = const Value.absent(),
     Value<String?> imageRef = const Value.absent(),
     TransactionSource? source,
@@ -1598,6 +1698,12 @@ class Transaction extends DataClass implements Insertable<Transaction> {
         ? baseAmountMinor.value
         : this.baseAmountMinor,
     fxRate: fxRate.present ? fxRate.value : this.fxRate,
+    baseCurrencyCode: baseCurrencyCode.present
+        ? baseCurrencyCode.value
+        : this.baseCurrencyCode,
+    baseAmountPrev: baseAmountPrev.present
+        ? baseAmountPrev.value
+        : this.baseAmountPrev,
     note: note.present ? note.value : this.note,
     imageRef: imageRef.present ? imageRef.value : this.imageRef,
     source: source ?? this.source,
@@ -1626,6 +1732,12 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           ? data.baseAmountMinor.value
           : this.baseAmountMinor,
       fxRate: data.fxRate.present ? data.fxRate.value : this.fxRate,
+      baseCurrencyCode: data.baseCurrencyCode.present
+          ? data.baseCurrencyCode.value
+          : this.baseCurrencyCode,
+      baseAmountPrev: data.baseAmountPrev.present
+          ? data.baseAmountPrev.value
+          : this.baseAmountPrev,
       note: data.note.present ? data.note.value : this.note,
       imageRef: data.imageRef.present ? data.imageRef.value : this.imageRef,
       source: data.source.present ? data.source.value : this.source,
@@ -1649,6 +1761,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           ..write('currencyCode: $currencyCode, ')
           ..write('baseAmountMinor: $baseAmountMinor, ')
           ..write('fxRate: $fxRate, ')
+          ..write('baseCurrencyCode: $baseCurrencyCode, ')
+          ..write('baseAmountPrev: $baseAmountPrev, ')
           ..write('note: $note, ')
           ..write('imageRef: $imageRef, ')
           ..write('source: $source, ')
@@ -1670,6 +1784,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     currencyCode,
     baseAmountMinor,
     fxRate,
+    baseCurrencyCode,
+    baseAmountPrev,
     note,
     imageRef,
     source,
@@ -1690,6 +1806,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           other.currencyCode == this.currencyCode &&
           other.baseAmountMinor == this.baseAmountMinor &&
           other.fxRate == this.fxRate &&
+          other.baseCurrencyCode == this.baseCurrencyCode &&
+          other.baseAmountPrev == this.baseAmountPrev &&
           other.note == this.note &&
           other.imageRef == this.imageRef &&
           other.source == this.source &&
@@ -1708,6 +1826,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
   final Value<String> currencyCode;
   final Value<int?> baseAmountMinor;
   final Value<double?> fxRate;
+  final Value<String?> baseCurrencyCode;
+  final Value<int?> baseAmountPrev;
   final Value<String?> note;
   final Value<String?> imageRef;
   final Value<TransactionSource> source;
@@ -1724,6 +1844,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     this.currencyCode = const Value.absent(),
     this.baseAmountMinor = const Value.absent(),
     this.fxRate = const Value.absent(),
+    this.baseCurrencyCode = const Value.absent(),
+    this.baseAmountPrev = const Value.absent(),
     this.note = const Value.absent(),
     this.imageRef = const Value.absent(),
     this.source = const Value.absent(),
@@ -1741,6 +1863,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     required String currencyCode,
     this.baseAmountMinor = const Value.absent(),
     this.fxRate = const Value.absent(),
+    this.baseCurrencyCode = const Value.absent(),
+    this.baseAmountPrev = const Value.absent(),
     this.note = const Value.absent(),
     this.imageRef = const Value.absent(),
     required TransactionSource source,
@@ -1762,6 +1886,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     Expression<String>? currencyCode,
     Expression<int>? baseAmountMinor,
     Expression<double>? fxRate,
+    Expression<String>? baseCurrencyCode,
+    Expression<int>? baseAmountPrev,
     Expression<String>? note,
     Expression<String>? imageRef,
     Expression<String>? source,
@@ -1779,6 +1905,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       if (currencyCode != null) 'currency_code': currencyCode,
       if (baseAmountMinor != null) 'base_amount_minor': baseAmountMinor,
       if (fxRate != null) 'fx_rate': fxRate,
+      if (baseCurrencyCode != null) 'base_currency_code': baseCurrencyCode,
+      if (baseAmountPrev != null) 'base_amount_prev': baseAmountPrev,
       if (note != null) 'note': note,
       if (imageRef != null) 'image_ref': imageRef,
       if (source != null) 'source': source,
@@ -1798,6 +1926,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     Value<String>? currencyCode,
     Value<int?>? baseAmountMinor,
     Value<double?>? fxRate,
+    Value<String?>? baseCurrencyCode,
+    Value<int?>? baseAmountPrev,
     Value<String?>? note,
     Value<String?>? imageRef,
     Value<TransactionSource>? source,
@@ -1815,6 +1945,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       currencyCode: currencyCode ?? this.currencyCode,
       baseAmountMinor: baseAmountMinor ?? this.baseAmountMinor,
       fxRate: fxRate ?? this.fxRate,
+      baseCurrencyCode: baseCurrencyCode ?? this.baseCurrencyCode,
+      baseAmountPrev: baseAmountPrev ?? this.baseAmountPrev,
       note: note ?? this.note,
       imageRef: imageRef ?? this.imageRef,
       source: source ?? this.source,
@@ -1854,6 +1986,12 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     if (fxRate.present) {
       map['fx_rate'] = Variable<double>(fxRate.value);
     }
+    if (baseCurrencyCode.present) {
+      map['base_currency_code'] = Variable<String>(baseCurrencyCode.value);
+    }
+    if (baseAmountPrev.present) {
+      map['base_amount_prev'] = Variable<int>(baseAmountPrev.value);
+    }
     if (note.present) {
       map['note'] = Variable<String>(note.value);
     }
@@ -1889,6 +2027,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
           ..write('currencyCode: $currencyCode, ')
           ..write('baseAmountMinor: $baseAmountMinor, ')
           ..write('fxRate: $fxRate, ')
+          ..write('baseCurrencyCode: $baseCurrencyCode, ')
+          ..write('baseAmountPrev: $baseAmountPrev, ')
           ..write('note: $note, ')
           ..write('imageRef: $imageRef, ')
           ..write('source: $source, ')
@@ -4899,6 +5039,8 @@ typedef $$TransactionsTableCreateCompanionBuilder =
       required String currencyCode,
       Value<int?> baseAmountMinor,
       Value<double?> fxRate,
+      Value<String?> baseCurrencyCode,
+      Value<int?> baseAmountPrev,
       Value<String?> note,
       Value<String?> imageRef,
       required TransactionSource source,
@@ -4917,6 +5059,8 @@ typedef $$TransactionsTableUpdateCompanionBuilder =
       Value<String> currencyCode,
       Value<int?> baseAmountMinor,
       Value<double?> fxRate,
+      Value<String?> baseCurrencyCode,
+      Value<int?> baseAmountPrev,
       Value<String?> note,
       Value<String?> imageRef,
       Value<TransactionSource> source,
@@ -4976,6 +5120,16 @@ class $$TransactionsTableFilterComposer
 
   ColumnFilters<double> get fxRate => $composableBuilder(
     column: $table.fxRate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get baseCurrencyCode => $composableBuilder(
+    column: $table.baseCurrencyCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get baseAmountPrev => $composableBuilder(
+    column: $table.baseAmountPrev,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5065,6 +5219,16 @@ class $$TransactionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get baseCurrencyCode => $composableBuilder(
+    column: $table.baseCurrencyCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get baseAmountPrev => $composableBuilder(
+    column: $table.baseAmountPrev,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get note => $composableBuilder(
     column: $table.note,
     builder: (column) => ColumnOrderings(column),
@@ -5142,6 +5306,16 @@ class $$TransactionsTableAnnotationComposer
   GeneratedColumn<double> get fxRate =>
       $composableBuilder(column: $table.fxRate, builder: (column) => column);
 
+  GeneratedColumn<String> get baseCurrencyCode => $composableBuilder(
+    column: $table.baseCurrencyCode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get baseAmountPrev => $composableBuilder(
+    column: $table.baseAmountPrev,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get note =>
       $composableBuilder(column: $table.note, builder: (column) => column);
 
@@ -5203,6 +5377,8 @@ class $$TransactionsTableTableManager
                 Value<String> currencyCode = const Value.absent(),
                 Value<int?> baseAmountMinor = const Value.absent(),
                 Value<double?> fxRate = const Value.absent(),
+                Value<String?> baseCurrencyCode = const Value.absent(),
+                Value<int?> baseAmountPrev = const Value.absent(),
                 Value<String?> note = const Value.absent(),
                 Value<String?> imageRef = const Value.absent(),
                 Value<TransactionSource> source = const Value.absent(),
@@ -5219,6 +5395,8 @@ class $$TransactionsTableTableManager
                 currencyCode: currencyCode,
                 baseAmountMinor: baseAmountMinor,
                 fxRate: fxRate,
+                baseCurrencyCode: baseCurrencyCode,
+                baseAmountPrev: baseAmountPrev,
                 note: note,
                 imageRef: imageRef,
                 source: source,
@@ -5237,6 +5415,8 @@ class $$TransactionsTableTableManager
                 required String currencyCode,
                 Value<int?> baseAmountMinor = const Value.absent(),
                 Value<double?> fxRate = const Value.absent(),
+                Value<String?> baseCurrencyCode = const Value.absent(),
+                Value<int?> baseAmountPrev = const Value.absent(),
                 Value<String?> note = const Value.absent(),
                 Value<String?> imageRef = const Value.absent(),
                 required TransactionSource source,
@@ -5253,6 +5433,8 @@ class $$TransactionsTableTableManager
                 currencyCode: currencyCode,
                 baseAmountMinor: baseAmountMinor,
                 fxRate: fxRate,
+                baseCurrencyCode: baseCurrencyCode,
+                baseAmountPrev: baseAmountPrev,
                 note: note,
                 imageRef: imageRef,
                 source: source,

@@ -55,7 +55,7 @@ class AppDatabase extends _$AppDatabase {
   /// against this instead of a literal, so raising the number cannot leave a
   /// suite of stale expectations behind (measured: six tests did exactly that
   /// when v7 landed).
-  static const int kSchemaVersion = 7;
+  static const int kSchemaVersion = 8;
 
   @override
   int get schemaVersion => kSchemaVersion;
@@ -168,6 +168,33 @@ class AppDatabase extends _$AppDatabase {
         await _mergeMerchantCaseDuplicates();
         await customStatement(_createMerchantNameIndex);
       }
+      if (from < 8) {
+        // #87 option A (owner ruling 2026-12-24): give the FX snapshot a
+        // reference point. `base_currency_code` records which base a stamped
+        // row was priced against; `base_amount_prev` is the undo slot that
+        // keeps a re-price a reversible edit instead of a one-way rewrite.
+        //
+        // What this step deliberately does NOT do is rewrite the amounts the
+        // old sweep formula mis-stamped. That rewrite is safe only where the
+        // row's era is known, and for a v7-and-earlier row it is not:
+        // `settings` is (key, value) with no timestamp and `setBaseCurrency`
+        // keeps no history, so an install that changed base leaves no trace
+        // of when. The bug signature — `base_amount_minor` equal to
+        // amount_minor × fx_rate with the scale factor missing — is *shared*
+        // by correctly stamped rows whenever the then-base and the quote had
+        // the same digit count: a EUR row priced while the base was USD is
+        // correct at ×1, and on a device now set to JPY this migration would
+        // multiply it by 0.01. So the repair waits for the era stamp to
+        // accumulate, rather than guessing at rows this bump cannot date.
+        // Both adds are table_info-guarded, so a half-applied v8 completes on
+        // the next open.
+        await _addColumnIfAbsent(
+          m,
+          transactions,
+          transactions.baseCurrencyCode,
+        );
+        await _addColumnIfAbsent(m, transactions, transactions.baseAmountPrev);
+      }
     },
     // v2: icon key on categories (Manage screen, #18). Line items remain a
     // feature flag — the table shipped in v1 (decision 2), not a migration.
@@ -180,6 +207,9 @@ class AppDatabase extends _$AppDatabase {
     // v7: repair pass — total-budget dedupe + partial unique index, orphan
     //     line_items sweep, payee case-merge + normalised unique index.
     //     Owner ruling 2026-12-12: a few users today, re-import acceptable.
+    // v8: transactions.base_currency_code + base_amount_prev — the FX era
+    //     stamp (#87 option A, owner ruling 2026-12-24). Schema only: the
+    //     mis-stamped amounts are left alone on purpose, see the v8 block.
   );
 
   /// Keeps the newest total-budget row per (year_month, period_type); see

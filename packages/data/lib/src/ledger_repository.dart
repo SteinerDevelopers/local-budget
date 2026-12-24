@@ -426,6 +426,10 @@ class LedgerRepository {
     }
     int? baseMinor;
     double? rate;
+    // The era stamp travels with the snapshot, never with the row: a row that
+    // was not priced records no era either, so `base_currency_code IS NULL`
+    // keeps meaning "not priced / unknown era" instead of "priced in USD".
+    String? stampEra;
     if (baseCurrencyCode != null &&
         fxRate != null &&
         baseCurrencyCode != amount.currency.code) {
@@ -433,6 +437,7 @@ class LedgerRepository {
           .convertTo(Currency.resolve(baseCurrencyCode), fxRate)
           .minorUnits;
       rate = fxRate;
+      stampEra = baseCurrencyCode;
     }
     return db
         .into(db.transactions)
@@ -449,6 +454,7 @@ class LedgerRepository {
             imageRef: Value(imageRef),
             baseAmountMinor: Value(baseMinor),
             fxRate: Value(rate),
+            baseCurrencyCode: Value(stampEra),
             isIncome: Value(isIncome),
             goalId: Value(goalId),
             externalId: Value(externalId),
@@ -529,6 +535,13 @@ class LedgerRepository {
   /// after a base-currency change one month can hold two eras. Nothing in the
   /// app sums across a base change yet; when something does, that caller needs
   /// era-stamped rows, not this aggregate.
+  ///
+  /// As of v8 those rows exist: [Transactions.baseCurrencyCode] names the base
+  /// each snapshot was taken against. This aggregate still ignores it, which
+  /// means a month spanning a base change sums two currencies' minor units.
+  /// Splitting on the era changes a number the user sees, so it is an owner
+  /// call, not an agent's (#87); until then this is the documented blind spot,
+  /// not an oversight.
   Future<BaseMonthTotal> monthSpendBaseMinor({
     required String yearMonth,
     required String baseCurrencyCode,
@@ -1663,6 +1676,12 @@ extension LedgerE1 on LedgerRepository {
       TransactionsCompanion(
         fxRate: Value(fxRate),
         baseAmountMinor: Value(baseMinor),
+        // A manual rate is a re-price: keep the era it is now priced against,
+        // and the value it replaces. `base_amount_prev` holds the immediately
+        // previous figure, not the original one — a second edit overwrites
+        // it, which is what the column comment promises (see `Transactions`).
+        baseCurrencyCode: Value(baseCode),
+        baseAmountPrev: Value(row.baseAmountMinor),
       ),
     );
   }
@@ -1722,6 +1741,10 @@ extension LedgerE1 on LedgerRepository {
               imageRef: Value(row.imageRef),
               baseAmountMinor: Value(row.baseAmountMinor),
               fxRate: Value(row.fxRate),
+              // Undo restores the FX era too: dropping the stamp here would
+              // turn a priced row back into an undateable one.
+              baseCurrencyCode: Value(row.baseCurrencyCode),
+              baseAmountPrev: Value(row.baseAmountPrev),
               isIncome: Value(row.isIncome),
               goalId: Value(row.goalId),
               // Undo restores the row *exactly*, bank id included: dropping

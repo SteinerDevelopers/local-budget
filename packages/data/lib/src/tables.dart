@@ -77,6 +77,36 @@ class Transactions extends Table {
   IntColumn get baseAmountMinor => integer().nullable()();
   RealColumn get fxRate => real().nullable()();
 
+  /// The base [baseAmountMinor] was taken against — the reference point
+  /// without which a snapshot is unreadable. `settings.base_currency` is one
+  /// row overwritten in place (`setSetting` → `insertOnConflictUpdate`, and
+  /// `setBaseCurrency` writes nothing else), so the table carried the value
+  /// and lost the reference. Owner ruling 2026-12-24 (issue #87, option A)
+  /// adds it here. NULL means **unknown era** — rows written before v8 — and
+  /// never "same as the current base": the repair #87 option A wants to run
+  /// on those rows is exactly what guessing here would make undetectable.
+  ///
+  /// Forward-looking, deliberately: **nothing reads this column yet.** No
+  /// aggregate, report or screen branches on it, [baseAmountMinor] is still
+  /// summed across eras by `monthSpendBaseMinor` (owner ruling 2026-12-14
+  /// item 2 accepts that for now). It is written first because both the #87
+  /// repair and any era-aware aggregate need rows to carry their era from the
+  /// moment v8 ships — a column added later has no history to fill in.
+  TextColumn get baseCurrencyCode => text().nullable()();
+
+  /// The value [baseAmountMinor] held before the most recent **manual**
+  /// re-price, so that edit is reversible rather than a one-way rewrite of
+  /// money data (#87 option A). Written only by `setManualRate` — the pending
+  /// sweep prices rows that had no snapshot at all and so records no
+  /// previous. NULL = never manually re-priced.
+  ///
+  /// Comparable only within one era: if the device base changed between the
+  /// two prices, the stored figure and its predecessor are minor units of
+  /// *different* currencies (e.g. 930 USD-minor against 1710 JPY-minor). Any
+  /// future "undo this re-price" must compare [baseCurrencyCode] first.
+  /// Never read to produce a total.
+  IntColumn get baseAmountPrev => integer().nullable()();
+
   TextColumn get note => text().nullable()();
 
   /// App-private relative path of the kept original image/PDF (E2/E3).
