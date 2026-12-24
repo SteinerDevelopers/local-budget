@@ -115,9 +115,24 @@ class FxService {
     await _repo.setSetting(key, rate.toString());
     await _purgeStaleRates(now);
     // Rows are stamped with the reciprocal (base units per 1 quote unit) —
-    // what `Money.convertTo` multiplies and the detail sheet reads back as
-    // `1 EUR = 1.08 USD` (spec §6, direction pinned).
-    await _sweepPending(base, quote, now, 1 / rate);
+    // the direction `Money.convertTo` multiplies and the detail sheet reads
+    // back as `1 EUR = 1.08 USD` (spec §6, direction pinned). The amount
+    // multiplier carries that same rate across the minor-step ratio, so a
+    // 0- or 3-decimal currency lands on exactly the number the entry sheet
+    // would have written had a rate been available at save time.
+    final perQuote = 1 / rate;
+    await _sweepPending(
+      base,
+      quote,
+      now,
+      rowRate: perQuote,
+      minorMultiplier:
+          perQuote *
+          Money.minorUnitScale(
+            from: Currency.resolve(quote),
+            to: Currency.resolve(base),
+          ),
+    );
     return rate;
   }
 
@@ -174,15 +189,26 @@ class FxService {
   /// A successful fetch relabels today's rows that were saved without a
   /// rate (pending-conversion sweep, one statement, opportunistic —
   /// never a spinner, never a timer, spec §6). Only rows in [quote] on a
-  /// device whose base is [base]; [rowRate] is the stamping multiplier
-  /// (base units per 1 [quote] unit), and the ROUND-half-away matches
-  /// `Money.convertTo` for unsigned ledger amounts.
+  /// device whose base is [base].
+  ///
+  /// Two multipliers, deliberately not one. [rowRate] is stored verbatim as
+  /// `fx_rate`: base *major* units per 1 [quote] major unit, which is what
+  /// the detail sheet reads back as `1 EUR = 1.08 USD`. [minorMultiplier]
+  /// is that rate carried across the two currencies' minor steps and is the
+  /// only thing that may scale `amount_minor`. Treating them as one value
+  /// was the 100× defect: they coincide for a same-digit pair (EUR↔USD) and
+  /// diverge by 100 for JPY/ISK/KRW and by 1000 for KWD/BHD. Both sides of
+  /// that agreement are [Money.minorUnitScale] and
+  /// [Money.convertMinorUnits], so entry-time conversion and this bulk
+  /// stamp cannot disagree again; `ROUND` here is half-away-from-zero, which
+  /// matches them for the signed amounts this ledger stores.
   Future<void> _sweepPending(
     String base,
     String quote,
-    DateTime day,
-    double rowRate,
-  ) async {
+    DateTime day, {
+    required double rowRate,
+    required double minorMultiplier,
+  }) async {
     if ((await _repo.baseCurrency() ?? 'USD') != base) return;
     await _db.customUpdate(
       'UPDATE transactions '
@@ -191,7 +217,7 @@ class FxService {
       'AND currency_code = ?',
       variables: [
         Variable<double>(rowRate),
-        Variable<double>(rowRate),
+        Variable<double>(minorMultiplier),
         Variable<int>(epochDayOf(day)),
         Variable<String>(quote),
       ],

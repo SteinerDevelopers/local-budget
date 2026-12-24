@@ -101,14 +101,59 @@ final class Money implements Comparable<Money> {
   /// rounding half-away-from-zero at the *target* currency's minor step.
   /// Rounding is explicit because FX conversion is the only place it happens
   /// outside display (feasibility §5: one network touch, cached rates).
-  Money convertTo(Currency target, double rate) {
+  Money convertTo(Currency target, double rate) => Money(
+        convertMinorUnits(
+          minorUnits,
+          from: currency,
+          to: target,
+          rate: rate,
+        ),
+        target,
+      );
+
+  /// [amountMinor], held in [from] minor units, converted into [to] minor
+  /// units at [rate] — major units of [to] per 1 major unit of [from].
+  ///
+  /// The ONE place the minor-unit scale factor is applied, so a bulk SQL
+  /// rewriter and [convertTo] cannot drift apart. They had: the
+  /// pending-conversion sweep (`data/fx_service.dart`) multiplied by the
+  /// rate alone and omitted `to.pow10 / from.pow10`, which is invisible for
+  /// a EUR↔USD pair and **100× wrong whenever the minor digits differ**
+  /// (JPY/ISK/KRW 0, KWD/BHD 3). ¥1,000 at 155 yen/dollar stamped `$0.06`
+  /// instead of `$6.45`, and since the sweep also sets `fx_rate`, no later
+  /// sweep could repair the row.
+  ///
+  /// A SQL caller folds [rate] and [minorUnitScale] into one bind and uses
+  /// `ROUND`, whose half-away-from-zero agrees with [_roundHalfAway] for the
+  /// signed amounts this ledger stores.
+  static int convertMinorUnits(
+    int amountMinor, {
+    required Currency from,
+    required Currency to,
+    required double rate,
+  }) {
     if (rate.isNaN || rate <= 0) {
       throw ArgumentError.value(rate, 'rate', 'must be > 0');
     }
-    final scale = target.pow10 / currency.pow10;
-    final converted = minorUnits * rate * scale;
-    return Money(_roundHalfAway(converted), target);
+    // Association matches the SQL sweep exactly: it binds one value built as
+    // `rate * scale` and multiplies the amount by that. Grouping the same
+    // three factors the other way can land a different IEEE double, and on an
+    // exact-half boundary the two paths would then round to different
+    // minor units for the same row.
+    return _roundHalfAway(
+      amountMinor * (rate * minorUnitScale(from: from, to: to)),
+    );
   }
+
+  /// Ratio of minor steps between two currencies — multiply a
+  /// major-per-major rate by this to map minor units onto minor units.
+  /// Exactly 1.0 when both currencies carry the same number of digits,
+  /// which is why a same-digit test suite never saw it missing.
+  static double minorUnitScale({
+    required Currency from,
+    required Currency to,
+  }) =>
+      to.pow10 / from.pow10;
 
   /// Major units as double — **display/formatting only**, never storage.
   double get major => minorUnits / currency.pow10;
