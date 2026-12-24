@@ -204,10 +204,31 @@ void main() {
     await tester.enterText(find.byKey(const Key('dest-user')), 'me');
     await tester.enterText(find.byKey(const Key('dest-password')), 'hunter2');
     await tapReal(tester, find.byKey(const Key('cloud-save')));
-    await waitReal(tester, () async {
-      final ds = hub.destinations();
-      return ds.length == 1 && await store.get(ds.single.id) == 'hunter2';
-    });
+    // This test's #69 flake was here: the wait covered the write, and the
+    // `find.text('Box')` below read whatever tree the last pump had left. On a
+    // contended runner the screen's rebuild after the save had not been pumped
+    // yet and the finder answered 0 candidates — the errored test CI could not
+    // name, because the reporter put the real failure in a `print` event
+    // nobody parsed. The tile being on screen is part of "saves config", so
+    // it belongs in the condition, not in a race with it.
+    await waitReal(
+      tester,
+      () async {
+        final ds = hub.destinations();
+        return ds.length == 1 && await store.get(ds.single.id) == 'hunter2';
+      },
+      what: 'save: config written and secret stored',
+    );
+    // Split from the persistence wait on purpose (lane BLOCK, 2026-12-24): one
+    // predicate covering both halves makes a `waitReal` timeout report only
+    // "config written, secret stored, tile rendered", which does not say which
+    // half never arrived, and it spends the file-write budget of 100 ticks on
+    // a condition downstream of it. This budget is now the tile's alone.
+    await waitReal(
+      tester,
+      () async => find.text('Box').evaluate().length == 1,
+      what: 'save: the new destination is drawn on screen',
+    );
 
     expect(find.text('Box'), findsOneWidget);
     final id = hub.destinations().single.id;
