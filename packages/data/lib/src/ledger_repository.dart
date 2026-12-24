@@ -1722,55 +1722,78 @@ extension LedgerE1 on LedgerRepository {
   /// Insert, never upsert: `Transactions.id` and `LineItems.id` are both
   /// AUTOINCREMENT, which SQLite never reuses, so nothing created during the
   /// snack bar's window can be sitting on these ids.
+  ///
+  /// One transaction, like the delete that produced [EntryDeletion]
+  /// (`deleteEntry` above). Without it the parent row and its item lines were
+  /// separate autocommitted statements, so a failure anywhere in the loop left
+  /// an entry whose parts no longer match: measured on the unwrapped code, a
+  /// refusal on the second item line restored the transaction plus one of its
+  /// two lines (#89). That shape is invisible in the ledger UI, keeps the row's
+  /// own amount, and is counted by every per-item aggregate — and nothing
+  /// detects it afterwards, because drift declares no foreign key on
+  /// `line_items.transaction_id` to reject the orphan (the same gap #91 is
+  /// about from the index side).
   Future<void> restoreEntry(EntryDeletion d) async {
     final row = d.entry;
-    try {
-      await db
-          .into(db.transactions)
-          .insert(
-            TransactionsCompanion.insert(
-              id: Value(row.id), // Undo reuses the exact row id (§2.1).
-              accountId: row.accountId,
-              dateDays: row.dateDays,
-              amountMinor: row.amountMinor,
-              currencyCode: row.currencyCode,
-              source: row.source,
-              categoryId: Value(row.categoryId),
-              merchantId: Value(row.merchantId),
-              note: Value(row.note),
-              imageRef: Value(row.imageRef),
-              baseAmountMinor: Value(row.baseAmountMinor),
-              fxRate: Value(row.fxRate),
-              // Undo restores the FX era too: dropping the stamp here would
-              // turn a priced row back into an undateable one.
-              baseCurrencyCode: Value(row.baseCurrencyCode),
-              baseAmountPrev: Value(row.baseAmountPrev),
-              isIncome: Value(row.isIncome),
-              goalId: Value(row.goalId),
-              // Undo restores the row *exactly*, bank id included: dropping
-              // `external_id` here silently disarmed the partial unique index,
-              // so the next statement import re-created the transaction the
-              // user had just deleted and re-added (finding C).
-              externalId: Value(row.externalId),
-            ),
-          );
-    } on Object catch (e) {
-      // Undo runs behind a SnackBar button with nothing above it to catch a
-      // throw. If the statement was re-imported between the delete and the
-      // undo, this row's bank id is already in the ledger — the transaction is
-      // present, in the form the import wrote — so undo becomes a no-op rather
-      // than an unhandled UNIQUE exception five seconds after a tap. Anything
-      // else still propagates (review lane, MINOR).
-      if (!isUniqueConflict(e)) rethrow;
-    }
-    // The item lines come back with the row (#80). `insertOrIgnore` because a
-    // whole-store restore landing inside the snack's window would have written
-    // these ids back already.
-    for (final li in d.lineItems) {
-      await db
-          .into(db.lineItems)
-          .insert(li.toCompanion(false), mode: InsertMode.insertOrIgnore);
-    }
+    // The conflict path below stays inside the transaction on purpose: a
+    // swallowed UNIQUE conflict is a decision to keep what the re-import wrote,
+    // not an error to roll back, and the item lines that follow are
+    // `insertOrIgnore` for the same reason. Rolling the transaction back is for
+    // everything else — and anything else rethrows, so the undo leaves the
+    // store exactly as the delete found it.
+    await db.transaction(() async {
+      try {
+        await db
+            .into(db.transactions)
+            .insert(
+              TransactionsCompanion.insert(
+                id: Value(row.id), // Undo reuses the exact row id (§2.1).
+                accountId: row.accountId,
+                dateDays: row.dateDays,
+                amountMinor: row.amountMinor,
+                currencyCode: row.currencyCode,
+                source: row.source,
+                categoryId: Value(row.categoryId),
+                merchantId: Value(row.merchantId),
+                note: Value(row.note),
+                imageRef: Value(row.imageRef),
+                baseAmountMinor: Value(row.baseAmountMinor),
+                fxRate: Value(row.fxRate),
+                // Undo restores the FX era too: dropping the stamp here would
+                // turn a priced row back into an undateable one.
+                baseCurrencyCode: Value(row.baseCurrencyCode),
+                baseAmountPrev: Value(row.baseAmountPrev),
+                isIncome: Value(row.isIncome),
+                goalId: Value(row.goalId),
+                // Undo restores the row *exactly*, bank id included: dropping
+                // `external_id` here silently disarmed the partial unique index,
+                // so the next statement import re-created the transaction the
+                // user had just deleted and re-added (finding C).
+                externalId: Value(row.externalId),
+              ),
+            );
+      } on Object catch (e) {
+        // Undo runs behind a SnackBar button with nothing above it to catch a
+        // throw. If the statement was re-imported between the delete and the
+        // undo, this row's bank id is already in the ledger — the transaction is
+        // present, in the form the import wrote — so the parent insert is
+        // skipped rather than raising an unhandled UNIQUE exception five seconds
+        // after a tap. Only the parent insert: the item lines below still go
+        // back, which is the rest of the undo (review lane, NIT — "no-op" was
+        // the wrong word for a path that writes half the payload by design).
+        // Anything else still propagates, and the transaction around this body
+        // then takes the whole undo back with it (#89).
+        if (!isUniqueConflict(e)) rethrow;
+      }
+      // The item lines come back with the row (#80). `insertOrIgnore` because a
+      // whole-store restore landing inside the snack's window would have written
+      // these ids back already.
+      for (final li in d.lineItems) {
+        await db
+            .into(db.lineItems)
+            .insert(li.toCompanion(false), mode: InsertMode.insertOrIgnore);
+      }
+    });
   }
 }
 

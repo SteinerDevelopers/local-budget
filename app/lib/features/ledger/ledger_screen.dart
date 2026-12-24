@@ -754,23 +754,27 @@ class _LedgerScreenState extends State<LedgerScreen> {
 
   /// The "Deleted / Undo" bar for one row, plus the offer's own survival plan.
   ///
-  /// `restoreEntry` is one insert reusing the row id, so a throw means the row
-  /// is still deleted. Tapping Undo dismisses the bar, so a silent failure
-  /// would leave the user out of seconds and out of buttons because the store
-  /// was busy for a moment. A real failure therefore says the sentence the app
-  /// already uses for exactly this situation (`account_edit_sheet.dart`) and
-  /// puts the offer back — the re-offer shape `category_edit_sheet.dart`
-  /// established, with words added because a row has no second route home the
-  /// way a category has Manage.
+  /// `restoreEntry` re-writes the row and its item lines inside one
+  /// transaction, so a throw means nothing was written. Tapping Undo dismisses
+  /// the bar, so a silent failure would leave the user out of seconds and out of
+  /// buttons because the store was busy for a moment. A real failure therefore
+  /// says the sentence the app already uses for exactly this situation
+  /// (`account_edit_sheet.dart`) and puts the offer back — the re-offer shape
+  /// `category_edit_sheet.dart` established, with words added because a row has
+  /// no second route home the way a category has Manage.
   ///
   /// A UNIQUE conflict never reaches this catch, and that is what makes the
   /// sentence safe to say: `restoreEntry` classifies the conflict itself and
   /// absorbs it (`ledger_repository.dart`, `restoreEntry`), because a row whose bank id
   /// was re-imported between the delete and the undo is already present in the
-  /// form the import wrote. Whatever else throws left the row deleted, which is
-  /// the one claim the bar is allowed to make. The widget does not run a second
-  /// classifier — a branch that cannot fire would only advertise a protection
-  /// the layer below already provides.
+  /// form the import wrote. Whatever else throws rolled the whole undo back,
+  /// which is the one claim the bar is allowed to make. It was not true until
+  /// #89: the row insert and the item-line loop were separate autocommitted
+  /// statements, so the failure this bar describes left a row and part of its
+  /// lines behind while promising the opposite — the shape now pinned by
+  /// `packages/data/test/restore_atomicity_test.dart`. The widget does not run a
+  /// second classifier — a branch that cannot fire would only advertise a
+  /// protection the layer below already provides.
   ///
   /// The open half of #75 stays open on purpose: no SnackBar can speak once its
   /// messenger is gone, so until that changes the app's answer to a store that
