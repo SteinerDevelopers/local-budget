@@ -185,3 +185,62 @@ refusal are different kinds of evidence, and the runbook should not blur them:
 
 The probe commit was discarded and `main` was left exactly where it was. This
 document reached `main` the way everything else now must: as a merge request.
+
+## The empty-pipeline probe — report-only (#85)
+
+`tools/ci/main-pipeline-jobs.py` reads the newest `main` pipelines and grades each one
+on a single fact: **how many jobs it has.** A `main` pipeline can reach a terminal
+`failed` state with zero jobs — a row exists, nothing ran, `pipeline-tripwire` was
+never created. Twelve of those are on the ledger in #85, the last being pipeline 1735
+on merge sha `7a1867238` while its four neighbours in the same 79-second burst each got
+39–41 jobs.
+
+```
+source /workspace/Workspace/tools/env.sh          # python3 and $GITLAB_TOKEN
+tools/ci/main-pipeline-jobs.py --limit 10         # live read, report-only
+tools/ci/main-pipeline-jobs.py --self-test        # offline, no network
+```
+
+A pipeline counts as **unusable** when it has no jobs at all, or when it has reached a
+terminal state (`success`, `failed`, `canceled`) with jobs but no `pipeline-tripwire`.
+A pipeline still in flight is never flagged for a tripwire that has not started — that
+rule exists because the first version of this probe cried wolf on every running
+pipeline. Exit code **is** the finding, and the grade is decided by *position*:
+
+| exit | meaning | what to do |
+|---|---|---|
+| 0 | every inspected pipeline is usable, or is still in flight | nothing |
+| 1 | an unusable pipeline on a **superseded** commit — or `main`'s tip had no pipeline in the inspected window | file on #85; a later commit carries the verdict |
+| 2 | an unusable pipeline **at the tip of `main`** | file on #85 and say plainly that main has no verdict |
+| 3 | the probe could not read what it needed | fix the probe; a read failure is never a health report |
+
+`--self-test` answers only 0 or 3, for the same reason: a self-test failure is a broken
+instrument, not a verdict on `main`.
+
+Four things it deliberately does not do:
+
+- **It never re-runs or deletes anything.** A retry of `main` attaches to `main`'s
+  current ref, which already has a pipeline, so it cannot repair the empty one and it
+  overwrites the signature worth keeping. #85's rule: a pipeline on a recorded commit
+  is evidence even when the evidence is "no jobs were ever created".
+- **It does not paginate at the default.** GitLab list endpoints return 20 rows; this
+  project runs 39–41 jobs. `per_page=100` is hard-coded, because a count of exactly 20
+  is a stop sign, not a health reading.
+- **It does not sell a derived number as a measurement.** `queued_duration` is the
+  platform's own field and it means different things at different levels: on pipeline
+  1740 the pipeline's is **2 s** while the longest job queue inside it is **629 s**.
+  The third figure, *creation → last job starting* (**1908 s**), is the only one derived
+  from timestamps, it includes legitimate waiting on earlier stages, and it is labelled
+  as that rather than as queue. All three are printed apart; seconds are rounded. (This
+  corrects the "24m46s queued" figure quoted on #85 note 2972, which was arithmetic on a
+  `waiting_for_resource` transition. The load observation stands — tens of minutes of
+  waiting per burst — the number did not.)
+- **It does not grade a pipeline it could not read.** An empty payload, a non-JSON body
+  or a 404 ends the run at exit 3 instead of reporting the absence of evidence as health.
+
+The eight `--self-test` cases are #85's two live shapes, the healthy pipeline as
+measured, the 20-row pagination trap, and the tripwire-less branch at both positions in
+both flight states — so the classifier stays checkable when the runner is quiet and a
+probe cannot be tested against an outage on demand. Report-only by law: turning exit 2
+into a blocking gate is the owner's call, not an agent's.
+
