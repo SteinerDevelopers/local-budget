@@ -74,9 +74,22 @@ or extra documentation apply to us.
 
 ## Actions (lands with this doc)
 
-- [ ] Runbook Phase 3 checklist: add "Financial features declaration =
-      Other (offline money management); no docs expected" — owner files.
-- [ ] `beta-data-safety-draft.md`: cross-link this determination (#54's
-      "note into data-safety.md" ask).
-- [ ] Close #54 when the runbook note + this brief are merged (owner word
-      for the close itself).
+- [x] Runbook Phase 3 checklist: "Financial features declaration =
+      Other — offline personal money management; no licenses or docs
+      triggered" — present on `main` at
+      `docs/release/internal-beta-runbook.md:104`, with the instruction to
+      re-read the Console screen at filing and verify the declaration
+      survived the account transfer. Owner files; the agent does not touch
+      Console.
+- [x] `beta-data-safety-draft.md` cross-links this determination — present
+      on `main` at `docs/release/beta-data-safety-draft.md:3`.
+- [x] `docs/store/data-safety.md` carries the pointer and the coupling rule
+      (its "Store-data statements to mirror" list): Data Safety and the
+      financial declaration are two Console screens stating one claim, so
+      neither may be edited without checking the other. This was #54's
+      literal "note to data-safety.md" ask.
+- [ ] Close #54 once the pointer above is merged (owner word for the close
+      itself). The declaration is not "done" when these docs merge — it is
+      done when the owner has filed it in Console and re-read the screen
+      after the business-account migration; these docs only make sure that
+      step is scheduled, worded, and impossible to lose.
