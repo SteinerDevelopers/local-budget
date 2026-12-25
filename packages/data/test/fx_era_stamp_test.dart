@@ -29,6 +29,8 @@ import 'package:sqlite3/open.dart' as sqlite3_open;
 import 'package:sqlite3/sqlite3.dart' as sql3;
 import 'package:test/test.dart';
 
+import 'utils/schema_v7.dart';
+
 /// v8 (#87 option A, owner ruling 2026-12-24): a base-currency snapshot has
 /// to carry the base it was taken against. These tests pin the stamping at
 /// every writer, and pin what the migration must NOT do — touch an amount.
@@ -300,49 +302,20 @@ void main() {
     test(
       'gains both columns, keeps every amount, leaves legacy eras unknown',
       () async {
-        // Build a v8 store, fill it, then rewind it to the v7 shape.
+        // A store a v7 build actually left behind: the pinned schema and the
+        // pinned row image in `utils/schema_v7.dart`, both taken from the v7-era
+        // writer itself (that file's header names the commit and the dump).
         //
-        // #99 — what this fixture is, said plainly: a v8 store with two columns
-        // subtracted, not a file a v7 build wrote. It therefore cannot catch
-        // anything only a real v7 writer produces: a column v7 defaulted and v8
-        // would not, an index v7 created that v8 no longer does, a row layout
-        // from an older CREATE TABLE. What these cases do establish is narrower
-        // and is worth keeping straight rather than overselling — the v8 step
-        // adds its columns without moving an amount, and re-running it is a
-        // no-op. A committed v7 fixture (bytes from a v7 build, or a versioned
-        // schema drift can generate) is the follow-up #99 asks for, and it is
-        // its own packet precisely because it means trusting a file we checked
-        // in rather than one the current build just made.
-        final built = AppDatabase.openFile(path);
-        final builtRepo = LedgerRepository(built);
-        await builtRepo.setBaseCurrency('USD');
-        final acct = await builtRepo.createAccount(
-          name: 'Cash',
-          currencyCode: 'USD',
-        );
-        await builtRepo.addTransaction(
-          accountId: acct,
-          date: now,
-          amount: Money(1000, eur),
-          source: TransactionSource.manual,
-          baseCurrencyCode: 'USD',
-          fxRate: 0.93,
-        );
-        await builtRepo.addTransaction(
-          accountId: acct,
-          date: now,
-          amount: Money(700, eur),
-          source: TransactionSource.manual,
-        );
-        await built.customStatement('PRAGMA user_version = 7');
-        // v7 had neither column; drop them so the upgrade starts from v7 bytes.
-        await built.customStatement(
-          'ALTER TABLE transactions DROP COLUMN base_currency_code',
-        );
-        await built.customStatement(
-          'ALTER TABLE transactions DROP COLUMN base_amount_prev',
-        );
-        await built.close();
+        // #99 — this replaced a rewind, and the difference is measured, not
+        // rhetorical. The rewind built a current store and dropped
+        // `base_currency_code` and `base_amount_prev` out of it; dumped and
+        // compared against a real v7 file on 2026-12-25, it held 16 objects to
+        // v7's 15. The extra one was `line_item_transaction`, the index v9 (#91)
+        // adds: a file no v7 build could produce, and one on which the v9 step
+        // that creates that index has nothing to do. Everything the assertions
+        // below care about is unchanged — two rows, one priced at 930 — and what
+        // changed is that they now run against bytes a user's phone can have.
+        await seedV7Store(path);
 
         final before = await snapshot();
         expect(before['version'], 7);
