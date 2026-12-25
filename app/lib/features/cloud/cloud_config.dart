@@ -21,6 +21,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show debugPrint;
+
 class CloudDestination {
   const CloudDestination({
     required this.id,
@@ -102,17 +104,45 @@ class CloudConfigStore {
 
   List<CloudDestination> load() {
     if (!_file.existsSync()) return const [];
+    final List<Object?> raw;
     try {
-      final raw = jsonDecode(utf8.decode(_file.readAsBytesSync()));
-      if (raw is! List) return const [];
-      return [
-        for (final e in raw)
-          if (e is Map<String, Object?>) CloudDestination.fromJson(e),
-      ];
+      final decoded = jsonDecode(utf8.decode(_file.readAsBytesSync()));
+      if (decoded is! List) {
+        debugPrint('cloud config: not a list, loaded as empty');
+        return const [];
+      }
+      raw = decoded;
     } on FormatException {
-      // A corrupt config must not brick the whole Manage screen.
+      // The file as a whole is unreadable. Keeping the Manage screen alive is
+      // right; making that state *visible* instead of silent is option C in
+      // #100, which is the owner's call because it is user-facing wording.
+      debugPrint('cloud config: unreadable file, loaded as empty');
       return const [];
     }
+    // Fault isolation per entry (#100). `fromJson` throws `FormatException`
+    // for a missing or wrong-typed required field, and that used to escape the
+    // comprehension into the file-level handler above: one bad record deleted
+    // every good destination from the screen, silently. A bad record now loses
+    // only itself, and the count goes to the debug log — not to the UI, for
+    // the same reason as above.
+    final out = <CloudDestination>[];
+    var dropped = 0;
+    for (final e in raw) {
+      if (e is! Map<String, Object?>) {
+        dropped++;
+        continue;
+      }
+      try {
+        out.add(CloudDestination.fromJson(e));
+      } on FormatException catch (err) {
+        dropped++;
+        debugPrint('cloud config: dropped entry (${err.message})');
+      }
+    }
+    if (dropped > 0) {
+      debugPrint('cloud config: $dropped of ${raw.length} entries unreadable');
+    }
+    return out;
   }
 
   Future<void> save(List<CloudDestination> destinations) async {
