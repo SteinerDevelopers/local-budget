@@ -28,6 +28,20 @@ app/pubspec.lock
 # seat — it inflates every clone and makes `git status` noisy after any test run.
 coverage/
 
+# Sonar staging copies (#102): `sonarqube-check` does `rm -rf lib test` and
+# re-copies `app/lib` + `app/test` to the repo root inside the job, because the
+# sonar-flutter-plugin runs `flutter analyze` from the project root and the
+# Java-launched analyzer will not follow symlinks for `package:` imports. Those
+# copies were committed once, which left 79 files under `lib/` and 53 under
+# `test/` frozen at whatever they were that day. Measured at `9ccc6b7`: 7 of the
+# 79 lib files and 6 of the 53 test files had drifted from `app/`, one of them
+# still holding a bug that had been fixed there. Nothing reads them:
+# `sonar.sources` enumerates `app/lib` and the six package libs, and no import
+# resolves to the root package. Anchored with a leading slash on purpose — an
+# unanchored `lib/` would ignore every package's real source tree.
+/lib/
+/test/
+
 # OCR benchmark corpus (#31) — generated, never committed
 packages/capture/corpus/
 packages/capture/tool/corpus/

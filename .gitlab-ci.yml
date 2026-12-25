@@ -97,6 +97,83 @@ pipeline-tripwire:
 variables:
   PUB_CACHE: "$CI_PROJECT_DIR/.pub-cache"
 
+# repo-hygiene — the repo root carries a pubspec and no Dart source (#102).
+# `sonarqube-check` stages `app/lib` -> `lib` and `app/test` -> `test` inside the
+# job (its "Sonar setup" block, with a `rm -rf` first, so it never needs the
+# committed copies). Once those copies were committed they became a 132-file
+# mirror nothing compiled and nothing read: `sonar.sources` enumerates `app/lib`
+# plus the six package libs (never root `lib`), and no import anywhere resolves
+# to the root package. Measured at `9ccc6b7`: 7 of the 79 mirrored lib files and
+# 6 of the 53 mirrored test files had drifted from `app/` — one still holding the
+# truncating `save()` that !156 removed from the real file. So the cost of this
+# is an agent or reviewer greping `features/cloud/cloud_config.dart`, getting two
+# hits, and patching the dead one; the review lane caught exactly that while !156
+# was in flight, which is the only reason it was cheap.
+# Blocking rather than report-only on purpose: two deterministic checks, and the
+# fix is a command, not a verdict someone has to interpret.
+repo-hygiene:
+  stage: test
+  image: alpine
+  tags: [SteinerRunner]
+  needs: []
+  interruptible: true
+  script:
+    - |
+      set -e
+      echo "repo-hygiene: checking the repo root"
+      # Two measured constraints, both from the first run of this job (job 26385,
+      # pipeline 1768) — it exited 1 in 0.12 s printing nothing at all:
+      #   1. The runner's generated build script runs with `pipefail` alongside
+      #      `set -e`. `find lib test` where neither path exists exits 1, and
+      #      pipefail hands that failure through the `| sort` to the assignment,
+      #      so the job died before its first echo. A guard that passes must
+      #      therefore never point `find` at a path that may be absent — which
+      #      for this guard is the normal, healthy case.
+      #   2. `find`, not `git ls-files`: git is not in the alpine image and
+      #      `apk add git` needs registry egress, so a `git`-based guard reddens
+      #      on the runner rather than the tree (same reasoning and same image as
+      #      yaml-dup-key-guard below).
+      # A CI checkout IS the tracked tree: get_sources does `git clean -ff -b`
+      # after fetch, so ignored leftovers cannot masquerade as tracked source —
+      # the trace shows exactly which files were cleaned.
+      n=0
+      for d in lib test; do
+        [ -d "$d" ] || continue
+        c=$(find "$d" -type f | wc -l)
+        n=$((n + c))
+      done
+      # Anti-blind: if the real source tree is not where this guard reads, an
+      # empty result means the checkout is wrong, not that the repo is clean.
+      test -d app/lib || { echo "FAIL: app/lib missing — not the tree this guard reads."; exit 1; }
+      if [ "$n" != "0" ]; then
+        echo "FAIL: $n file(s) present under the repo-root lib/ or test/."
+        for d in lib test; do
+          [ -d "$d" ] || continue
+          find "$d" -type f | sort | head -10 | sed 's/^/  /'
+        done
+        echo "Those two root paths are sonar's staging area: sonarqube-check"
+        echo "recreates them inside the job (rm -rf lib test; cp -a app/lib lib;"
+        echo "cp -a app/test test), so committing them changes nothing about the"
+        echo "analysis and everything about what an agent greps."
+        echo "Leftover staging output ->  rm -rf lib test"
+        echo "A deliberate repo-level suite needs another home, or this guard and"
+        echo "the /lib/ /test/ lines in .gitignore relaxed on purpose — see"
+        echo "TOOLING.md, 'Repo root: a pubspec, and nothing else that looks like"
+        echo "source'."
+        exit 1
+      fi
+      # The other half of the invariant: sonar's flutter plugin runs
+      # `flutter analyze` from the project root and needs a pubspec there. A
+      # cleanup that removes the mirror must not remove this too, or the next
+      # analyzer failure looks like the code's fault. (This asserts the
+      # committed file exists; sonarqube-check overwrites a copy of app's
+      # pubspec in the job workspace, which is its business.)
+      if [ ! -f pubspec.yaml ]; then
+        echo "FAIL: repo-root pubspec.yaml is missing — sonar-flutter-plugin needs it."
+        exit 1
+      fi
+      echo "OK: repo root has a pubspec and no mirrored Dart source."
+
 commit-lint:
   stage: test
   image: alpine
