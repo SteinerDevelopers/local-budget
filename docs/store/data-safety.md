@@ -67,8 +67,11 @@ the Android photo picker (per-photo grant, no `READ_MEDIA_IMAGES`).
 
 - `docs/legal/privacy-policy.md` (owner-published copy) — must say the
   same thing in human terms; link goes in the listing.
-- `docs/store/listing.md` — "your data never leaves your phone" line is
-  only true while this page holds; any PR that adds a network call must
+- `docs/store/listing.md` — the custody sentence there ("nothing leaves
+  unless you send it") is only true while this page holds; any PR that adds a
+  network call must update all three, and re-run
+  `python3 tools/store/sync_fastlane.py` so the fastlane copy follows the
+  listing instead of drifting a generation behind it.
   update all three.
 - `docs/release/financial-declaration-determination.md` (#54) — the
   financial-features declaration: **Other — offline personal money

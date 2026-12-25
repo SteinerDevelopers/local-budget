@@ -1,23 +1,48 @@
-Most budgeting apps want your bank login, your cloud, or your attention. Steiner Budget wants nothing. You type what you spent — or photograph the receipt and tap the numbers it found — and it all stays on your phone. No account. No analytics. No ads. Uninstalling removes every byte.
+Most budgeting apps want your bank login, your cloud, or your
+attention. Steiner Budget wants nothing. You type what you spent —
+or photograph the receipt and tap the numbers it found — and it all
+stays on your phone — unless you send it somewhere yourself. No account. No analytics. No ads. Uninstalling
+removes every byte the app wrote (your own backups stay where you put them — they're yours).
 
-Capture that respects your time
+**Capture that respects your time**
 · Quick-add a coffee in four taps, keypad first like a calculator
-· Photograph or scan a receipt: the app highlights the words it actually read, and you approve. No silent guesses.
-· PDFs, screenshots, shared images — the same review screen, always offline. Attachments live with the entry, so "what was this?" has a picture as an answer.
-· Import a bank statement (CSV or OFX) when you want to catch up on a month. Re-importing the same file never doubles your ledger.
-· No file, just paper? Photograph a bill or a statement — Import reads it into the same reviewed preview, or drafts the bill reminder with the amounts and date for you to approve.
+· Photograph or scan a receipt: the app highlights the words it
+actually read, and you approve. No silent guesses.
+· PDFs, screenshots, shared images — the same review screen, always
+offline. Attachments live with the entry, so “what was this?” has
+a picture as an answer.
+· Import a bank statement (CSV or OFX) when you want to catch up on
+a month. Re-importing the same file never doubles your ledger.
+· No file, just paper? Photograph a bill or a statement — Import
+reads it into the same reviewed preview, or drafts the bill
+reminder with the amounts and date for you to approve.
 
-A month you can actually read
+**A month you can actually read**
 · Spent, income, and per-category limits against real spending
 · Budget vs actual, trends, and month-by-month reports — on-device
-· Multi-currency with a rate for every entry, so a holiday doesn't warp your totals
+· Multi-currency with a rate for every entry, so a holiday doesn't
+warp your totals
 · Bills and savings goals that roll into the month view
 
-Built to be left alone
-· Every screen works on a plane. The only network calls are ones you start: optional currency rates and your own encrypted backups.
-· Pro is a one-time unlock, not a subscription: detailed insights, PDF reports, home-screen widgets, encrypted backup to your own cloud, and cloud sync of your ledger to a WebDAV server you run.
-· Paid only ever adds. Nothing free becomes paid — the free app budgets a whole household forever. Buying Pro can't move, hide or gate anything that was already there.
+**Built to be left alone**
+· Every screen works on a plane. The only network calls are ones you
+start: optional currency rates and your own encrypted backups.
+· Pro is a one-time unlock, not a subscription: detailed insights,
+PDF reports, home-screen widgets, encrypted backup to your own
+cloud, and cloud sync of your ledger to a WebDAV server you run.
+· **Fast scan is optional, and honest about its one dependency:** the
+first fast scan may download Google’s edge-finding component via
+Google Play services — your photos are never sent anywhere, and if
+you decline (or your device has no Play services), you take the photo
+yourself and the app still reads the text on your device. Purchases
+go through the Play Store.
+· **Paid only ever adds.** Nothing free becomes paid — the free app
+budgets a whole household forever. Buying Pro can't move, hide or
+gate anything that was already there.
 
-One tap on "?" opens offline Help with an article for every screen — it even searches without internet.
+One tap on “?” opens offline Help with an article for every screen —
+it even searches without internet.
 
-Steiner Budget is made by one person who answers email. Feature requests shape it more than dashboards do, because there are no dashboards.
+Steiner Budget is made by one person who answers email. Feature
+requests shape it more than dashboards do, because there are no
+dashboards.
