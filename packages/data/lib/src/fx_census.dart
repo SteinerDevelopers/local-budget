@@ -39,12 +39,17 @@
 ///   not by a second implementation that happens to agree most of the time.
 ///
 /// Rows that satisfy the bug identity and not the correct identity **under a
-/// recorded era** are provably wrong and exactly repairable. Rows that satisfy
-/// it under *no* recorded era (`base_currency_code IS NULL`: written before v8)
-/// are wrong under every base except a same-minor-digits pair, but the factor
-/// that would fix them was never stored, so this census reports them with a
-/// clearly-labelled hypothetical under the device's current base and stops
-/// there. Rows where neither identity holds came from some third path and are
+/// recorded era** would be provably wrong and exactly repairable — and the
+/// writer inventory says no such row exists: all three era-stamping writers
+/// multiply the scale (`fx_service.dart:247-270`, `ledger_repository.dart:433-457`,
+/// `:1715-1740`) and nothing edits a stored amount after insert. That column is
+/// therefore read as an **invariant**: non-zero on a real store means a writer
+/// regressed. Rows that satisfy the bug identity under *no* recorded era
+/// (`base_currency_code IS NULL`) are wrong under every base except a
+/// same-minor-digits pair, but the factor that would fix them was never stored,
+/// so this census reports them with a clearly-labelled hypothetical under the
+/// device's current base and stops there — the repair that consumes that
+/// hypothetical, and refuses to apply it unasked, is `fx_repair.dart`. Rows where neither identity holds came from some third path and are
 /// counted as anomalous rather than explained.
 ///
 /// `tool/fx_census.dart` runs this against a pulled device database.
@@ -286,8 +291,7 @@ class FxCensus {
         'WHERE fx_rate IS NULL OR base_amount_minor IS NULL',
       );
 
-      final groups = db.select(
-        '''
+      final groups = db.select('''
         SELECT currency_code AS quote,
                base_currency_code AS base,
                COUNT(*) AS priced,
@@ -299,8 +303,7 @@ class FxCensus {
           AND fx_rate > 0
         GROUP BY currency_code, base_currency_code
         ORDER BY currency_code, base_currency_code
-        ''',
-      );
+        ''');
       for (final g in groups) {
         final quote = g['quote'] as String;
         final base = g['base'] as String?;

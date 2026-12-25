@@ -86,19 +86,32 @@ class Transactions extends Table {
   /// never "same as the current base": the repair #87 option A wants to run
   /// on those rows is exactly what guessing here would make undetectable.
   ///
-  /// Forward-looking, deliberately: **nothing reads this column yet.** No
-  /// aggregate, report or screen branches on it, [baseAmountMinor] is still
+  /// Forward-looking, deliberately: **nothing in the app reads this column.**
+  /// No aggregate, report or screen branches on it, [baseAmountMinor] is still
   /// summed across eras by `monthSpendBaseMinor` (owner ruling 2026-12-14
-  /// item 2 accepts that for now). It is written first because both the #87
-  /// repair and any era-aware aggregate need rows to carry their era from the
-  /// moment v8 ships — a column added later has no history to fill in.
+  /// item 2 accepts that for now). Its only readers are instruments: the #87
+  /// census groups by it, and `fx_repair.dart` reads it to choose the factor —
+  /// a row that names an era is repaired against that era (labelled PROVABLE),
+  /// a row that names none is repaired against **today's** base and labelled
+  /// ASSUMED, because the base it was priced under was never recorded.
+  ///
+  /// Which is the trap in this column: after a repair the era stamped on the
+  /// row is the base the *new* figure was computed against, not a historical
+  /// fact about when the row was written. Read it as "priced against", never as
+  /// "priced while the device was set to". It is written first because both the
+  /// #87 repair and any era-aware aggregate need rows to carry their era from
+  /// the moment v8 ships — a column added later has no history to fill in.
   TextColumn get baseCurrencyCode => text().nullable()();
 
-  /// The value [baseAmountMinor] held before the most recent **manual**
-  /// re-price, so that edit is reversible rather than a one-way rewrite of
-  /// money data (#87 option A). Written only by `setManualRate` — the pending
-  /// sweep prices rows that had no snapshot at all and so records no
-  /// previous. NULL = never manually re-priced.
+  /// The value [baseAmountMinor] held before the most recent change to it, so
+  /// that change is reversible rather than a one-way rewrite of money data
+  /// (#87 option A). A manual re-price (`setManualRate`) always overwrites it;
+  /// the #87 repair tool fills it **only where it is still empty**, so on a row
+  /// that was manually re-priced first, this holds that re-price's predecessor
+  /// and not the pre-repair figure — `fx_repair.dart`'s report names which rows
+  /// those are rather than letting an undo statement guess. The pending sweep
+  /// prices rows that had no snapshot at all and so records no previous.
+  /// NULL = never re-priced and never repaired.
   ///
   /// Comparable only within one era: if the device base changed between the
   /// two prices, the stored figure and its predecessor are minor units of
