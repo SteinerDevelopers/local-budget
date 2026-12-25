@@ -449,7 +449,39 @@ void main() {
 
       expect(find.text('Steiner\u2019s Private Budget'), findsOneWidget);
       expect(find.textContaining('stays on this device'), findsOneWidget);
+      // A promise and the address to complain to live on one surface, so the
+      // claim can be answered (and the address copied rather than retyped).
+      expect(
+        find.textContaining('hello@steinerdevelopers.dev'),
+        findsOneWidget,
+      );
       expect(find.text('Add an entry'), findsOneWidget);
+      // Above line asserts a row that is on screen; the rows below the fold are
+      // asserted only after a drag, in that order and not the other way round.
+      // A ListView releases the children it has scrolled past, so asserting
+      // 'Add an entry' *after* the drag measures nothing — measured, it fails
+      // with the signature of a disposed child rather than a hidden one:
+      //     Expected: exactly one matching candidate
+      //       Actual: _TextWidgetFinder:<Found 0 widgets with text "Add an entry">
+      // The drag exists because the contact line pushed 'Delete with undo' past
+      // the bottom of an 800x600 viewport.
+      // The keyed ListView pins the drag to the sheet, and `first` is the
+      // sheet's own scroller for a structural reason, not by luck: under the
+      // keyed ListView the tree is ListView -> Scrollable -> Viewport ->
+      // SelectableText -> its own inner Scrollable, so pre-order hands back the
+      // outer one first. (That the second candidate exists at all is exactly
+      // the nesting the review lane warned about — it came from making the
+      // address selectable.)
+      final sheetScroll = find.descendant(
+        of: find.byKey(const Key('help-sheet')),
+        matching: find.byType(Scrollable),
+      );
+      await tester.dragUntilVisible(
+        find.text('Delete with undo'),
+        sheetScroll.first,
+        const Offset(0, -160),
+      );
+      await tester.pumpAndSettle();
       expect(find.text('Delete with undo'), findsOneWidget);
       // The number a reader of Manage reads is the number the app runs.
       expect(
