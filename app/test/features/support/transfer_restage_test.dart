@@ -21,6 +21,7 @@ import 'dart:typed_data';
 import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_budget/features/support/transfer.dart';
+import 'host_sqlite.dart';
 
 class _StageThrows extends FakeFreeTransfer {
   _StageThrows() : super(pro: true, snapshot: Uint8List.fromList([1, 2, 3]));
@@ -31,6 +32,7 @@ class _StageThrows extends FakeFreeTransfer {
 }
 
 void main() {
+  useHostSqliteLibrary();
   late Directory dir;
   late File dbFile;
   late AppDatabase db;

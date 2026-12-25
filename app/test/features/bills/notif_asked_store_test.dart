@@ -25,8 +25,10 @@ import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_budget/features/bills/bill_notifier.dart';
 import 'package:local_budget/features/bills/notif_asked_store.dart';
+import '../support/host_sqlite.dart';
 
 void main() {
+  useHostSqliteLibrary();
   test('the marker is a settings row, readable by the same key', () async {
     final db = AppDatabase.inMemory();
     addTearDown(db.close);
