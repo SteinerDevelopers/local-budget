@@ -118,8 +118,30 @@ class CloudConfigStore {
   Future<void> save(List<CloudDestination> destinations) async {
     await _file.parent.create(recursive: true);
     const enc = JsonEncoder.withIndent('  ');
-    await _file.writeAsString(
-      enc.convert([for (final d in destinations) d.toJson()]),
-    );
+    final text = enc.convert([for (final d in destinations) d.toJson()]);
+    // Write-and-rename, never write-in-place (#100). `writeAsString` on the
+    // target opens in truncate mode, so between open and close the file is
+    // 0 bytes and any reader — this same process on the next screen, or a
+    // crash — sees "no destinations" with no error anywhere. A rename inside
+    // the same directory is atomic within the filesystem: a reader observes
+    // the old bytes or the new ones, never the hole. `flush: true` completes
+    // the write before the rename is issued — it is not an fsync — so a killed
+    // process loses the rename rather than producing a half-written target.
+    //
+    // Honest limit: the directory entry itself is not fsynced — dart:io has
+    // no way to do it — so on some filesystems a power loss can still lose the
+    // rename. That is a smaller failure than the hole it replaces: nothing
+    // observable can now be a 0-byte destination list.
+    //
+    // Second limit, recorded rather than fixed: the temp name is fixed, so two
+    // writers into the same file (the Manage screen and an auto-backup tick)
+    // can interleave on it and one loses its rename with a
+    // `FileSystemException`. This store has no lock, and a lock is a larger
+    // change than the hole being closed here. The losing write fails at its
+    // caller rather than writing a mixture, which is the property that matters
+    // while #100 option C decides what the user is told.
+    final tmp = File('${_file.path}.tmp');
+    await tmp.writeAsString(text, flush: true);
+    await tmp.rename(_file.path);
   }
 }

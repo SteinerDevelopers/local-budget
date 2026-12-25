@@ -294,12 +294,14 @@ void main() {
     await waitReal(
       tester,
       () async {
-        // Not `dest()`: a save truncates cloud-destinations.json before it
-        // writes, and `load()` swallows that empty read as an empty list
-        // (cloud_config.dart:112-115). A poll calling `.single` across the
-        // window raises StateError "No element" — measured in 3 runs of one
-        // contended wave, and it was this longer predicate that walked into
-        // it. Zero destinations is not the post-condition; it is a retry.
+        // Not `dest()`: this poll used to race a real hole — `save()`
+        // truncated cloud-destinations.json before it wrote, and `load()`
+        // swallowed that empty read as an empty list. #100 closed the hole
+        // (write-and-rename), but the predicate stays exactly as written: the
+        // poll still races a write, a call using `.single` across a transient
+        // empty read still raises StateError "No element" — measured in 3 runs
+        // of one contended wave, and it was this longer predicate that walked
+        // into it. Zero destinations is not the post-condition; it is a retry.
         final ds = hub.destinations();
         return ds.length == 1 &&
             ds.single.autoBackup &&
@@ -352,9 +354,10 @@ void main() {
     await waitReal(
       tester,
       () async {
-        // Same truncate-window guard as the enrol case: this predicate polls
-        // while the off-switch is rewriting the config file, so `dest()` here
-        // is exactly where StateError "No element" was measured.
+        // Same guard as the enrol case: this predicate polls while the
+        // off-switch is rewriting the config file, so `dest()` here is exactly
+        // where StateError "No element" was measured. #100 removed the
+        // truncate window; the retry predicate outlives it on purpose.
         final ds = hub.destinations();
         return ds.length == 1 &&
             !ds.single.autoBackup &&
