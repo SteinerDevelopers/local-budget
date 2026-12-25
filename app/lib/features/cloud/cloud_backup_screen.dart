@@ -58,11 +58,17 @@ class CloudBackupScreen extends StatefulWidget {
 }
 
 class _CloudBackupScreenState extends State<CloudBackupScreen> {
-  late List<CloudDestination> _dests = widget.hub.destinations();
+  /// The last read of the destination file — the list *and* what it skipped.
+  /// Holding the whole read (not just the list) is what lets #103's notice
+  /// survive a reload: adding a destination re-reads the file, and a record
+  /// that is still unreadable still says so.
+  late CloudConfigRead _read = widget.hub.report();
+
+  List<CloudDestination> get _dests => _read.destinations;
 
   void _reload() {
     if (!mounted) return;
-    setState(() => _dests = widget.hub.destinations());
+    setState(() => _read = widget.hub.report());
   }
 
   void _snack(String msg) {
@@ -83,8 +89,23 @@ class _CloudBackupScreenState extends State<CloudBackupScreen> {
         icon: const Icon(Icons.add),
         label: const Text('Destination'),
       ),
-      body: _dests.isEmpty
-          ? Padding(
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 88),
+        children: [
+          // #103 — a record the file holds but the app cannot decode says so
+          // once, quietly, above whatever else this screen shows. "Above
+          // whatever else" includes the empty state: an all-unreadable file
+          // used to render "Back up to storage you own" as though the person
+          // had never configured anything, which is the exact silence #100's
+          // fix left behind.
+          if (_read.unreadableCount > 0)
+            _UnreadableDestinationsBanner(
+              key: const Key('unreadable-dest-banner'),
+              count: _read.unreadableCount,
+              label: _read.onlyUnreadableLabel,
+            ),
+          if (_dests.isEmpty)
+            Padding(
               padding: const EdgeInsets.all(24),
               child: Text(
                 'Back up to storage you own — any WebDAV box: a NAS, '
@@ -94,75 +115,72 @@ class _CloudBackupScreenState extends State<CloudBackupScreen> {
                 style: Theme.of(context).textTheme.bodyLarge,
               ),
             )
-          : ListView(
-              padding: const EdgeInsets.only(bottom: 88),
-              children: [
-                for (final d in _dests)
-                  Column(
-                    key: Key('dest-${d.id}'),
-                    children: [
-                      ListTile(
-                        leading: const Icon(Icons.cloud_outlined),
-                        title: Text(d.label),
-                        // §3.3: the auto line doubles as the quiet badge —
-                        // no notifications, ever; this is the only signal.
-                        subtitle: Text(
-                          '${d.url}\nuser ${d.user} · folder ${d.folder}'
-                          '${d.autoBackup ? '\nauto: daily' : ''}'
-                          '${d.autoBackup && d.autoFails >= kAutoFailBadgeAfter ? ' — failing (${d.autoFails}×)' : ''}',
-                        ),
-                        trailing:
-                            d.autoBackup && d.autoFails >= kAutoFailBadgeAfter
-                            ? Icon(
-                                Icons.error_outline,
-                                key: Key('auto-fail-${d.id}'),
-                                color: Theme.of(context).colorScheme.error,
-                              )
-                            : (d.autoBackup
-                                  ? Icon(
-                                      Icons.schedule,
-                                      key: Key('auto-on-${d.id}'),
-                                    )
-                                  : null),
-                        onTap: () => _actions(d),
+          else
+            for (final d in _dests)
+              Column(
+                key: Key('dest-${d.id}'),
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.cloud_outlined),
+                    title: Text(d.label),
+                    // §3.3: the auto line doubles as the quiet badge —
+                    // no notifications, ever; this is the only signal.
+                    subtitle: Text(
+                      '${d.url}\nuser ${d.user} · folder ${d.folder}'
+                      '${d.autoBackup ? '\nauto: daily' : ''}'
+                      '${d.autoBackup && d.autoFails >= kAutoFailBadgeAfter ? ' — failing (${d.autoFails}×)' : ''}',
+                    ),
+                    trailing: d.autoBackup && d.autoFails >= kAutoFailBadgeAfter
+                        ? Icon(
+                            Icons.error_outline,
+                            key: Key('auto-fail-${d.id}'),
+                            color: Theme.of(context).colorScheme.error,
+                          )
+                        : (d.autoBackup
+                              ? Icon(
+                                  Icons.schedule,
+                                  key: Key('auto-on-${d.id}'),
+                                )
+                              : null),
+                    onTap: () => _actions(d),
+                  ),
+                  if (checkWebdavUrl(d.url).needsBanner)
+                    Container(
+                      key: Key('lan-banner-${d.id}'),
+                      color: Theme.of(context).colorScheme.errorContainer,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
                       ),
-                      if (checkWebdavUrl(d.url).needsBanner)
-                        Container(
-                          key: Key('lan-banner-${d.id}'),
-                          color: Theme.of(context).colorScheme.errorContainer,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 8,
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.warning_amber_rounded,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onErrorContainer,
                           ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.warning_amber_rounded,
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Plain HTTP on your LAN — reachable only '
+                              'from your own network, but anything on it '
+                              'can see traffic. HTTPS is better.',
+                              style: TextStyle(
                                 color: Theme.of(
                                   context,
                                 ).colorScheme.onErrorContainer,
                               ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Plain HTTP on your LAN — reachable only '
-                                  'from your own network, but anything on it '
-                                  'can see traffic. HTTPS is better.',
-                                  style: TextStyle(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onErrorContainer,
-                                  ),
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
-                        ),
-                      const Divider(height: 1),
-                    ],
-                  ),
-              ],
-            ),
+                        ],
+                      ),
+                    ),
+                  const Divider(height: 1),
+                ],
+              ),
+        ],
+      ),
     );
   }
 
@@ -770,4 +788,75 @@ class _DestinationEditorState extends State<_DestinationEditor> {
       ),
     );
   }
+}
+
+/// #103 — one quiet line about a destination record the app could not read.
+///
+/// Shape borrowed from `manage/integrity_banner.dart`: a passive surface, no
+/// dialog, no blocker, nothing to acknowledge; the app stays exactly as usable
+/// as it was. That precedent is also why this is not a snackbar: a snackbar
+/// leaves with the next action, and this state outlives one.
+///
+/// What the sentence asserts, and nothing wider:
+///  * a record could not be decoded, so it is not listed — [count] and [label]
+///    come straight from `CloudConfigRead`, which counted them during decode;
+///  * nothing was changed on the user's server — this screen only read a local
+///    file, and the one write path in the feature is an explicit user action.
+///
+/// What it deliberately does **not** say:
+///  * "the others work" — a record decoding proves it parsed, not that it
+///    connects, and a connection claim needs the connection;
+///  * "your destination is safe" — the next save rewrites the file from the
+///    decoded list and drops what could not be decoded (characterised in
+///    `cloud_config_notice_test.dart`, filed as its own issue). Making the skip
+///    visible is the half this change owns; keeping the bytes is the other.
+///  * any number when the whole file failed to parse — [CloudConfigRead]
+///    leaves `unreadableCount` at 0 for that case, so this widget is not built.
+class _UnreadableDestinationsBanner extends StatelessWidget {
+  const _UnreadableDestinationsBanner({
+    required this.count,
+    required super.key,
+    this.label,
+  });
+
+  final int count;
+
+  /// The skipped record's own label, present only when exactly one was
+  /// skipped — see `CloudConfigRead.onlyUnreadableLabel`.
+  final String? label;
+
+  String get _notice {
+    final subject = label != null
+        ? '“$label”'
+        : count == 1
+        ? 'One saved destination'
+        : '$count saved destinations';
+    final pronoun = (label != null || count == 1) ? 'it isn’t' : 'they aren’t';
+    return '$subject couldn’t be read, so $pronoun listed. '
+        'Nothing was changed on your server.';
+  }
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Theme.of(context).colorScheme.surfaceContainerHighest,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: Tokens.space4,
+        vertical: Tokens.space3,
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.report_problem_outlined,
+            size: 20,
+            color: Tokens.warning,
+          ),
+          const SizedBox(width: Tokens.space3),
+          Expanded(
+            child: Text(_notice, style: Theme.of(context).textTheme.bodyMedium),
+          ),
+        ],
+      ),
+    ),
+  );
 }

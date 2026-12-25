@@ -78,6 +78,11 @@ class CloudHub {
 
   List<CloudDestination> destinations() => config.load();
 
+  /// The destinations plus what the file could not decode (#103). The screen
+  /// needs the second half; the scheduler and every other caller do not, and
+  /// should not have to think about it.
+  CloudConfigRead report() => config.read();
+
   /// Only ever hand out a target that carries the stored secret (§3.1:
   /// Basic auth against the user's box needs it; a silent null would
   /// surface as an unexplained 401).
