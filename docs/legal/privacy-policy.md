@@ -71,7 +71,7 @@ we do not plan to "change direction."
 ## Contact
 
 Questions, corrections, or a feature you wish existed:
-`<OWNER-CONTACT — fill before publishing>`.
+`hello@steinerdevelopers.dev`.
 
 ---
 

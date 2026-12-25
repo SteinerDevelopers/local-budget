@@ -10,8 +10,12 @@ approximated. `<…>` marks owner decisions to fill before publishing._
 - **iOS subtitle (conditional E10):** "Private budgeting, offline" (26 chars)
 - **Package:** `dev.steiner.local_budget` (frozen, #10)
 - **Category:** Finance · **Tags:** budget, expense tracker, offline
-- **Contact email:** `<OWNER-CONTACT — same as privacy policy>`
-- **Privacy policy URL:** `<hosted copy of docs/legal/privacy-policy.md>`
+- **Contact email:** `hello@steinerdevelopers.dev` (Play Console contact
+  field; `beta@steinerdevelopers.dev` stays the tester-invite lane)
+- **Privacy policy URL:** the hosted copy of `docs/legal/privacy-policy.md` —
+  publish only the text **above** its `### Notes for the store forms` heading;
+  that heading and everything below it is internal (Data-Safety answers,
+  the LLC-review note), not published policy.
 
 ## Short description (80 max)
 
