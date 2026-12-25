@@ -2014,6 +2014,32 @@ package-apk-soak-release:
       - out/SOAK-KIT-SHA256SUMS.txt
     expire_in: 4 weeks
 
+# #95 — the instrument behind the GCS-mirror removal condition (TOOLING.md,
+# "Build inputs arrive through a Google-hosted Maven mirror"). Manual on purpose:
+# it costs a runner slot only when someone starts it, and starting it is how you
+# answer the question from the network the builds actually use — a laptop on
+# another network answers a different question. curl is not in the stripped image,
+# so it is installed here rather than assumed.
+# Report-only by construction: the script exits 0 whatever it finds and this job
+# carries allow_failure. A probe that can redden a pipeline stops being read and
+# starts being worked around. Two honest limits on that claim: the global default
+# after_script still runs, so a failing run uploads an otherwise empty cf-evidence
+# stub, and the one step that can fail before the script starts is `apk add` itself
+# — a network blip there shows as a failed manual job with no MAVEN-PROBE line, which
+# is a missing measurement, not an unhealthy Central. timeout 10m covers the worst
+# case the script can produce: 8 requests x 45 s = 6 min, plus the image's apk fetch.
+maven-central-probe:
+  stage: probe
+  needs: []
+  when: manual
+  allow_failure: true
+  timeout: 10m
+  tags: [SteinerRunner]
+  image: alpine
+  script:
+    - apk add --no-cache curl >/dev/null 2>&1
+    - sh ci/maven-central-probe.sh
+
 # Kept for re-running when the runner box changes (manual, never automatic).
 runner-probe:
   stage: probe
