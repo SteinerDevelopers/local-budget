@@ -48,10 +48,17 @@ void main() {
   /// columns. Rather than ignore that, `columnsByCid` keeps declaration order so the
   /// test can pin which side is which — see the order assertions below — and the
   /// set comparison stays the part that says "same schema". Measured 2026-12-25 by
-  /// dumping both sides; and no library code reads a column by position: a grep of
-  /// `app/lib` and `packages/*/lib` on 2026-12-25 for `getByIndex`, `row[<int>]` and
-  /// `.elementAt(<int>)` returns nothing, and the only `SELECT *` in library code is
-  /// over `pragma_foreign_key_check` in `integrity.dart:133`.
+  /// dumping both sides.
+  ///
+  /// Why that difference cannot bite, stated as precisely as the evidence allows — a
+  /// grep is a coverage statement, not a proof. Across `app/lib` and `packages/*/lib`,
+  /// `getByIndex`, `row[<int>]` and `.elementAt(<int>)` return nothing, and a sweep for
+  /// `first[0]` returns exactly one hit in library code: `check.first[0]` over
+  /// `PRAGMA integrity_check` (`backup.dart:509`), a result with one column, where
+  /// there is no second column to reorder. The only `SELECT *` is over
+  /// `pragma_foreign_key_check` (`integrity.dart:133`), whose rows drift hands back by
+  /// name. Nothing anywhere reads a `transactions` column by position, which is the
+  /// only case this ordering difference could reach.
   Map<String, Object?> shape(String dbPath) {
     final db = sql3.sqlite3.open(dbPath);
     try {
@@ -340,7 +347,7 @@ void main() {
 
         // The payees and budgets are here for the same reason the item line is: the
         // v7 step's two dedupes are unreachable from a v7 starting point (the block
-        // is `if (from < 7)`, database.dart:211 — reaching v7 is what ran it), so
+        // is `if (from < 7)`, database.dart:213 — reaching v7 is what ran it), so
         // every step that does run must leave these rows byte-identical. A cleanup
         // firing where it has nothing to do is exactly what this catches.
         expect(

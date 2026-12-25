@@ -115,14 +115,14 @@ const List<String> kV7SchemaDdl = <String>[
 /// What the fixture does **not** contain, and cannot: duplicate payees, duplicate
 /// total budgets, or an item line whose transaction is gone. All three are the input
 /// to the v7 step's cleanups, and a store already **at** v7 has been through that
-/// step — the block is `if (from < 7)` (`database.dart:211`), and reaching v7 is what
+/// step — the block is `if (from < 7)` (`database.dart:213`), and reaching v7 is what
 /// ran it. Two of the three are then unrepresentable outright: v7 carries
 /// `merchant_name_key` and `budget_total_month_period`, both UNIQUE, and seeding
 /// `INSERT INTO merchants (id, name) VALUES (2, 'café nord ')` beside `'Café Nord'`
 /// fails with `SqliteException(2067) UNIQUE constraint failed: index
 /// 'merchant_name_key'` (measured 2026-12-25). The third is stopped at the source:
 /// `deleteEntry` removes an entry's item lines with it (`ledger_repository.dart:1751-
-/// 1772`, "The v7 sweep cleans the past; this is what stops the store from
+/// 1771`, "The v7 sweep cleans the past; this is what stops the store from
 /// manufacturing the damage"), so nothing at v7 or later produces an orphan.
 ///
 /// The honest consequence for this file: **the v7 cleanups cannot be exercised from a
