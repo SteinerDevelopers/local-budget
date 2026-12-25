@@ -71,6 +71,103 @@ size above is what a revert to `always` would cost per job, which is why `runner
 `runner-probe-r2` (manual) is run after any runner change or restart — it is the instrument
 that notices, not this sentence.
 
+### Build inputs arrive through a Google-hosted Maven mirror (#95)
+
+**What is configured.** `.gradle-mirror-init` in `.gitlab-ci.yml` writes
+`$GRADLE_USER_HOME/init.d/kotlin-repos.gradle.kts` for `e2e-android` (`.gitlab-ci.yml:1402`)
+and for every delivery job built from `.package-apk-template` (`:1584`; `publish-downloads`
+inherits it through its `<<: *package-apk-base`). The injected script puts
+`https://maven-central.storage-download.googleapis.com/maven2/` **first** — ahead of
+`mavenCentral()` — in `pluginManagement.repositories`,
+`dependencyResolutionManagement.repositories` and the root project's buildscript
+repositories. Every request the mirror can serve therefore never reaches Central,
+and a green Android build is evidence about the mirror. (`mavenCentral()` stays in
+those lists, so an artifact the mirror does not carry does fall through — the mirror
+is first, not exclusive.)
+`app/android/settings.gradle.kts:19-22` records the same fact from the other side.
+
+**Why it exists — measured 2026-12-23.** `repo.maven.apache.org` answered 404 with
+`retry-after ~66500s` for every artifact probed, the whole `org/jetbrains/kotlin/`
+line and `com/google/guava/` alike, while Google's mirror served the same bytes
+(kotlin-gradle-plugin 2.2.21 POM 13,034 B; kotlin-stdlib 2.2.21 JAR 1,761,445 B). The
+outage note is `.gitlab-ci.yml:1216-1224`. The same day the Gradle cache wipe was
+narrowed to keep `wrapper/dists` and `modules-2` because "a cold cache only refills
+through the GCS mirror" (`.gitlab-ci.yml:1346-1351`, `:1569-1572`) — so the outage
+reached two places in CI, and both have to be retired together.
+
+**Re-probe — measured 2026-12-25 on the build host.** `ci/maven-central-probe.sh` is
+the instrument; the manual `maven-central-probe` job (`probe` stage) plays it on the
+runner, which is where the answer belongs. Its product is one line, and this is the
+line from the run that opened this section:
+
+    MAVEN-PROBE host=3e1c9d10bb79 date=2026-12-25T00:11:46Z rounds=2 central_ok=8/8 central_wrong=0 mirror_ok=8/8 mirror_wrong=0 verdict=central-healthy
+
+It fetches four pinned coordinates and compares **SHA-256 of the bodies**, not status
+codes and not sizes. The pins were taken on 2026-12-25 from three independent hosts —
+`repo.maven.apache.org`, `repo1.maven.org` and
+`maven-central.storage-download.googleapis.com` — which agreed byte for byte on all
+four (13,034 / 1,761,445 / 2,320 / 8,785 B). Comparing the two origins to each other
+would not notice both serving the same wrong thing, and a size check would not notice
+a same-length body swap; an HTML error page served with a 200 is a success to a probe
+that stops at the status code. Rotating a pin requires re-measuring agreement across
+at least two of those three hosts.
+
+Verdicts, with what each one was demonstrated on (all five exit 0 — the probe reports,
+it never gates): `central-healthy` (the run above, 8/8 matching the pins);
+`central-partial` (3/4 served correct, one coordinate 404 — both sides, and central-only);
+`central-unreachable` (origin does not resolve, and a curl that returns nothing at all);
+`content-mismatch` (an HTML body served 200, and two origins serving different bytes);
+`no-probes` (`ROUNDS=0`). `content-mismatch` outranks the reachability verdicts on
+purpose: "Central is down" is a reason to keep the mirror, "both returned 200 and
+neither matched the pin" is a reason to stop and read #95.
+
+Central is answering again about 36 hours after the outage note (dated 2026-12-23 in
+`.gitlab-ci.yml`, which is where that measurement lives — the 404s themselves were not
+reproduced here and cannot be, now that the CDN is serving). That retires the emergency,
+not the workaround: one healthy day is not a healed CDN, and the narrowed cache wipe
+from that day is still in the config.
+
+**The condition that removes it** — all four, in order:
+
+1. `ci/maven-central-probe.sh` prints `verdict=central-healthy` on **seven consecutive
+   daily runs** from a fleet build host. The other verdicts do not merely fail the day:
+   `content-mismatch`, `central-partial`, `central-unreachable` and `no-probes` each
+   **reset the count to zero**, because a run that produced no evidence is not a healthy
+   day and the window is about unbroken service, not about sampling luck.
+2. No Maven Central 404/5xx shows up in any `e2e-android` or delivery-job trace in
+   that same window.
+3. The removal is its own MR: drop the `maven { url = mirror }` entries from
+   `.gradle-mirror-init`, undo the 2026-12-23 cache-wipe narrowing
+   (`.gitlab-ci.yml:1346-1351`, `:1569-1572`), and correct the comment at
+   `app/android/settings.gradle.kts:19-22` — it says the CI init script "prepends
+   Google's GCS mirror to these very lists", which becomes false the moment the
+   injection goes. The build is the check, not the probe — `e2e-android` has to be
+   green in that MR before it merges.
+4. The #95 thread carries the `MAVEN-PROBE` line of the run that triggered the change.
+
+**Who re-probes, and when.** The agent on shift: before touching `.gradle-mirror-init`
+for any reason, and once a day while the mirror stands, posting the `MAVEN-PROBE` line
+to **#95** — that issue is both the thread and the counter. **Next due 2026-12-26.**
+Nothing in the platform schedules it: creating a pipeline schedule is the owner's call.
+Until one exists the cadence is a rule kept by whoever is on shift, which is precisely
+the kind of promise that rots — hence a committed script and a one-click job rather
+than a reminder. The line stamps `host=` and `date=` itself, so a counter built out of
+posted lines can at least be audited afterwards for the two ways it could be faked: run
+from the wrong machine, or back-dated.
+
+**Supply-chain fact, written down rather than inferred.** Artifact trust for the
+Android build currently runs through a Google Cloud Storage bucket mirroring the
+Central tree, over HTTPS, with nothing pinned on our side: `dependencyLocking` /
+`lockAll` over `app/android` return zero hits and no `gradle.lockfile` is committed
+(measured 2026-12-25, `grep -rn` → 0, `git ls-files | grep -c gradle.lockfile` → 0).
+Nothing else in this repo would notice the bucket and Central disagreeing about anything
+a status code cannot see — which is why the probe checks the four coordinates against
+pinned SHA-256 digests instead of only checking that both origins return 200. The probe
+is a measurement of four files, not a policy: it does not verify the tree the build
+actually resolves, and removing the mirror does not create pinning. Placing that trust
+was a decision taken on 2026-12-23 to keep builds moving through a Central CDN failure.
+It is not architecture, and the four conditions above are what end it.
+
 ## Flutter app scaffold (once `app/` exists)
 
 `flutter create --org dev.steiner --project-name local_budget --platforms android,ios app`
