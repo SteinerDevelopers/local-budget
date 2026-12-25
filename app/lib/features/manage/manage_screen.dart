@@ -767,6 +767,10 @@ Future<void> showManageHelp(BuildContext context) => showModalBottomSheet<void>(
     borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
   ),
   builder: (sheetContext) => ListView(
+    // Keyed because the sheet scrolls now that it carries a contact line, and
+    // the test that proves it scrolls should name this scrollable rather than
+    // take "the first Scrollable under the BottomSheet" on faith.
+    key: const Key('help-sheet'),
     shrinkWrap: true,
     padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
     children: [
@@ -783,6 +787,18 @@ Future<void> showManageHelp(BuildContext context) => showModalBottomSheet<void>(
       const SizedBox(height: 4),
       Text(
         'Steiner Developers, L.L.C.',
+        style: Theme.of(sheetContext).textTheme.bodySmall,
+      ),
+      const SizedBox(height: 2),
+      // The address goes on the same surface that makes the promise, in the
+      // policy's own words ("Questions, corrections, or a feature you wish
+      // existed", docs/legal/privacy-policy.md): a promise with nowhere to take
+      // a complaint is a slogan. Selectable because retyping an address from a
+      // phone screen is how support mail gets lost — same reason the integrity
+      // banner's detail lines are selectable.
+      SelectableText(
+        'Questions, corrections, or a feature you wish existed: '
+        'hello@steinerdevelopers.dev',
         style: Theme.of(sheetContext).textTheme.bodySmall,
       ),
       const SizedBox(height: 20),
