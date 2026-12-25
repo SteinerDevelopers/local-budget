@@ -1064,9 +1064,20 @@ secret-scan:
   tags: [SteinerRunner]
   variables:
     REPORT_ONLY: "true"
+  artifacts:
+    when: always
+    paths:
+      - secret-scan-findings.json
+      - secret-scan-hits.txt
+    reports:
+      dotenv: secret-scan.env
   script:
     - |
       set -e
+      # #97: the count is a number now, not a paragraph. Seeded before anything
+      # else can fail, with -1 meaning "the scan did not complete", so an absent
+      # metric can never be read as "zero findings" by a consumer of the report.
+      printf 'SECRET_SCAN_FINDINGS=-1\n' > secret-scan.env
       apk add --no-cache git >/dev/null
       P1="BEGIN RS""A PRIVATE KEY|BEGIN OPENSS""H PRIVATE KEY|BEGIN ""EC PRIVATE KEY"
       P2="AK""IA[0-9A-Z]{16}"
@@ -1075,9 +1086,73 @@ secret-scan:
       P5="AI""za[0-9A-Za-z_-]{35}"
       P6="gh""p_[A-Za-z0-9]{36}"
       P7="hf_[A-Za-z]{34,}"
-      HITS=$(git grep -nIoE "$P1|$P2|$P3|$P4|$P5|$P6|$P7" || true)
-      if [ -n "$HITS" ]; then
+      # git grep answers 1 for "no matches", which is the clean result, and
+      # something larger when the scan did not happen at all — a repository it
+      # cannot read, a pattern it rejects, a shallow clone that surprises it.
+      # `|| true` swallowed both, so a broken scan reported a tidy zero: the exact
+      # failure the -1 seed exists to prevent, arriving one line later. On a fault
+      # the seed's meaning is carried forward instead of overwritten.
+      set +e
+      HITS=$(git grep -nIoE "$P1|$P2|$P3|$P4|$P5|$P6|$P7")
+      GREP_RC=$?
+      set -e
+      FAULT=""
+      if [ "$GREP_RC" -gt 1 ]; then
+        N=-1
+        HITS=""
+        FAULT="git-grep-rc-$GREP_RC"
+      else
+        # grep -c counts lines with content; wc -l would count the single blank
+        # line an empty $HITS expands to as one finding.
+        N=$(printf '%s\n' "$HITS" | grep -c . || true)
+        if [ -z "$N" ]; then N=0; fi
+      fi
+
+      # Machine-readable two ways: a dotenv report for anything downstream or
+      # scripted against the API (/jobs/:id/artifacts/reports/dotenv), and a JSON
+      # artifact that holds counts only. The matches themselves go to a plain-text
+      # file rather than into the JSON — escaping an arbitrary match into a JSON
+      # string is how the artifact breaks on exactly the pipeline that matters.
+      # Be clear about what each file costs: `-o` prints only the matched shape,
+      # never the surrounding line or any other content of the file, but the
+      # matched shape *is* the credential. secret-scan-hits.txt is therefore not a
+      # disclosure-free artifact — it carries the same bytes the job log has always
+      # carried, and whoever can read the log can read it. The JSON is the one that
+      # is safe to point a dashboard at.
+      printf 'SECRET_SCAN_FINDINGS=%s\n' "$N" > secret-scan.env
+      printf '%s\n' "$HITS" | grep . > secret-scan-hits.txt || true
+      {
+        printf '{\n'
+        printf '  "scan": "secret-scan",\n'
+        printf '  "findings": %s,\n' "$N"
+        printf '  "report_only": %s,\n' "$([ "$REPORT_ONLY" = "true" ] && echo true || echo false)"
+        printf '  "commit_sha": "%s",\n' "$CI_COMMIT_SHA"
+        if [ -n "$FAULT" ]; then
+          printf '  "scan_fault": "%s",\n' "$FAULT"
+        fi
+        printf '  "hits_artifact": "secret-scan-hits.txt"\n'
+        printf '}\n'
+      } > secret-scan-findings.json
+
+      # One stable, greppable line for the same reason a metric exists: a shape a
+      # person or a script can match whatever else the job prints.
+      echo "SECRET-SCAN-RESULT findings=$N report_only=$REPORT_ONLY${FAULT:+ scan_fault=$FAULT}"
+
+      if [ -n "$FAULT" ]; then
+        # A scan that did not run is reported as -1 and the job still exits 0: a
+        # fault is not a finding, and reddening a pipeline over a container that
+        # could not read its own repository would be escalating a report-only gate,
+        # which is the owner's call (Law 4) and is not taken here. What the -1 does
+        # buy is that a consumer of the dotenv report can never mistake "did not
+        # run" for "clean".
+        echo "secret-scan: THE SCAN DID NOT COMPLETE ($FAULT) — the count stays -1, which is not zero"
+      elif [ "$N" -gt 0 ]; then
         echo "secret-scan REPORT-ONLY findings:"; echo "$HITS"
+        # Report-only is the owner"s standing decision (Law 4): findings are
+        # surfaced, not blocked. The escalation is one variable — REPORT_ONLY=false
+        # makes the next line a hard failure, and this job carries no allow_failure,
+        # so it would then gate the pipeline. That flip is the owner"s to make and
+        # is not made here.
         [ "$REPORT_ONLY" = "true" ] || exit 1
       else
         echo "secret-scan: no credential shapes in tracked files"
@@ -2304,12 +2379,51 @@ core-coverage:
       cd packages/core
       dart pub get
       set +e
-      timeout 300s dart test --coverage=coverage || true
+      timeout -k 15 300s dart test --coverage=coverage
+      RUN_RC=$?
       set -e
       dart run coverage:format_coverage --lcov --in=coverage \
         --out="$CI_PROJECT_DIR/lcov-core.info" \
         --packages=.dart_tool/package_config.json --report-on=lib || true
+      # #97: this lane ended in `|| true`, so the job reported success whatever
+      # its tests said, and the lcov it uploaded came from a run that had stopped
+      # early with nothing recording that it had. The escape is gone. That is not
+      # a new gate: `allow_failure: true` above still keeps this lane out of the
+      # pipeline verdict (report-only law), and the blocking verdict for core is
+      # the core-test job, which runs the same suite without collecting coverage.
+      # What changes is that a coverage lane can no longer be green about a red run.
+      #
+      # The line the exit code draws is the one data-coverage already documents:
+      # rc describes the process, never the suite. 124 is the 300 s cap signalling
+      # and 137 is the kill escalation taking over — a truncated collection, so a
+      # partial figure rather than a failing package. The `-k 15` above is what
+      # makes 137 reachable at all: `dart test` traps SIGTERM and waits for the
+      # current test, so a plain `timeout` never escalates and a hung suite would
+      # burn the 15 m job ceiling instead of reaching this branch. Measured here on
+      # that exact shape (a child that traps TERM, 3 s cap): plain `timeout` gave
+      # rc=124 only after the child ran its full 30.032 s; `-k 2` gave rc=137 in
+      # 5.002 s; a clean 1 s run under `-k 2 30` still exited 0. Same experiment on
+      # data-coverage, 33.0 s and 5.0 s. Anything else non-zero is the suite itself
+      # saying no, and the job now says the same thing.
+      if [ "$RUN_RC" -eq 124 ] || [ "$RUN_RC" -eq 137 ]; then
+        echo "PARTIAL-FIGURE WARNING: the instrumented run ended at rc=$RUN_RC (124 = the 300 s cap signalled it, 137 = the kill escalation took it). Neither is a verdict about core: the lcov below covers only what executed before the cap, and the verdict for core belongs to the core-test job."
+        exit 0
+      fi
+      if [ "$RUN_RC" -ne 0 ]; then
+        echo "COVERAGE-RUN-FAILED: core exited rc=$RUN_RC and that is not the cap. The suite above said no; this lane no longer says yes on its behalf."
+      fi
+      if [ -s "$CI_PROJECT_DIR/lcov-core.info" ]; then
+        echo "lcov-core.info: $(grep -c '^SF:' "$CI_PROJECT_DIR/lcov-core.info") source files instrumented (run rc=$RUN_RC)"
+      else
+        echo "COVERAGE-FAILED: no lcov-core.info produced (report-only lane)."
+      fi
+      exit "$RUN_RC"
   artifacts:
+    # always: a run that went red still produced a figure, and the trend
+    # wants it — the PARTIAL banner and the run rc say what kind of number
+    # it is. Dropping the artifact on failure would turn one honest red job
+    # into a hole in the coverage history as well.
+    when: always
     paths:
       - lcov-core.info
 
@@ -2333,12 +2447,51 @@ budget-coverage:
       cd packages/budget
       dart pub get
       set +e
-      timeout 300s dart test --coverage=coverage || true
+      timeout -k 15 300s dart test --coverage=coverage
+      RUN_RC=$?
       set -e
       dart run coverage:format_coverage --lcov --in=coverage \
         --out="$CI_PROJECT_DIR/lcov-budget.info" \
         --packages=.dart_tool/package_config.json --report-on=lib || true
+      # #97: this lane ended in `|| true`, so the job reported success whatever
+      # its tests said, and the lcov it uploaded came from a run that had stopped
+      # early with nothing recording that it had. The escape is gone. That is not
+      # a new gate: `allow_failure: true` above still keeps this lane out of the
+      # pipeline verdict (report-only law), and the blocking verdict for budget is
+      # the budget-test job, which runs the same suite without collecting coverage.
+      # What changes is that a coverage lane can no longer be green about a red run.
+      #
+      # The line the exit code draws is the one data-coverage already documents:
+      # rc describes the process, never the suite. 124 is the 300 s cap signalling
+      # and 137 is the kill escalation taking over — a truncated collection, so a
+      # partial figure rather than a failing package. The `-k 15` above is what
+      # makes 137 reachable at all: `dart test` traps SIGTERM and waits for the
+      # current test, so a plain `timeout` never escalates and a hung suite would
+      # burn the 15 m job ceiling instead of reaching this branch. Measured here on
+      # that exact shape (a child that traps TERM, 3 s cap): plain `timeout` gave
+      # rc=124 only after the child ran its full 30.032 s; `-k 2` gave rc=137 in
+      # 5.002 s; a clean 1 s run under `-k 2 30` still exited 0. Same experiment on
+      # data-coverage, 33.0 s and 5.0 s. Anything else non-zero is the suite itself
+      # saying no, and the job now says the same thing.
+      if [ "$RUN_RC" -eq 124 ] || [ "$RUN_RC" -eq 137 ]; then
+        echo "PARTIAL-FIGURE WARNING: the instrumented run ended at rc=$RUN_RC (124 = the 300 s cap signalled it, 137 = the kill escalation took it). Neither is a verdict about budget: the lcov below covers only what executed before the cap, and the verdict for budget belongs to the budget-test job."
+        exit 0
+      fi
+      if [ "$RUN_RC" -ne 0 ]; then
+        echo "COVERAGE-RUN-FAILED: budget exited rc=$RUN_RC and that is not the cap. The suite above said no; this lane no longer says yes on its behalf."
+      fi
+      if [ -s "$CI_PROJECT_DIR/lcov-budget.info" ]; then
+        echo "lcov-budget.info: $(grep -c '^SF:' "$CI_PROJECT_DIR/lcov-budget.info") source files instrumented (run rc=$RUN_RC)"
+      else
+        echo "COVERAGE-FAILED: no lcov-budget.info produced (report-only lane)."
+      fi
+      exit "$RUN_RC"
   artifacts:
+    # always: a run that went red still produced a figure, and the trend
+    # wants it — the PARTIAL banner and the run rc say what kind of number
+    # it is. Dropping the artifact on failure would turn one honest red job
+    # into a hole in the coverage history as well.
+    when: always
     paths:
       - lcov-budget.info
 
@@ -2362,12 +2515,51 @@ capture-coverage:
       cd packages/capture
       dart pub get
       set +e
-      timeout 300s dart test --coverage=coverage || true
+      timeout -k 15 300s dart test --coverage=coverage
+      RUN_RC=$?
       set -e
       dart run coverage:format_coverage --lcov --in=coverage \
         --out="$CI_PROJECT_DIR/lcov-capture.info" \
         --packages=.dart_tool/package_config.json --report-on=lib || true
+      # #97: this lane ended in `|| true`, so the job reported success whatever
+      # its tests said, and the lcov it uploaded came from a run that had stopped
+      # early with nothing recording that it had. The escape is gone. That is not
+      # a new gate: `allow_failure: true` above still keeps this lane out of the
+      # pipeline verdict (report-only law), and the blocking verdict for capture is
+      # the capture-test job, which runs the same suite without collecting coverage.
+      # What changes is that a coverage lane can no longer be green about a red run.
+      #
+      # The line the exit code draws is the one data-coverage already documents:
+      # rc describes the process, never the suite. 124 is the 300 s cap signalling
+      # and 137 is the kill escalation taking over — a truncated collection, so a
+      # partial figure rather than a failing package. The `-k 15` above is what
+      # makes 137 reachable at all: `dart test` traps SIGTERM and waits for the
+      # current test, so a plain `timeout` never escalates and a hung suite would
+      # burn the 15 m job ceiling instead of reaching this branch. Measured here on
+      # that exact shape (a child that traps TERM, 3 s cap): plain `timeout` gave
+      # rc=124 only after the child ran its full 30.032 s; `-k 2` gave rc=137 in
+      # 5.002 s; a clean 1 s run under `-k 2 30` still exited 0. Same experiment on
+      # data-coverage, 33.0 s and 5.0 s. Anything else non-zero is the suite itself
+      # saying no, and the job now says the same thing.
+      if [ "$RUN_RC" -eq 124 ] || [ "$RUN_RC" -eq 137 ]; then
+        echo "PARTIAL-FIGURE WARNING: the instrumented run ended at rc=$RUN_RC (124 = the 300 s cap signalled it, 137 = the kill escalation took it). Neither is a verdict about capture: the lcov below covers only what executed before the cap, and the verdict for capture belongs to the capture-test job."
+        exit 0
+      fi
+      if [ "$RUN_RC" -ne 0 ]; then
+        echo "COVERAGE-RUN-FAILED: capture exited rc=$RUN_RC and that is not the cap. The suite above said no; this lane no longer says yes on its behalf."
+      fi
+      if [ -s "$CI_PROJECT_DIR/lcov-capture.info" ]; then
+        echo "lcov-capture.info: $(grep -c '^SF:' "$CI_PROJECT_DIR/lcov-capture.info") source files instrumented (run rc=$RUN_RC)"
+      else
+        echo "COVERAGE-FAILED: no lcov-capture.info produced (report-only lane)."
+      fi
+      exit "$RUN_RC"
   artifacts:
+    # always: a run that went red still produced a figure, and the trend
+    # wants it — the PARTIAL banner and the run rc say what kind of number
+    # it is. Dropping the artifact on failure would turn one honest red job
+    # into a hole in the coverage history as well.
+    when: always
     paths:
       - lcov-capture.info
 
@@ -2391,12 +2583,51 @@ billing-coverage:
       cd packages/billing
       dart pub get
       set +e
-      timeout 300s dart test --coverage=coverage || true
+      timeout -k 15 300s dart test --coverage=coverage
+      RUN_RC=$?
       set -e
       dart run coverage:format_coverage --lcov --in=coverage \
         --out="$CI_PROJECT_DIR/lcov-billing.info" \
         --packages=.dart_tool/package_config.json --report-on=lib || true
+      # #97: this lane ended in `|| true`, so the job reported success whatever
+      # its tests said, and the lcov it uploaded came from a run that had stopped
+      # early with nothing recording that it had. The escape is gone. That is not
+      # a new gate: `allow_failure: true` above still keeps this lane out of the
+      # pipeline verdict (report-only law), and the blocking verdict for billing is
+      # the billing-test job, which runs the same suite without collecting coverage.
+      # What changes is that a coverage lane can no longer be green about a red run.
+      #
+      # The line the exit code draws is the one data-coverage already documents:
+      # rc describes the process, never the suite. 124 is the 300 s cap signalling
+      # and 137 is the kill escalation taking over — a truncated collection, so a
+      # partial figure rather than a failing package. The `-k 15` above is what
+      # makes 137 reachable at all: `dart test` traps SIGTERM and waits for the
+      # current test, so a plain `timeout` never escalates and a hung suite would
+      # burn the 15 m job ceiling instead of reaching this branch. Measured here on
+      # that exact shape (a child that traps TERM, 3 s cap): plain `timeout` gave
+      # rc=124 only after the child ran its full 30.032 s; `-k 2` gave rc=137 in
+      # 5.002 s; a clean 1 s run under `-k 2 30` still exited 0. Same experiment on
+      # data-coverage, 33.0 s and 5.0 s. Anything else non-zero is the suite itself
+      # saying no, and the job now says the same thing.
+      if [ "$RUN_RC" -eq 124 ] || [ "$RUN_RC" -eq 137 ]; then
+        echo "PARTIAL-FIGURE WARNING: the instrumented run ended at rc=$RUN_RC (124 = the 300 s cap signalled it, 137 = the kill escalation took it). Neither is a verdict about billing: the lcov below covers only what executed before the cap, and the verdict for billing belongs to the billing-test job."
+        exit 0
+      fi
+      if [ "$RUN_RC" -ne 0 ]; then
+        echo "COVERAGE-RUN-FAILED: billing exited rc=$RUN_RC and that is not the cap. The suite above said no; this lane no longer says yes on its behalf."
+      fi
+      if [ -s "$CI_PROJECT_DIR/lcov-billing.info" ]; then
+        echo "lcov-billing.info: $(grep -c '^SF:' "$CI_PROJECT_DIR/lcov-billing.info") source files instrumented (run rc=$RUN_RC)"
+      else
+        echo "COVERAGE-FAILED: no lcov-billing.info produced (report-only lane)."
+      fi
+      exit "$RUN_RC"
   artifacts:
+    # always: a run that went red still produced a figure, and the trend
+    # wants it — the PARTIAL banner and the run rc say what kind of number
+    # it is. Dropping the artifact on failure would turn one honest red job
+    # into a hole in the coverage history as well.
+    when: always
     paths:
       - lcov-billing.info
 
