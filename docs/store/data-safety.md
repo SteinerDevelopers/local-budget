@@ -70,6 +70,20 @@ the Android photo picker (per-photo grant, no `READ_MEDIA_IMAGES`).
 - `docs/store/listing.md` — "your data never leaves your phone" line is
   only true while this page holds; any PR that adds a network call must
   update all three.
+- `docs/release/financial-declaration-determination.md` (#54) — the
+  financial-features declaration: **Other — offline personal money
+  management**, no licenses or extra documentation triggered. It is a
+  different Console screen from Data Safety (Policy and programs > App
+  content, vs App content > Data safety), and the rolling 2026 removal
+  sweeps — Apr 15 and Jul 15, per
+  `docs/market/2026-11-10-market-analysis.md` — are precisely about an
+  app whose two answers do not line up. So treat them as one sentence said
+  twice: "data is not collected" here, "no funds movement, no custody, no
+  advice" there. Any change to this page that touches what leaves the phone
+  must be checked against that declaration, and the filing itself is the
+  owner's step at `docs/release/internal-beta-runbook.md:104` (Phase 3 —
+  the re-read of the Console screen at filing time lives in that same step,
+  because Google can rename the field labels under us).
 
 ## Verification recipe (repeat on the release artifact)
 
