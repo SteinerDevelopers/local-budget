@@ -1043,6 +1043,62 @@ manifest-guard:
         || { echo "every domain must stay excluded in BOTH cloud-backup and device-transfer"; exit 1; }
       echo "backup-lock law holds (no OS copy path carries the ledger)"
 
+# Store metadata drift (#9, !165): the copy the release rails hand Google must match
+# the approved listing. `tools/store/sync_fastlane.py --check` has refused to write a
+# mismatch since it landed — but nothing in CI invoked it, so "the check fails on
+# drift" was true of the instrument and false of the pipeline. This job makes the
+# refusal seen. REPORT-ONLY per the new-defense posture (playbook docs/ci-cd.md,
+# "report-only first tier") and matching this file's own `code-quality` and
+# `opengrep-scan` jobs: it exits 1 so the verdict is red in the job list, and
+# `allow_failure` keeps that verdict off the merge door until the owner escalates it.
+# The missing-input paths name the job, because silence reads as clean.
+store-metadata-guard:
+  stage: test
+  image: python:3.12-alpine   # the tool is python3 + stdlib only; this image is new
+                              # on this runner, so its first pull is measured here
+  tags: [SteinerRunner]
+  allow_failure: true         # report-only; escalating is the owner's call
+  artifacts:
+    when: always              # the verdict survives the run, per this file's header note
+    expire_in: 4 weeks
+    paths:
+      - store-metadata-check.txt
+  script:
+    - |
+      set -e
+      # Anchor the job: every path below, and the artifact above, is relative to the
+      # job's working directory, which is the checkout root. Failing loudly here beats
+      # a `test -f` that silently looks somewhere else.
+      cd "$CI_PROJECT_DIR" \
+        || { echo "store-metadata-guard: cannot enter $CI_PROJECT_DIR — the check would pass blind"; exit 1; }
+      test -f tools/store/sync_fastlane.py \
+        || { echo "store-metadata-guard: the sync tool is gone — the check would pass blind"; exit 1; }
+      test -f docs/store/listing.md \
+        || { echo "store-metadata-guard: the listing (single source) is missing — the check would pass blind"; exit 1; }
+      # The interpreter gets the same named-fault treatment as the probe. This image
+      # is new on the runner, so an absent python3 is the likeliest first-run failure,
+      # and a bare 127 with no name is the tripwire noise this file argues against.
+      command -v python3 >/dev/null 2>&1 \
+        || { echo "store-metadata-guard: python3 is not on PATH — the check would pass blind"; exit 1; }
+      python3 --version \
+        || { echo "store-metadata-guard: python3 is on PATH but unrunnable — the check would pass blind"; exit 1; }
+      # The listing the test above checked is the listing the tool opens: the tool
+      # derives its root from its own file (tools/store/sync_fastlane.py:50-51 —
+      # `REPO = Path(__file__).resolve().parent.parent.parent`, `LISTING = REPO /
+      # "docs/store/listing.md"`), so there is no cached or alternate listing it
+      # could quietly fall back to.
+      # The exit code travels through the file, not PIPESTATUS: the runner script
+      # shell is POSIX sh (busybox ash in this image), where PIPESTATUS does not
+      # exist — the same reason the coverage lane above parks its rc in a file.
+      set +e
+      python3 tools/store/sync_fastlane.py --check > store-metadata-check.txt 2>&1
+      rc=$?
+      set -e
+      cat store-metadata-check.txt
+      [ "$rc" -eq 0 ] && echo "STORE-METADATA: matches the listing" \
+        || echo "STORE-METADATA-DRIFT: fastlane metadata does not match docs/store/listing.md (exit $rc)"
+      exit "$rc"
+
 # Glance color trap (Verge SL219A, 2026-11-24: whole tile died with
 # "Can't load widget"): glance's Int color overloads — background(Int) and
 # ColorProvider(int) — are RESOURCE-ID lookups (ColorProvider(int) builds a
