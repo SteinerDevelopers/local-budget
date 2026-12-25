@@ -31,6 +31,50 @@ Sandbox gotchas learned:
 - No `python3` in this image; **jq 1.7 is available** (`/usr/bin/jq`) — parse all
   `glab api` JSON with it, never `tr`/`grep`.
 
+## Repo root: a pubspec, and nothing else that looks like source
+
+The repo root is not a Dart package with code in it. It holds `pubspec.yaml`
+(`steiner_budget_workspace`, no dependencies) because sonar's flutter plugin runs
+`flutter analyze` from the project root and refuses to start without one;
+`app/` and `packages/*` are the packages.
+
+It used to hold `lib/` and `test/` as well — 79 and 53 tracked files — which are
+what `sonarqube-check` copies out of `app/` inside the job (`rm -rf lib test`,
+`cp -a app/lib lib`, `cp -a app/test test`, then `flutter pub get`). Someone
+committed those staging copies, and a copy that is committed stops being a copy:
+at `9ccc6b7` the mirror still contained
+`lib/features/cloud/cloud_config.dart:121 → await _file.writeAsString(` (line
+number as it stood at that commit — the file is gone), the truncating `save()`
+that !156 had already replaced with write-and-rename in
+`app/lib/features/cloud/cloud_config.dart`. Drift measured blob-by-blob against
+`app/` at that commit: **7 of the 79 lib files and 6 of the 53 test files**
+differed; every mirrored path had a counterpart under `app/`, so deleting the
+mirror lost no test.
+
+Nothing can compile the mirror — the root pubspec declares no dependencies, so
+every `package:` import in it is unresolved — and nothing reads it:
+`sonar.sources` enumerates `app/lib` plus the six package libs, never root `lib`,
+and no import anywhere resolves to `steiner_budget_workspace`. The one root-cwd
+`flutter analyze` in CI is inside `sonarqube-check` and analyzes a file the job
+copied seconds earlier. The damage was one step short of the code: an agent or a
+reviewer greps `features/cloud/cloud_config.dart`, gets two hits, and patches the
+dead one.
+
+Checked and recorded so nobody re-derives it: `fastlane/Fastfile`'s `test` lane
+runs `sh("flutter test")` from the `fastlane/` directory (its sibling
+`Dir.chdir("../packages/#{pkg}")` proves the cwd), where there is neither a
+pubspec nor a `test/` — it exits 1 with `Test directory "test" not found.` That
+lane never consumed the mirror either, and it does not run the suite today.
+
+`repo-hygiene` (stage `test`, `needs: []`) is the guard: it fails if any file is
+present under root `lib/` or `test/` — `find`, not `git ls-files`, because git
+isn't in the alpine image and a hygiene gate that reddens on a lost network
+judges the runner instead of the tree — and it fails if `app/lib` or root
+`pubspec.yaml` is missing, so an unexpected checkout cannot pass it blind. The
+pubspec half matters because sonar's flutter plugin needs a pubspec at the
+project root; a cleanup that deletes the mirror and the pubspec together breaks
+the analyzer in a way that reads like the code's fault.
+
 ## Drift / data package
 
 Codegen: `dart run build_runner build --delete-conflicting-outputs` (generated
