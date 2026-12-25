@@ -95,6 +95,84 @@ class CloudDestination {
   }
 }
 
+/// One read of the destination file, reported honestly (#103).
+///
+/// [CloudConfigStore.load] answers "which destinations can the app use?".
+/// This answers the other question — "what did the file actually contain?" —
+/// which is the one a person standing at the Cloud backups screen is asking
+/// when a destination they set up months ago is simply not there.
+///
+/// Deliberately carries **no sentence**: the wording is user-facing copy and
+/// lives with the widget that renders it, so a copy change cannot silently
+/// alter what the store claims about a file.
+class CloudConfigRead {
+  const CloudConfigRead({
+    required this.destinations,
+    this.unreadableCount = 0,
+    this.unreadableLabels = const [],
+    this.fileUnreadable = false,
+  });
+
+  /// The records that decoded, in file order — identical to [load].
+  final List<CloudDestination> destinations;
+
+  /// Records the file contained that could not be decoded. Not "records that
+  /// were deleted": nothing here removes anything.
+  final int unreadableCount;
+
+  /// The `label` of a skipped record, when the record was a JSON object whose
+  /// `label` was itself a usable non-empty String, normalised for one-line
+  /// quoting by [_noticeLabel]. Filled **only when exactly
+  /// one** record was skipped, and never with `url` or `user`: a person who
+  /// pastes credentials into a URL is a case this feature's own validator
+  /// handles (`checkWebdavUrl` rejects userinfo in the URL), and a passive
+  /// banner is not where such a string gets echoed.
+  final List<String> unreadableLabels;
+
+  /// The file exists and failed as a whole — unreadable JSON, or a top-level
+  /// value that is not a list. How many destinations those bytes held is
+  /// unknowable, so [unreadableCount] stays 0 and no per-record sentence may
+  /// be built from this flag. It exists so the UI can decline to say anything
+  /// rather than invent a number: #103 covers records, and whole-file wording
+  /// is separate copy the owner has not written.
+  final bool fileUnreadable;
+
+  /// The one case in which naming a skipped record is both safe and useful.
+  String? get onlyUnreadableLabel =>
+      unreadableCount == 1 && unreadableLabels.length == 1
+      ? unreadableLabels.single
+      : null;
+}
+
+/// A skipped record's `label` is free text from a file, and it is quoted inside
+/// a sentence the person has to read in one glance. The entry form carries no
+/// `maxLength` either, so the bound is applied here instead of trusted from the
+/// UI: control characters (newline included) collapse to spaces, whitespace
+/// runs collapse, and a name longer than [max] is cut with an ellipsis. A
+/// destination name that needs more than that is a description, and this notice
+/// is not where a description gets read.
+///
+/// Two things this bound deliberately does not pretend to be. It counts UTF-16
+/// code units, not graphemes — `length` is what a cut needs, so a name of 80
+/// units can display as slightly fewer characters. And U+2028/U+2029 collapse to
+/// a space with everything else, so a destination named across two lines loses
+/// its break here; preserving it would mean a multi-line banner for characters
+/// the entry form cannot produce.
+String? _noticeLabel(Object? raw, {int max = 80}) {
+  if (raw is! String) return null;
+  final oneLine = raw
+      .replaceAll(RegExp(r'[\u0000-\u001f\u007f\u2028\u2029]'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  if (oneLine.isEmpty) return null;
+  if (oneLine.length <= max) return oneLine;
+  var cut = max;
+  // Never cut through a surrogate pair: half an emoji is not the name, and a
+  // lone surrogate is text the platform may not render at all.
+  if ((oneLine.codeUnitAt(cut) & 0xFC00) == 0xDC00) cut--;
+  return '${oneLine.substring(0, cut)}\u2026';
+}
+
 /// JSON list in the app support dir (§3.1: "no local manifest" applies to
 /// versions — destinations are app configuration, not backup state).
 class CloudConfigStore {
@@ -102,30 +180,49 @@ class CloudConfigStore {
 
   final File _file;
 
-  List<CloudDestination> load() {
-    if (!_file.existsSync()) return const [];
+  /// The destinations the app can act on. Left as the primitive for every
+  /// existing caller (the hub, the scheduler, the tests); the screen that owes
+  /// the user an explanation uses [read]. Unmodifiable on purpose: every
+  /// mutation in the feature builds a copy first (`upsert`, `remove`, the
+  /// scheduler), and `CloudHub` has said so in a comment since before it was
+  /// true. Making it true is cheaper than correcting the comment again.
+  List<CloudDestination> load() => List.unmodifiable(read().destinations);
+
+  /// [load] plus what was skipped on the way. Still read-only: touches nothing
+  /// but [_file]. The next *write* is where a skipped record's real jeopardy
+  /// lies — [save] persists the decoded list, so it drops what could not be
+  /// decoded. Characterised by `cloud_config_notice_test.dart` ("the next save
+  /// erases the record") and filed as its own issue; a notice about a skip is
+  /// honest either way, a silent rewrite is not, and fixing that is a change to
+  /// the store's data model rather than to its wording.
+  CloudConfigRead read() {
+    if (!_file.existsSync()) return const CloudConfigRead(destinations: []);
     final List<Object?> raw;
     try {
       final decoded = jsonDecode(utf8.decode(_file.readAsBytesSync()));
       if (decoded is! List) {
         debugPrint('cloud config: not a list, loaded as empty');
-        return const [];
+        return const CloudConfigRead(destinations: [], fileUnreadable: true);
       }
       raw = decoded;
     } on FormatException {
       // The file as a whole is unreadable. Keeping the Manage screen alive is
-      // right; making that state *visible* instead of silent is option C in
-      // #100, which is the owner's call because it is user-facing wording.
+      // right. Making this visible too (#100 option C) stays a no: the count is
+      // unknowable, so any sentence about those bytes would be invented, and
+      // whole-file wording is the owner's to write. What #103 approved, and
+      // what [unreadableCount] feeds, is the per-record case below.
       debugPrint('cloud config: unreadable file, loaded as empty');
-      return const [];
+      return const CloudConfigRead(destinations: [], fileUnreadable: true);
     }
     // Fault isolation per entry (#100). `fromJson` throws `FormatException`
     // for a missing or wrong-typed required field, and that used to escape the
     // comprehension into the file-level handler above: one bad record deleted
     // every good destination from the screen, silently. A bad record now loses
-    // only itself, and the count goes to the debug log — not to the UI, for
-    // the same reason as above.
+    // only itself — and since #103 it also reports itself, so the screen can
+    // say one quiet line instead of showing fewer destinations than the user
+    // configured.
     final out = <CloudDestination>[];
+    final labels = <String>[];
     var dropped = 0;
     for (final e in raw) {
       if (e is! Map<String, Object?>) {
@@ -136,13 +233,25 @@ class CloudConfigStore {
         out.add(CloudDestination.fromJson(e));
       } on FormatException catch (err) {
         dropped++;
+        // Read the label off the *raw* map: the field that broke `fromJson`
+        // may be `url` or `user`, and `label` is still whatever the person
+        // typed. The one-record gate belongs here, not in the widget — with
+        // two skips, naming one and not the other is worse than naming none.
+        final label = _noticeLabel(e['label']);
+        if (label != null) labels.add(label);
         debugPrint('cloud config: dropped entry (${err.message})');
       }
     }
     if (dropped > 0) {
       debugPrint('cloud config: $dropped of ${raw.length} entries unreadable');
     }
-    return out;
+    return CloudConfigRead(
+      destinations: out,
+      unreadableCount: dropped,
+      unreadableLabels: dropped == 1 && labels.length == 1
+          ? List.unmodifiable(labels)
+          : const [],
+    );
   }
 
   Future<void> save(List<CloudDestination> destinations) async {
