@@ -58,6 +58,10 @@ fastlane/screenshots/
 # the store-upload helper's scratch state. The session file is a live
 # credential handle and the out/ tree is build output — neither belongs in
 # history, and `secret-scan` catching them after the fact is the wrong order.
-tools/ci/__pycache__/
+# Global, not `tools/ci/__pycache__/`: any python3 -m py_compile anywhere under
+# tools/ mints these (the soak summariser did on its first run here), and one
+# rule that covers the tree beats one per directory that has to be added again
+# the next time somebody drops a script in tools/.
+__pycache__/
 tools/store/.session
 tools/store/out/
