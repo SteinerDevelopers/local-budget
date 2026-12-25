@@ -68,7 +68,13 @@ void main() {
             'have something to remove',
       );
 
-      // Drop them so we can insert v6-shape data.
+      // Drop them so we can insert v6-shape data. This rewind is not the v6
+      // fixture (`test/utils/schema_v6.dart` + `schema_v6_fixture_test.dart`)
+      // duplicated: dropping the indexes proves the v7 step *recreates* them,
+      // which is a claim about the migration's plumbing, and the pinned store
+      // proves a real v6 file reaches a current install with the right rows per
+      // record, which is a claim about its data. Consolidating one into the
+      // other silently loses whichever proof is not restated here.
       await db1.customStatement(
         'DROP INDEX IF EXISTS budget_total_month_period',
       );
