@@ -519,6 +519,108 @@ void main() {
     },
   );
 
+  // ---- #108 C: may a sentence say a copy was kept? ------------------------
+  //
+  // The banner can promise only what this flag vouches for, so the flag is what
+  // has to be careful. Every copy below is made by the shipped mechanism
+  // (`save` → `_preserveUnreadable`), never by naming a file the test wrote: a
+  // fixture that hand-creates the sibling would pass even if the write and the
+  // read disagreed about the name — the drift that makes a real copy invisible
+  // and a missing one promised.
+
+  test('unreadable bytes with nothing kept beside them report no copy', () {
+    writeJson('[{"id":"a","label"');
+    expect(store.read().fileUnreadable, isTrue);
+    expect(store.read().unreadableCopyKept, isFalse);
+    expect(preserved(), isEmpty);
+  });
+
+  test('the copy kept for these bytes is reported for these bytes', () async {
+    writeJson('[{"id":"a","label"');
+    await store.save(store.load()); // preserves 7a358f4d, then rewrites
+    expect(store.read().unreadableCopyKept, isFalse, reason: 'it parses again');
+    // The same corruption reaches the file again — an editor, a half-applied
+    // sync, a restore. The copy from the earlier incident still holds exactly
+    // these bytes, and that is the case a boolean handed back by `save` could
+    // never cover: no save in this session made it.
+    writeJson('[{"id":"a","label"');
+    expect(store.read().fileUnreadable, isTrue);
+    expect(store.read().unreadableCopyKept, isTrue);
+  });
+
+  test(
+    'a copy of some other unreadable content does not vouch for these bytes',
+    () async {
+      writeJson('[{"id":"a","label"');
+      await store.save(store.load()); // keeps 7a358f4d
+      // A different whole-file failure. The sibling on disk is real and holds
+      // real unreadable bytes — of a state this file is no longer in. Naming by
+      // content keeps the sentence honest; naming by proximity would promise
+      // this person a copy of something they no longer have.
+      writeJson('{"destinations":"not a list"}');
+      expect(store.read().fileUnreadable, isTrue);
+      expect(store.read().unreadableCopyKept, isFalse);
+      expect(preserved(), ['7a358f4d']);
+    },
+  );
+
+  test('a repaired file does not inherit the copy as a present fact', () async {
+    writeJson('[{"id":"a","label"');
+    await store.save(store.load());
+    expect(store.read().fileUnreadable, isFalse);
+    expect(
+      store.read().unreadableCopyKept,
+      isFalse,
+      reason: 'the copy is on disk; a readable file is not an incident',
+    );
+    expect(preserved(), ['7a358f4d']);
+  });
+
+  test('a sibling whose bytes were edited afterwards is not a copy', () async {
+    // The lane's BLOCK on the first cut, which trusted `existsSync()`. A person
+    // told a copy was kept will open that file to recover; a name that outlives
+    // its content is exactly the promise that breaks.
+    writeJson('[{"id":"a","label"');
+    await store.save(store.load());
+    writeJson('[{"id":"a","label"');
+    File('${file.path}.unreadable-7a358f4d').writeAsStringSync('edited');
+    expect(store.read().fileUnreadable, isTrue);
+    expect(
+      store.read().unreadableCopyKept,
+      isFalse,
+      reason: 'the name survived; the copy under it did not',
+    );
+  });
+
+  test('a directory on the copy name is not a copy', () {
+    writeJson('[{"id":"a","label"');
+    Directory('${file.path}.unreadable-7a358f4d').createSync();
+    expect(store.read().fileUnreadable, isTrue);
+    expect(store.read().unreadableCopyKept, isFalse);
+  });
+
+  test('a symlink on the copy name is not a copy, even to these bytes', () {
+    // The bytes behind the link compare equal, and there is no second copy of
+    // anything: if the file goes, the "copy" goes with it. An independent copy
+    // is what the sentence promises, so a link is not one.
+    writeJson('[{"id":"a","label"');
+    Link('${file.path}.unreadable-7a358f4d').createSync(file.path);
+    expect(store.read().unreadableCopyKept, isFalse);
+  });
+
+  test('a 0-byte unreadable file reports its own copy, and only that', () async {
+    // The case an `if (bytes.isEmpty) return false` shortcut would survive. Empty
+    // bytes are still the bytes, kept under FNV-1a's published empty-input
+    // vector — the same name the #108 D2 pin above emits.
+    writeJson('');
+    expect(store.read().unreadableCopyKept, isFalse);
+    await store.save(store.load());
+    expect(preserved(), ['811c9dc5']);
+    writeJson('');
+    expect(store.read().fileUnreadable, isTrue);
+    expect(store.read().unreadableCopyKept, isTrue);
+  });
+
   // ---- what a blind write leaves behind (#108 D2) -------------------------
 
   test('the same unreadable file saved against twice keeps one copy', () async {
@@ -668,6 +770,18 @@ void main() {
       .map((t) => t.data ?? '')
       .join('\n');
 
+  /// The banner's own text, and nothing else on the screen — so an assertion
+  /// about a number in the notice means a number the *notice* claimed.
+  String notice(WidgetTester tester) => tester
+      .widgetList<Text>(
+        find.descendant(
+          of: find.byKey(const Key('unreadable-dest-banner')),
+          matching: find.byType(Text),
+        ),
+      )
+      .map((t) => t.data ?? '')
+      .join(' ');
+
   testWidgets('one skipped record says so once, naming it', (tester) async {
     writeJson('[${_obj('a', 'One')},$_badWithLabel]');
     await pumpScreen(tester);
@@ -706,12 +820,55 @@ void main() {
     expect(rendered(tester), isNot(contains('broken.example')));
   });
 
-  testWidgets('a file that failed as a whole says nothing it cannot know', (
+  testWidgets('a file that failed as a whole says the count-free sentence', (
+    tester,
+  ) async {
+    // The silence this test used to pin is #108 C's target: a blind app that
+    // rendered the "set up your first destination" state in front of a file
+    // full of destinations it could not read. What replaces the silence is a
+    // sentence with no number in it, because these bytes cannot say how many
+    // destinations they held.
+    writeJson('{not json at all');
+    await pumpScreen(tester);
+    expect(find.byKey(const Key('unreadable-dest-banner')), findsOneWidget);
+    expect(
+      notice(tester),
+      'Your saved destinations couldn’t be read, so none are listed. '
+      'Nothing was changed on your server.',
+    );
+    expect(notice(tester), isNot(matches(RegExp(r'\d'))));
+  });
+
+  testWidgets('the copy clause appears when a copy of these bytes exists', (
     tester,
   ) async {
     writeJson('{not json at all');
+    // `save` is real file I/O and a `testWidgets` body runs in fake async:
+    // awaited directly it never completes — measured, the first cut of this
+    // test hung until the harness's 10-minute timeout. `runAsync` is the seam.
+    await tester.runAsync(() => store.save(store.load())); // keeps a copy
+    writeJson('{not json at all'); // and the same corruption comes back
     await pumpScreen(tester);
-    expect(find.byKey(const Key('unreadable-dest-banner')), findsNothing);
+    expect(
+      notice(tester),
+      'Your saved destinations couldn’t be read, so none are listed. '
+      'Nothing was changed on your server. '
+      'A copy of the unreadable file was kept next to it.',
+    );
+  });
+
+  testWidgets('a copy of different bytes buys the notice no copy clause', (
+    tester,
+  ) async {
+    // The case the sentence would get wrong if it guessed: a copy is on disk,
+    // and it is not a copy of what is in front of the app now. Saying "a copy
+    // was kept" here would send a person to a file holding something else.
+    writeJson('{not json at all');
+    await tester.runAsync(() => store.save(store.load()));
+    writeJson('[{"id":"a","label"');
+    await pumpScreen(tester);
+    expect(find.byKey(const Key('unreadable-dest-banner')), findsOneWidget);
+    expect(notice(tester), isNot(contains('copy')));
   });
 
   testWidgets('a clean file shows no notice at all', (tester) async {

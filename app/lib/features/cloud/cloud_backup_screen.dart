@@ -98,11 +98,13 @@ class _CloudBackupScreenState extends State<CloudBackupScreen> {
           // used to render "Back up to storage you own" as though the person
           // had never configured anything, which is the exact silence #100's
           // fix left behind.
-          if (_read.unreadableCount > 0)
+          if (_read.unreadableCount > 0 || _read.fileUnreadable)
             _UnreadableDestinationsBanner(
               key: const Key('unreadable-dest-banner'),
               count: _read.unreadableCount,
               label: _read.onlyUnreadableLabel,
+              wholeFile: _read.fileUnreadable,
+              copyKept: _read.unreadableCopyKept,
             ),
           if (_dests.isEmpty)
             Padding(
@@ -810,13 +812,18 @@ class _DestinationEditorState extends State<_DestinationEditor> {
 ///    decoded list and drops what could not be decoded (characterised in
 ///    `cloud_config_notice_test.dart`, filed as its own issue). Making the skip
 ///    visible is the half this change owns; keeping the bytes is the other.
-///  * any number when the whole file failed to parse — [CloudConfigRead]
-///    leaves `unreadableCount` at 0 for that case, so this widget is not built.
+///  * any number for the whole-file case — [CloudConfigRead] leaves
+///    `unreadableCount` at 0 there because the bytes cannot say how many
+///    destinations they held. That case is no longer silent (#108 C, owner's
+///    ruling 2026-12-26): it gets [wholeFileNotice], which names none and says
+///    none, and the copy clause only when the store verified one.
 class _UnreadableDestinationsBanner extends StatelessWidget {
   const _UnreadableDestinationsBanner({
     required this.count,
     required super.key,
     this.label,
+    this.wholeFile = false,
+    this.copyKept = false,
   });
 
   final int count;
@@ -825,7 +832,37 @@ class _UnreadableDestinationsBanner extends StatelessWidget {
   /// skipped — see `CloudConfigRead.onlyUnreadableLabel`.
   final String? label;
 
+  /// The file failed as a whole, so there is no count and no label to build a
+  /// per-record sentence from. Takes precedence over [count] and [label], which
+  /// the store leaves at 0 and null in this case.
+  final bool wholeFile;
+
+  /// These exact unreadable bytes have a preserved copy beside the file
+  /// (`CloudConfigRead.unreadableCopyKept`). The only thing that lets this
+  /// banner mention a copy at all.
+  final bool copyKept;
+
+  /// Count-free by construction: what the app knows is that it cannot read the
+  /// file and therefore lists nothing, and `Nothing was changed on your server`
+  /// is the same guarantee the per-record sentence has always made. It does not
+  /// say how many destinations those bytes held, that the file can be repaired,
+  /// or that the destinations still exist — only that a copy of the bytes is on
+  /// disk, and that much comes from [copyKept], which checked.
+  static const wholeFileNotice =
+      'Your saved destinations couldn’t be read, so none are listed. '
+      'Nothing was changed on your server.';
+
+  /// Appended only when a copy of these bytes was verified. "Next to it" is the
+  /// file the app reads, which is where `_preserveUnreadable` puts it; the
+  /// sentence does not name a path because a path is not something this screen
+  /// can show or open, and a person who wants it is one file manager away.
+  static const copyKeptNotice =
+      ' A copy of the unreadable file was kept next to it.';
+
   String get _notice {
+    if (wholeFile) {
+      return wholeFileNotice + (copyKept ? copyKeptNotice : '');
+    }
     final subject = label != null
         ? '“$label”'
         : count == 1

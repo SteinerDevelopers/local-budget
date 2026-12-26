@@ -111,6 +111,7 @@ class CloudConfigRead {
     this.unreadableCount = 0,
     this.unreadableLabels = const [],
     this.fileUnreadable = false,
+    this.unreadableCopyKept = false,
   });
 
   /// The records that decoded, in file order — identical to [load].
@@ -136,6 +137,21 @@ class CloudConfigRead {
   /// rather than invent a number: #103 covers records, and whole-file wording
   /// is separate copy the owner has not written.
   final bool fileUnreadable;
+
+  /// These exact unreadable bytes have a preserved copy beside the file
+  /// (`save` → [_preserveUnreadable], #108 D2), so a sentence may say a copy was
+  /// kept. Verified by the state rather than remembered from a write: the copy is
+  /// named by a discriminator over the bytes, and the name is then read, so this
+  /// is true only when a **regular file** carrying **this** content exists — an
+  /// older copy of some other unreadable state, a copy whose bytes were later
+  /// edited, a directory or symlink on the name, and a file the OS will not let
+  /// us read at all all report false.
+  ///
+  /// The invariant callers may rely on: it is never true while [fileUnreadable]
+  /// is false. Copies left on disk after the file itself was repaired are not
+  /// this file's business, and naming them would attach a past incident to a
+  /// present that no longer has one.
+  final bool unreadableCopyKept;
 
   /// The one case in which naming a skipped record is both safe and useful.
   String? get onlyUnreadableLabel =>
@@ -265,10 +281,13 @@ class CloudConfigStore {
   CloudConfigRead read() {
     final file = _readRaw();
     if (file.shape != _FileShape.ok) {
-      // Missing → quiet and not a corruption; unreadable → the flag, no count.
+      // Missing → quiet and not a corruption; unreadable → the flag, no count,
+      // plus whether these exact bytes have a copy beside them (#108 C).
+      final unreadable = file.shape == _FileShape.unreadable;
       return CloudConfigRead(
         destinations: const [],
-        fileUnreadable: file.shape == _FileShape.unreadable,
+        fileUnreadable: unreadable,
+        unreadableCopyKept: unreadable && _unreadableCopyKept(),
       );
     }
     final raw = file.entries;
@@ -383,8 +402,14 @@ class CloudConfigStore {
       );
       return;
     }
-    final sibling = File('${_file.path}.unreadable-${_discriminator(bytes)}');
+    final sibling = _siblingFor(bytes);
     try {
+      // "Already kept, don't write a second copy." Recorded limit: this trusts
+      // the *name*, so something that is not a file (a directory someone made)
+      // reads as kept. Reaching it means creating a path whose suffix is the
+      // hash of bytes that do not exist yet; the read side does not trust the
+      // name, so the worst that can come of it is a lost snapshot and a banner
+      // that says nothing about a copy, never a promise of one.
       if (sibling.existsSync()) return; // these exact bytes are already kept
       sibling.writeAsBytesSync(bytes, flush: true);
       debugPrint('cloud config: unreadable bytes preserved at ${sibling.path}');
@@ -393,6 +418,66 @@ class CloudConfigStore {
         'cloud config: unreadable bytes NOT preserved (${sibling.path}: $err)',
       );
     }
+  }
+
+  /// The name a preserved copy of [bytes] takes: the config path, plus a
+  /// discriminator over its content. **One definition on purpose** — the write
+  /// that keeps a copy and the read that reports one have to agree, and two
+  /// spellings of the same name is how a real copy gets reported as missing.
+  File _siblingFor(List<int> bytes) =>
+      File('${_file.path}.unreadable-${_discriminator(bytes)}');
+
+  /// Whether the unreadable bytes on disk right now have a preserved copy: a
+  /// **regular file** at the sibling name whose bytes are identical to the ones
+  /// in front of us.
+  ///
+  /// Existence is not the claim, content is. A person who reads "a copy was kept
+  /// next to it" will go to that file to recover, so an edited copy, a directory
+  /// parked on the name, a symlink through to something else, and a name that
+  /// collides under the 32-bit discriminator all have to answer false — and each
+  /// of them exists, which is why `existsSync()` alone was not enough. The
+  /// content-addressed name makes a mismatch rare; it does not make the name a
+  /// substitute for reading what is under it.
+  ///
+  /// Reads the file a second time, and only on the whole-file-failure path: there
+  /// is no parse to reuse. The answer comes from the filesystem rather than from
+  /// something [save] handed back, because by the time this screen is open the
+  /// save that made the copy belongs to an earlier session — and after a
+  /// *successful* save the file parses again, so there would be no banner left
+  /// for a remembered boolean to describe.
+  ///
+  /// Every failure answers false, which is the direction that cannot over-promise:
+  /// bytes the OS will not let us read have no verifiable copy, whatever is
+  /// sitting beside them.
+  bool _unreadableCopyKept() {
+    final List<int> bytes;
+    try {
+      bytes = _file.readAsBytesSync();
+    } on Object {
+      return false;
+    }
+    final sibling = _siblingFor(bytes);
+    try {
+      // `followLinks: false` so a symlink — to this very file, which would
+      // compare equal — is not mistaken for an independent copy.
+      if (FileSystemEntity.typeSync(sibling.path, followLinks: false) !=
+          FileSystemEntityType.file) {
+        return false;
+      }
+      return _sameBytes(sibling.readAsBytesSync(), bytes);
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Byte equality without a package for it: this compares a few hundred bytes
+  /// once, on a path that only runs when a file already failed to parse.
+  static bool _sameBytes(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   /// FNV-1a over 32 bits as 8 hex digits — a **discriminator for a filename**,
@@ -493,11 +578,13 @@ class CloudConfigStore {
   /// The hole this leaves, narrowed by #108 D2 and still open: when the file
   /// fails **as a whole** ([_FileShape.unreadable]) its bytes cannot be split
   /// into elements, so the next save still replaces them — [_preserveUnreadable]
-  /// now copies them aside first, which makes that loss recoverable and does not
-  /// make it visible. What remains is gated on copy the owner has not written:
-  /// telling the user (D1 — `fileUnreadable` has no consumer in `app/lib` today,
-  /// so a blind app presents as an empty one and scheduled backups stop with no
-  /// badge), or declining the write while the read is blind (D-refuse, which
+  /// now copies them aside first, which makes that loss recoverable. It was never
+  /// *visible*, and #108 C (ruled 2026-12-26) is the owner's answer to that: this
+  /// commit adds the fact — [CloudConfigRead.unreadableCopyKept], read off the
+  /// filesystem rather than remembered from a write — and the next commit in the
+  /// same branch gives it a consumer in the Manage banner, so a blind app stops
+  /// presenting as an empty one. The other direction stays closed: declining the
+  /// write while the read is blind (D-refuse, which
   /// turns today's silent success into a failure the user must be told about,
   /// with no way out: the Manage screen offers no reset affordance, so refusing
   /// strands the user against a file they cannot see). `save` invents neither
