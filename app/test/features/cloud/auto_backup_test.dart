@@ -193,6 +193,26 @@ void main() {
     expect(dest().autoFails, 0);
   });
 
+  test(
+    'a whole-file-unreadable config is a failure, not a success',
+    () async {
+      // `destinations()` answers empty for a file that may hold
+      // auto-enabled destinations; reporting success over it would be the
+      // background half of the silence #108 C fixed on the screen. The
+      // tick must say failure and must not overwrite the bytes it cannot
+      // read.
+      File('${tmp.path}/cloud-destinations.json').writeAsStringSync(
+        'not json at all',
+      );
+      expect(await tick(), isFalse);
+      expect(target.files, isEmpty);
+      expect(
+        File('${tmp.path}/cloud-destinations.json').readAsStringSync(),
+        'not json at all',
+      );
+    },
+  );
+
   test('the tick persists its outcome — survives a restart', () async {
     await enrol(_base);
     target.failing = true;

@@ -743,6 +743,38 @@ void main() {
     },
   );
 
+  test(
+    'a file the OS refuses to read answers fileUnreadable instead of throwing',
+    () async {
+      // `read()` used to let the FileSystemException escape into the
+      // screen's initializer, crashing the widget that owed the user an
+      // explanation. An OS-level refusal is the same claim as the
+      // whole-file case — the bytes cannot be split into elements — so
+      // `read` now answers that shape, with no count and no copy claim.
+      writeJson('[${_obj('a', 'One')}]');
+      Process.runSync('chmod', ['000', file.path]);
+      try {
+        try {
+          file.readAsBytesSync();
+          // A runner whose uid ignores permission bits cannot produce
+          // this state; say so rather than assert a shape the file
+          // never took.
+          markTestSkipped('chmod 000 did not deny the read (uid 0?)');
+          return;
+        } on FileSystemException {
+          // The state under test.
+        }
+        final read = store.read();
+        expect(read.fileUnreadable, isTrue);
+        expect(read.destinations, isEmpty);
+        expect(read.unreadableCount, 0);
+        expect(read.unreadableCopyKept, isFalse);
+      } finally {
+        Process.runSync('chmod', ['644', file.path]);
+      }
+    },
+  );
+
   // ---- the sentence on screen -------------------------------------------
 
   late MemoryCloudSecretStore secrets;
