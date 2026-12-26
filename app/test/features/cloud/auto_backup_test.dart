@@ -33,6 +33,8 @@ import 'package:local_budget/features/cloud/cloud_hub.dart';
 import 'package:local_budget/features/cloud/secret_store.dart';
 import 'package:sqlite3/open.dart' as sqlite3_open;
 
+import '../support/real_settle.dart';
+
 class _FakeTarget implements CloudTarget {
   final Map<String, Uint8List> files = {};
   bool failing = false;
@@ -100,6 +102,7 @@ void main() {
   late MemoryCloudSecretStore store;
   late _FakeTarget target;
   late _FakeScheduler scheduler;
+  late WriteTracker tracker;
   late CloudHub hub;
 
   setUp(() {
@@ -107,8 +110,12 @@ void main() {
     store = MemoryCloudSecretStore();
     target = _FakeTarget();
     scheduler = _FakeScheduler();
+    tracker = WriteTracker();
     hub = CloudHub(
-      config: CloudConfigStore(File('${tmp.path}/cloud-destinations.json')),
+      config: TrackedCloudConfigStore(
+        File('${tmp.path}/cloud-destinations.json'),
+        tracker: tracker,
+      ),
       secrets: store,
       targets: (d, pw) => target,
       auto: scheduler,
@@ -245,26 +252,6 @@ void main() {
         await tester.pumpAndSettle();
       });
 
-  /// Poll until [done] — loud on timeout. On a contended CI runner the
-  /// enrol writes can outlast the ~1.5 s budget; a silent return would
-  /// surface as a confusing failure in a later expect, so exhaust the
-  /// ticks and fail here instead. [what] names the step in the message.
-  Future<void> waitReal(
-    WidgetTester tester,
-    Future<bool> Function() done, {
-    String? what,
-  }) => tester.runAsync(() async {
-    for (var i = 0; i < 300; i++) {
-      await tester.pump(const Duration(milliseconds: 10));
-      await Future<void>.delayed(const Duration(milliseconds: 5));
-      if (await done()) return;
-    }
-    fail(
-      'waitReal timed out after 300 ticks (~4.5 s): the condition was never '
-      'met${what == null ? '' : ' — step: $what'}.',
-    );
-  });
-
   testWidgets('enrol: passphrase sheet → key stored, tile shows auto daily', (
     tester,
   ) async {
@@ -288,12 +275,15 @@ void main() {
     // #69's repro says this comment over-claimed: the condition below waited
     // for the flag, the key and the sync — everything except the tile the two
     // render expects then look at. The screen rebuilds once the store settles,
-    // so on a starved runner the last pump of `waitReal` lands before that
-    // frame and the expect reads the pre-save tree. A wait must include what
-    // the test claims, so the tile is part of the condition now.
-    await waitReal(
+    // so on a starved runner the last pump of the wait landed before that
+    // frame and the expect read the pre-save tree. A wait must include what the
+    // test claims, so the tile is part of the condition now — #104 kept that
+    // and removed the elapsed-time bet: the loop advances on the config writes
+    // themselves, so a slow runner costs wall clock, never a tick count.
+    await settleReal(
       tester,
-      () async {
+      tracker,
+      done: () async {
         // Not `dest()`: this poll used to race a real hole — `save()`
         // truncated cloud-destinations.json before it wrote, and `load()`
         // swallowed that empty read as an empty list. #100 closed the hole
@@ -351,9 +341,10 @@ void main() {
     // a race between the flag flip and the key scrub. The lib scrubs before
     // flipping, so this settles as one state change; the contract is
     // "off means off" — no moment where off and key-alive coexist.
-    await waitReal(
+    await settleReal(
       tester,
-      () async {
+      tracker,
+      done: () async {
         // Same guard as the enrol case: this predicate polls while the
         // off-switch is rewriting the config file, so `dest()` here is exactly
         // where StateError "No element" was measured. #100 removed the

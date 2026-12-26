@@ -34,6 +34,8 @@ import 'package:local_budget/flavor.dart';
 import 'package:local_budget/main.dart';
 import 'package:sqlite3/open.dart' as sqlite3_open;
 
+import '../support/real_settle.dart';
+
 class _FakeTarget implements CloudTarget {
   final Map<String, Uint8List> files = {};
 
@@ -95,14 +97,19 @@ void main() {
   late Directory tmp;
   late MemoryCloudSecretStore store;
   late _FakeTarget target;
+  late WriteTracker tracker;
   late CloudHub hub;
 
   setUp(() {
     tmp = Directory.systemTemp.createTempSync('cloudcfg');
     store = MemoryCloudSecretStore();
     target = _FakeTarget();
+    tracker = WriteTracker();
     hub = CloudHub(
-      config: CloudConfigStore(File('${tmp.path}/cloud-destinations.json')),
+      config: TrackedCloudConfigStore(
+        File('${tmp.path}/cloud-destinations.json'),
+        tracker: tracker,
+      ),
       secrets: store,
       targets: (d, pw) => target,
     );
@@ -128,26 +135,6 @@ void main() {
       });
 
   /// Poll until [done]: pump (fake) flushes the widget-side continuations,
-  /// the real delay lets file IO land — neither alone is enough here.
-  /// Loud on timeout: a contended CI runner can outlast the ~1.5 s budget;
-  /// a silent return would surface as a confusing later expect failure, so
-  /// exhaust the ticks and fail here instead. [what] names the step.
-  Future<void> waitReal(
-    WidgetTester tester,
-    Future<bool> Function() done, {
-    String? what,
-  }) => tester.runAsync(() async {
-    for (var i = 0; i < 100; i++) {
-      await tester.pump(const Duration(milliseconds: 10));
-      await Future<void>.delayed(const Duration(milliseconds: 5));
-      if (await done()) return;
-    }
-    fail(
-      'waitReal timed out after 100 ticks (~1.5 s): the condition was never '
-      'met${what == null ? '' : ' — step: $what'}.',
-    );
-  });
-
   Future<void> pumpScreen(WidgetTester tester) => tester
       .pumpWidget(
         MaterialApp(
@@ -211,22 +198,25 @@ void main() {
     // name, because the reporter put the real failure in a `print` event
     // nobody parsed. The tile being on screen is part of "saves config", so
     // it belongs in the condition, not in a race with it.
-    await waitReal(
+    await settleReal(
       tester,
-      () async {
+      tracker,
+      done: () async {
         final ds = hub.destinations();
         return ds.length == 1 && await store.get(ds.single.id) == 'hunter2';
       },
       what: 'save: config written and secret stored',
     );
     // Split from the persistence wait on purpose (lane BLOCK, 2026-12-24): one
-    // predicate covering both halves makes a `waitReal` timeout report only
-    // "config written, secret stored, tile rendered", which does not say which
-    // half never arrived, and it spends the file-write budget of 100 ticks on
-    // a condition downstream of it. This budget is now the tile's alone.
-    await waitReal(
+    // predicate covering both halves makes a timeout report only "config
+    // written, secret stored, tile rendered", which does not say which half
+    // never arrived. The tile is downstream of the write, so it keeps its own
+    // wait and its own message — #104 kept that split and removed only the
+    // elapsed-time budget from it.
+    await settleReal(
       tester,
-      () async => find.text('Box').evaluate().length == 1,
+      tracker,
+      done: () async => find.text('Box').evaluate().length == 1,
       what: 'save: the new destination is drawn on screen',
     );
 
@@ -238,6 +228,65 @@ void main() {
       isNot(contains('hunter2')),
     );
   });
+
+  // #104 — the flake, made deterministic instead of load-dependent. CI lost
+  // the race above twice on machines that were merely busy: blocking jobs
+  // `app-test` 26460 (pipeline 1770, a docs-only diff) and `tz-dst-probe`
+  // 26497 (pipeline 1771), both printing the helper's own
+  // "waitReal timed out after 100 ticks (~1.5 s)". Here the write is slow
+  // because this test says so — 3 s, past the old loop by construction: that
+  // loop's comment claimed ~1.5 s, and measured with this scenario patched back
+  // onto it the wait exhausted its 100 slices 760 ms after the stopwatch
+  // started (that span includes the save tap; the pumps are free, only the 5 ms
+  // delays are not), so the write half had less than that. Green
+  // here means the wait followed the write, not that the runner was fast.
+  testWidgets(
+    'a save slower than the old budget still settles (#104 regression)',
+    (tester) async {
+      await pumpScreen(tester);
+      await tapReal(tester, find.byKey(const Key('cloud-add')));
+      await tester.enterText(find.byKey(const Key('dest-label')), 'Slow');
+      await tester.enterText(
+        find.byKey(const Key('dest-url')),
+        'https://slow.example/dav',
+      );
+      await tester.enterText(find.byKey(const Key('dest-user')), 'me');
+      await tester.enterText(
+        find.byKey(const Key('dest-password')),
+        'hunter3',
+      );
+
+      tracker.writeLatency = const Duration(seconds: 3);
+      final clock = Stopwatch()..start();
+      await tapReal(tester, find.byKey(const Key('cloud-save')));
+      await settleReal(
+        tester,
+        tracker,
+        done: () async {
+          final ds = hub.destinations();
+          return ds.length == 1 && await store.get(ds.single.id) == 'hunter3';
+        },
+        what: 'slow save: config written and secret stored',
+      );
+      clock.stop();
+      // The discriminator's own check: if the injection ever stopped applying,
+      // this test would degrade into a fast-path test that proves nothing.
+      expect(
+        clock.elapsed,
+        greaterThan(const Duration(milliseconds: 2500)),
+        reason:
+            'injected write latency did not apply — the test is not '
+            'measuring what #104 needs it to measure',
+      );
+      await settleReal(
+        tester,
+        tracker,
+        done: () async => find.text('Slow').evaluate().length == 1,
+        what: 'slow save: the destination is drawn on screen',
+      );
+      expect(tracker.startedCount, greaterThanOrEqualTo(1));
+    },
+  );
 
   testWidgets('editor refuses a non-WebDAV URL and stays open', (tester) async {
     await pumpScreen(tester);
@@ -394,9 +443,12 @@ void main() {
     await tester.tap(find.byKey(const Key('dest-nas1')));
     await tester.pumpAndSettle();
     await tapReal(tester, find.byKey(const Key('cloud-delete-dest')));
-    await waitReal(
+    await settleReal(
       tester,
-      () async => hub.destinations().isEmpty && await store.get('nas1') == null,
+      tracker,
+      done: () async =>
+          hub.destinations().isEmpty && await store.get('nas1') == null,
+      what: 'delete: config rewritten and backup key scrubbed',
     );
 
     expect(hub.destinations(), isEmpty);
