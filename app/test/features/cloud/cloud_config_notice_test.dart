@@ -76,6 +76,21 @@ void main() {
 
   void writeJson(String body) => file.writeAsStringSync(body);
 
+  /// The copies #108 D2 leaves behind, by their content-address suffix. Listed
+  /// from the directory rather than from the store, because the whole point is
+  /// what exists on disk after a blind write.
+  List<String> preserved() {
+    const marker = '.unreadable-';
+    return tmp
+        .listSync()
+        .whereType<File>()
+        .map((f) => f.path)
+        .where((p) => p.startsWith('${file.path}$marker'))
+        .map((p) => p.substring('${file.path}$marker'.length))
+        .toList()
+      ..sort();
+  }
+
   // ---- what a read reports ----------------------------------------------
 
   test('a clean file reports nothing and loads the same list as load()', () {
@@ -451,7 +466,8 @@ void main() {
   );
 
   test(
-    'PINNED: a whole-file failure is still replaced by the next save (#105 D, gated)',
+    'PINNED: a whole-file failure is replaced, and its bytes are kept beside it '
+    '(#105 D gated, #108 D2 shipped)',
     () async {
       writeJson('[{"id":"a","label"'); // truncated mid-record
       expect(store.read().fileUnreadable, isTrue);
@@ -462,16 +478,23 @@ void main() {
 
       expect(store.read().fileUnreadable, isFalse);
       expect(store.load(), isEmpty);
-      // The bytes are gone, and no element rule could have saved them: the file
-      // failed before it had elements. Declining the write while the read was
-      // blind is option D, and D is gated — it turns today's silent success into
-      // a failure that owes the user a sentence. Flip this test with D, not
-      // before it.
+      // What changed since #105 was pinned: those bytes are gone from the path
+      // but not from the disk. The write still lands — declining it while the
+      // read was blind is D-refuse, still gated on an error sentence nobody has
+      // written — but it no longer destroys the only copy of a record nobody can
+      // see. The suffix is the content, so this is also the published FNV-1a
+      // vector for these exact bytes, measured before it was typed.
+      expect(preserved(), ['7a358f4d']);
+      expect(
+        File('${file.path}.unreadable-7a358f4d').readAsStringSync(),
+        '[{"id":"a","label"',
+      );
     },
   );
 
   test(
-    'a top-level object is a whole-file failure, and is likewise replaced',
+    'a top-level object is a whole-file failure, replaced and kept as its own '
+    'copy',
     () async {
       // Same hole, different shape: `not a list` and `unreadable JSON` reach
       // _FileShape.unreadable together, so neither can be carried.
@@ -488,6 +511,85 @@ void main() {
       ]);
       expect(store.read().destinations.map((d) => d.id), ['a']);
       expect(store.read().fileUnreadable, isFalse);
+      expect(preserved(), ['61e49f1a']);
+      expect(
+        File('${file.path}.unreadable-61e49f1a').readAsStringSync(),
+        '{"destinations":"not a list"}',
+      );
+    },
+  );
+
+  // ---- what a blind write leaves behind (#108 D2) -------------------------
+
+  test('the same unreadable file saved against twice keeps one copy', () async {
+    writeJson('[{"id":"a","label"');
+    await store.save(store.load());
+    // The first save left a readable `[]` behind; restoring the corrupt bytes and
+    // saving again must not pile up. Skipping on identical content is what makes
+    // this safe to call from every writer that exists today.
+    writeJson('[{"id":"a","label"');
+    await store.save(store.load());
+    expect(preserved(), ['7a358f4d']);
+  });
+
+  test('two different unreadable states each keep their own bytes', () async {
+    writeJson('[{"id":"a","label"');
+    await store.save(store.load());
+    writeJson('{"destinations":"not a list"}');
+    await store.save(store.load());
+    expect(preserved(), ['61e49f1a', '7a358f4d']);
+    // The names are not the property; the two payloads are. A timestamp would
+    // have put both saves in one second and let the skip guard swallow the state
+    // that mattered.
+    expect(
+      File('${file.path}.unreadable-7a358f4d').readAsStringSync(),
+      '[{"id":"a","label"',
+    );
+    expect(
+      File('${file.path}.unreadable-61e49f1a').readAsStringSync(),
+      '{"destinations":"not a list"}',
+    );
+  });
+
+  test('a readable file is written without leaving a copy of anything', () async {
+    // D2 must not turn every save into a file-multiplying operation. The copy is
+    // for bytes the app could not read, and for nothing else — including the
+    // ordinary second save of a healthy file.
+    await store.save(const [
+      CloudDestination(
+        id: 'a',
+        label: 'One',
+        url: 'https://a.example/dav',
+        user: 'u-a',
+        folder: 'localbudget',
+      ),
+    ]);
+    await store.save(store.load());
+    expect(preserved(), isEmpty);
+    expect(
+      tmp.listSync().map((e) => e.path).toList(),
+      [file.path],
+      reason: 'a healthy save must leave the directory exactly as it was',
+    );
+  });
+
+  test(
+    'a 0-byte config file is unreadable, and its copy carries the empty-input hash',
+    () async {
+      // The half-written file of every horror story, reached here by something
+      // outside the app — our own writes cannot produce it since #100 moved to
+      // write-and-rename. `""` is not valid JSON, so it is a whole-file failure,
+      // and the name it gets is FNV-1a's published empty-input vector. That is
+      // the discriminator pinned against the reference implementation through
+      // the store, which is the only route a private function allows.
+      writeJson('');
+      expect(store.read().fileUnreadable, isTrue);
+      await store.save(store.load());
+      expect(preserved(), ['811c9dc5']);
+      expect(
+        File('${file.path}.unreadable-811c9dc5').readAsBytesSync(),
+        isEmpty,
+      );
     },
   );
 
@@ -529,6 +631,10 @@ void main() {
         // in its debugPrint; a file this unreadable cannot be inspected by the
         // test either, so the element count is the assertion available here.
         expect(fileElements().length, 1);
+        // And D2 preserved nothing, which is the honest half of this state: the
+        // bytes were never readable, so there was nothing to copy. The save still
+        // succeeded, as it must.
+        expect(preserved(), isEmpty);
       } finally {
         Process.runSync('chmod', ['644', file.path]);
       }
