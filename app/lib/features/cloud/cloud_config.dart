@@ -260,10 +260,10 @@ class CloudConfigStore {
       return _RawFile(_FileShape.ok, decoded);
     } on FormatException {
       // The file as a whole is unreadable. Keeping the Manage screen alive is
-      // right. Making this visible too (#100 option C) stays a no: the count is
-      // unknowable, so any sentence about those bytes would be invented, and
-      // whole-file wording is the owner's to write. What #103 approved, and
-      // what [unreadableCount] feeds, is the per-record case below.
+      // right, and #108 C (owner ruling, 2026-12-26) made the state visible
+      // too: the banner says the file could not be read, count-free, because
+      // the count is unknowable. What #103 approved, and what
+      // [unreadableCount] feeds, is the per-record case below.
       debugPrint('cloud config: unreadable file, loaded as empty');
       return const _RawFile(_FileShape.unreadable);
     } on FileSystemException catch (err) {
@@ -375,10 +375,11 @@ class CloudConfigStore {
   /// The rule: if the file could not be split into elements, copy its current
   /// bytes to `<path>.unreadable-<discriminator>` before the new bytes land. One
   /// copy per distinct content, never a delete, and nothing else about [save]
-  /// moves — the file is still replaced, [read] still reports the same
-  /// `fileUnreadable` while it lasts, and no sentence is shown. That is why this
-  /// half needed no owner copy ruling while the *saying* half does: it turns an
-  /// impossible recovery into a possible one and buys no visibility whatsoever.
+  /// moves — the file is still replaced, and [read] still reports the same
+  /// `fileUnreadable` while it lasts. Visibility is the other half: #108 C
+  /// gives the state a sentence on the banner, and the copy clause there
+  /// rides on whether a copy of *these* bytes was verified, which is the
+  /// fact this rule makes true.
   ///
   /// Content-addressed rather than timestamped, deliberately. A timestamp needs
   /// a wall-clock read — a `clock-seam: allow` inside a ±2-line window the
@@ -588,13 +589,12 @@ class CloudConfigStore {
   /// The hole this leaves, narrowed by #108 D2 and still open: when the file
   /// fails **as a whole** ([_FileShape.unreadable]) its bytes cannot be split
   /// into elements, so the next save still replaces them — [_preserveUnreadable]
-  /// now copies them aside first, which makes that loss recoverable. It was never
-  /// *visible*, and #108 C (ruled 2026-12-26) is the owner's answer to that: this
-  /// commit adds the fact — [CloudConfigRead.unreadableCopyKept], read off the
-  /// filesystem rather than remembered from a write — and the next commit in the
-  /// same branch gives it a consumer in the Manage banner, so a blind app stops
-  /// presenting as an empty one. The other direction stays closed: declining the
-  /// write while the read is blind (D-refuse, which
+  /// now copies them aside first, which makes that loss recoverable. It was
+  /// never *visible*, and #108 C (ruled 2026-12-26) is the owner's answer to
+  /// that: [CloudConfigRead.unreadableCopyKept], read off the filesystem
+  /// rather than remembered from a write, feeds the Manage banner, so a blind
+  /// app stops presenting as an empty one. The other direction stays closed:
+  /// declining the write while the read is blind (D-refuse, which
   /// turns today's silent success into a failure the user must be told about,
   /// with no way out: the Manage screen offers no reset affordance, so refusing
   /// strands the user against a file they cannot see). `save` invents neither

@@ -808,10 +808,10 @@ class _DestinationEditorState extends State<_DestinationEditor> {
 /// What it deliberately does **not** say:
 ///  * "the others work" — a record decoding proves it parsed, not that it
 ///    connects, and a connection claim needs the connection;
-///  * "your destination is safe" — the next save rewrites the file from the
-///    decoded list and drops what could not be decoded (characterised in
-///    `cloud_config_notice_test.dart`, filed as its own issue). Making the skip
-///    visible is the half this change owns; keeping the bytes is the other.
+///  * "your destination is safe" — a save carries the elements the decoded
+///    list cannot speak for (#105), so a skipped record survives a rewrite;
+///    what the banner still does not claim is that the record will ever be
+///    decoded. Making the skip visible is the half this change owns.
 ///  * any number for the whole-file case — [CloudConfigRead] leaves
 ///    `unreadableCount` at 0 there because the bytes cannot say how many
 ///    destinations they held. That case is no longer silent (#108 C, owner's
@@ -847,10 +847,12 @@ class _UnreadableDestinationsBanner extends StatelessWidget {
   /// is the same guarantee the per-record sentence has always made. It does not
   /// say how many destinations those bytes held, that the file can be repaired,
   /// or that the destinations still exist — only that a copy of the bytes is on
-  /// disk, and that much comes from [copyKept], which checked.
+  /// disk, and that much comes from [copyKept], which checked. The subject is
+  /// the file, not "your saved destinations": a 0-byte file holds none, so
+  /// claiming destinations existed would overstate what the bytes held.
   static const wholeFileNotice =
-      'Your saved destinations couldn’t be read, so none are listed. '
-      'Nothing was changed on your server.';
+      'The file your saved destinations live in couldn’t be read, '
+      'so none are listed. Nothing was changed on your server.';
 
   /// Appended only when a copy of these bytes was verified. "Next to it" is the
   /// file the app reads, which is where `_preserveUnreadable` puts it; the

@@ -865,8 +865,8 @@ void main() {
     expect(find.byKey(const Key('unreadable-dest-banner')), findsOneWidget);
     expect(
       notice(tester),
-      'Your saved destinations couldn’t be read, so none are listed. '
-      'Nothing was changed on your server.',
+      'The file your saved destinations live in couldn’t be read, '
+      'so none are listed. Nothing was changed on your server.',
     );
     expect(notice(tester), isNot(matches(RegExp(r'\d'))));
   });
@@ -883,8 +883,8 @@ void main() {
     await pumpScreen(tester);
     expect(
       notice(tester),
-      'Your saved destinations couldn’t be read, so none are listed. '
-      'Nothing was changed on your server. '
+      'The file your saved destinations live in couldn’t be read, '
+      'so none are listed. Nothing was changed on your server. '
       'A copy of the unreadable file was kept next to it.',
     );
   });

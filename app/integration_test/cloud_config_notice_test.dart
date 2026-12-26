@@ -271,8 +271,8 @@ void main() {
     expect(find.byKey(_bannerKey), findsOneWidget);
     expect(
       bannerText(tester),
-      'Your saved destinations couldn’t be read, so none are listed. '
-      'Nothing was changed on your server.',
+      'The file your saved destinations live in couldn’t be read, '
+      'so none are listed. Nothing was changed on your server.',
     );
     expect(
       bannerText(tester),
