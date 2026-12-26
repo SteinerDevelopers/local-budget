@@ -59,10 +59,27 @@ while IFS= read -r line; do
   esac
   reads=$((reads + 1))
   lo=$((n > 2 ? n - 2 : 1))
-  if sed -n "${lo},$((n + 2))p" "$file" | grep -q 'clock-seam: allow'; then
-    allowed=$((allowed + 1))
-    continue
-  fi
+  # No `sed … | grep -q` here. `grep -q` exits at the first match, sed then dies on
+  # SIGPIPE, and `set -o pipefail` reports THAT as the pipeline's status — so a site
+  # that carries its marker can read as unswept when the scheduler lets grep win.
+  # Observed on job 28103 (pipeline 1842, sha d514b8dd, an MR touching nothing but
+  # `.gitlab-ci.yml`) on `bill_notifier.dart:158`, whose marker sits at 156-157 inside
+  # this window; the retried job 28294 ran that same sha and passed. The construct
+  # reproduces 5/5 at scale (`sed "s/^/x/"` over 3M lines | `grep -q "x1$"` under
+  # `set -euo pipefail` → 141). At a five-line window it is rare, so the race is the
+  # mechanism this script refuses to depend on rather than a proven sole cause.
+  # Match in bash instead: one subprocess, no pipe, no early exit, no race. The `|| true`
+  # is deliberate, not a swallowed failure — under `set -e` a bare `ctx=$(sed …)` whose
+  # file had vanished would end the job with sed's exit code and no report, the exact
+  # silent nonzero this repo's guard law forbids. A missing file now yields an unswept
+  # line naming that file:line: loud, and diagnosable.
+  ctx=$(sed -n "${lo},$((n + 2))p" "$file" 2>/dev/null || true)
+  case $ctx in
+    *'clock-seam: allow'*)
+      allowed=$((allowed + 1))
+      continue
+      ;;
+  esac
   bad+="$line"$'\n'
 done <<< "$hits"
 
