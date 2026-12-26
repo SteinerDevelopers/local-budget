@@ -54,6 +54,7 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -250,7 +251,14 @@ void main() {
   ) async {
     final f = await storeFile(tester);
     await borrowFile(f);
-    await writeFixture(f, 'not json at all');
+    // Run-unique unreadable bytes: a preserved copy is named by a hash
+    // of its content, so a fixed fixture ('not json at all') could
+    // collide with a copy a person preserved on this device for exactly
+    // those bytes, and the copy clause would legitimately turn on. The
+    // suffix makes the hash this run's own, without deleting a person's
+    // files to make the assertion pass.
+    final fixture = 'not json at all #${Random().nextInt(1 << 30)}';
+    await writeFixture(f, fixture);
     await pumpScreen(tester);
 
     // The state #108 was filed for: unreadable as a *file*, so nothing could be
@@ -278,12 +286,13 @@ void main() {
     );
     // Recorded coupling, so a future red run here is diagnosed and not
     // re-derived: `borrowFile` guards the file it borrows, not the siblings
-    // beside it, and a preserved copy is named by a hash of its content. If
-    // another suite on the same emulator image ever leaves a
-    // `cloud-destinations.json.unreadable-<hash>` holding exactly these bytes,
-    // the clause above legitimately turns on and this case goes red — correctly,
-    // because the banner would then be telling the truth about a copy that
-    // exists. Deleting stale siblings is not the fix on a device run: those
+    // beside it, and a preserved copy is named by a hash of its content.
+    // The fixture's random suffix is what keeps a pre-existing sibling
+    // from colliding with this run's hash; if a sibling holding exactly
+    // these bytes ever appears anyway, the clause above legitimately
+    // turns on and this case goes red — correctly, because the banner
+    // would then be telling the truth about a copy that exists.
+    // Deleting stale siblings is not the fix on a device run: those
     // files are a person's, not fixture state.
     // The invitation stays beneath the notice, exactly as in the two-record case
     // above: a person can still add a destination to a file the app cannot read.

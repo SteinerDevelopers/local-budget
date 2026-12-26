@@ -250,8 +250,8 @@ class CloudConfigStore {
   /// both working from the same parse. Two readers of one file format is how a
   /// fix starts disagreeing with the thing it was meant to fix.
   _RawFile _readRaw() {
-    if (!_file.existsSync()) return const _RawFile(_FileShape.missing);
     try {
+      if (!_file.existsSync()) return const _RawFile(_FileShape.missing);
       final decoded = jsonDecode(utf8.decode(_file.readAsBytesSync()));
       if (decoded is! List) {
         debugPrint('cloud config: not a list, loaded as empty');
@@ -265,6 +265,17 @@ class CloudConfigStore {
       // whole-file wording is the owner's to write. What #103 approved, and
       // what [unreadableCount] feeds, is the per-record case below.
       debugPrint('cloud config: unreadable file, loaded as empty');
+      return const _RawFile(_FileShape.unreadable);
+    } on FileSystemException catch (err) {
+      // The OS will not let us read the file at all. That is the same claim as
+      // the whole-file case — the bytes cannot be split into elements — so it
+      // answers the same shape instead of escaping into the screen's
+      // initializer, where it crashed the widget that owed the user an
+      // explanation. [read] reports it as `fileUnreadable` (and
+      // [_unreadableCopyKept] re-reads and answers false, since unreadable
+      // bytes have no verifiable copy); [save] reaches the same shape through
+      // [_readRawForSave] and preserves nothing, as before.
+      debugPrint('cloud config: unreadable file, OS read failed ($err)');
       return const _RawFile(_FileShape.unreadable);
     }
   }
@@ -334,18 +345,17 @@ class CloudConfigStore {
   /// `_readRaw` for [save]: an OS-level read failure becomes "nothing to carry",
   /// never an exception.
   ///
-  /// Deliberately not folded into [_readRaw]. [read] must keep surfacing a
-  /// filesystem error, because "the file could not be read" and "the file holds
-  /// nothing carriable" are different claims to hand a screen. Here the
-  /// consequence is the other way round: [save] did not read this file at all
-  /// before #105, so letting a read error escape would quietly turn a
-  /// save-time `FileSystemException` into a new way for the user's Add/Save to
-  /// fail — an accidental, ungated copy of option D. Carrying nothing keeps the
-  /// outcome that file already had: before #105 a save never looked at the file,
-  /// so it wrote over states it could not read either. A path that cannot be
-  /// renamed onto (a directory sitting where the config belongs) fails at
-  /// `rename` here and failed the same way before this change — the fix adds no
-  /// new failure and repairs no old one.
+  /// Kept as a separate wrapper even though [_readRaw] now maps an OS-level
+  /// read failure to [_FileShape.unreadable] itself: the save consequence is
+  /// the other way round. [save] did not read this file at all before #105,
+  /// so letting a read error escape would quietly turn a save-time
+  /// `FileSystemException` into a new way for the user's Add/Save to fail —
+  /// an accidental, ungated copy of option D. Carrying nothing keeps the
+  /// outcome that file already had: before #105 a save never looked at the
+  /// file, so it wrote over states it could not read either. A path that
+  /// cannot be renamed onto (a directory sitting where the config belongs)
+  /// fails at `rename` here and failed the same way before this change — the
+  /// fix adds no new failure and repairs no old one.
   _RawFile _readRawForSave() {
     try {
       return _readRaw();

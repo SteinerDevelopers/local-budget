@@ -48,7 +48,21 @@ Future<void> initCloudAutoBackups(Directory dir) async {
   if (!Platform.isAndroid) return;
   Workmanager().initialize(cloudAutoBackupDispatcher);
   final hub = cloudHubFor(dir);
-  await hub.auto?.sync(destinations: hub.destinations(), docsDir: dir.path);
+  final report = hub.report();
+  // A whole-file-unreadable config holds no readable toggle, so
+  // `destinations()` answers empty and `sync` would cancel a schedule the
+  // user may still want — the background half of the silence #108 C fixed
+  // on the screen. Leave the schedule exactly as it is until the file is
+  // readable again; the next boot re-syncs. Per-record skips still sync,
+  // because the decodable destinations' toggles are real.
+  if (report.fileUnreadable) {
+    debugPrint(
+      'auto-backup boot: destination file unreadable; '
+      'leaving the schedule untouched',
+    );
+    return;
+  }
+  await hub.auto?.sync(destinations: report.destinations, docsDir: dir.path);
 }
 
 /// Task + unique names the dispatcher and the scheduler agree on.
@@ -74,12 +88,29 @@ const kAutoBackoffDelay = Duration(minutes: 15);
 /// destination past the budget stops influencing the result — its
 /// failure count is what the badge reads. Outcome counts persist to the
 /// config file — the Settings badge reads the file, not memory.
+///
+/// A whole-file-unreadable destination file is not "nothing to back up":
+/// `destinations()` answers empty for a file that may hold auto-enabled
+/// destinations, and a tick that reported success over it would be the
+/// background half of the silence #108 C fixed on the screen. The tick
+/// reads the report, and on `fileUnreadable` it returns false without
+/// saving — no blind overwrite of bytes it cannot read, and no success
+/// claimed for uploads that never happened. The daily wake re-attempts;
+/// the Settings banner is where the state is told to the user.
 Future<bool> runAutoBackupTick({
   required CloudHub hub,
   required Future<Uint8List> Function(String backupKey) buildBackup,
 }) async {
+  final report = hub.report();
+  if (report.fileUnreadable) {
+    debugPrint(
+      'auto-backup tick: destination file unreadable; '
+      'reporting failure, not success',
+    );
+    return false;
+  }
   var retry = false;
-  final all = [...hub.destinations()];
+  final all = [...report.destinations];
   for (var i = 0; i < all.length; i++) {
     final d = all[i];
     if (!d.autoBackup) continue;
