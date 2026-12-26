@@ -196,8 +196,9 @@ enum _FileShape {
 
   /// The file exists and failed **as a whole** — unreadable JSON, or a top-level
   /// value that is not a list. Its bytes cannot be split into elements, so
-  /// nothing can be carried from them; this is the case #105 leaves open and
-  /// [CloudConfigStore.save] names rather than fixes.
+  /// nothing can be carried from them; this is the case #105 leaves open, and
+  /// #108 D2 preserves a copy of it rather than fixing the write
+  /// ([CloudConfigStore.save] → [_preserveUnreadable]).
   unreadable,
 
   /// Parsed as a JSON list; [RawFile.entries] holds every element undecoded.
@@ -338,6 +339,94 @@ class CloudConfigStore {
     }
   }
 
+  /// D2 on #108: keep the bytes [save] is about to replace when the file failed
+  /// **as a whole**, so that a blind write is at least an evidence-preserving
+  /// one.
+  ///
+  /// The rule: if the file could not be split into elements, copy its current
+  /// bytes to `<path>.unreadable-<discriminator>` before the new bytes land. One
+  /// copy per distinct content, never a delete, and nothing else about [save]
+  /// moves — the file is still replaced, [read] still reports the same
+  /// `fileUnreadable` while it lasts, and no sentence is shown. That is why this
+  /// half needed no owner copy ruling while the *saying* half does: it turns an
+  /// impossible recovery into a possible one and buys no visibility whatsoever.
+  ///
+  /// Content-addressed rather than timestamped, deliberately. A timestamp needs
+  /// a wall-clock read — a `clock-seam: allow` inside a ±2-line window the
+  /// formatter can eat, spent on a filename — and two corrupt states saved in
+  /// the same second would share a name, at which point the "already there, skip
+  /// it" guard would silently drop the snapshot that mattered. Content addresses
+  /// both: two different unreadable files get two names, the same unreadable file
+  /// saved against twice gets one.
+  ///
+  /// A failure here is logged and swallowed, and **only** a failure here is
+  /// swallowed. The caller keeps its own write path untouched, so a full disk
+  /// still fails the save exactly as it failed before this method existed,
+  /// instead of hiding behind a best-effort copy. The catch is `Object`, not a
+  /// list of filesystem types, because the promise this method makes is
+  /// unconditional — no save may fail that used to succeed — and a type list is
+  /// only as wide as the enumeration someone thought of. Same reasoning as
+  /// `auto_backup.dart:99`, where one destination's failure is caught as
+  /// `Object` so it cannot take the whole tick with it.
+  void _preserveUnreadable() {
+    final List<int> bytes;
+    try {
+      // Re-read rather than reuse a parse: there is no parse. A file the OS
+      // refuses to read reaches here too (the `FileSystemException` arm of
+      // [_readRawForSave]) and fails again below, which is the honest outcome —
+      // nothing was readable, so nothing can be preserved, and the save proceeds
+      // exactly as it did before #105 gave it a read.
+      bytes = _file.readAsBytesSync();
+    } on Object catch (err) {
+      debugPrint(
+        'cloud config: unreadable bytes not preserved, read failed ($err)',
+      );
+      return;
+    }
+    final sibling = File('${_file.path}.unreadable-${_discriminator(bytes)}');
+    try {
+      if (sibling.existsSync()) return; // these exact bytes are already kept
+      sibling.writeAsBytesSync(bytes, flush: true);
+      debugPrint('cloud config: unreadable bytes preserved at ${sibling.path}');
+    } on Object catch (err) {
+      debugPrint(
+        'cloud config: unreadable bytes NOT preserved (${sibling.path}: $err)',
+      );
+    }
+  }
+
+  /// FNV-1a over 32 bits as 8 hex digits — a **discriminator for a filename**,
+  /// not an integrity digest. `package:crypto` is transitive-only in
+  /// `app/pubspec.lock`, and declaring it to name a backup file would churn the
+  /// lock and re-render the goldens (their `changes:` rule watches
+  /// `app/pubspec.lock`) to buy a value with no security property attached. A
+  /// collision here needs bytes crafted against this function, and its cost is
+  /// one missing snapshot of the second state — recorded rather than hidden.
+  ///
+  /// The multiply is split in two on purpose. The 64-bit form tripped
+  /// `avoid_js_rounded_ints` on its offset basis, and this repo carries no
+  /// `// ignore:` line at all, so the arithmetic was made exact on both backends
+  /// rather than suppressed: each product stays under 2^42, which the VM wraps
+  /// faithfully at 64 bits and JavaScript holds without rounding.
+  ///
+  /// Verified against the published FNV-1a 32 vectors — `""` → `811c9dc5`,
+  /// `"a"` → `e40c292c`, `"foobar"` → `bf9cf968` — and pinned through the store
+  /// itself in `cloud_config_notice_test.dart`, where a name is asserted against
+  /// the exact bytes that produced it.
+  String _discriminator(List<int> bytes) {
+    var h = 0x811c9dc5;
+    for (final b in bytes) {
+      h ^= b;
+      // h *= 0x01000193 (mod 2^32), as lo*p + (((hi*p) & 0xffff) << 16).
+      final hi = (h >>> 16) & 0xffff;
+      final lo = h & 0xffff;
+      h =
+          ((lo * 0x01000193) + (((hi * 0x01000193) & 0xffff) << 16)) &
+          0xffffffff;
+    }
+    return h.toRadixString(16).padLeft(8, '0');
+  }
+
   /// Persist [destinations], carrying forward every element of the current file
   /// that the incoming list cannot speak for (#105).
   ///
@@ -401,20 +490,29 @@ class CloudConfigStore {
   /// writer had just dropped. Look at what that can restore: only elements no list
   /// can explain, never a destination the user can see and delete a second time.
   ///
-  /// The hole this leaves, recorded rather than papered over: when the file
+  /// The hole this leaves, narrowed by #108 D2 and still open: when the file
   /// fails **as a whole** ([_FileShape.unreadable]) its bytes cannot be split
-  /// into elements, so the next save still replaces them. Closing that means the
-  /// write declining while the read was blind — option D on #105 — and D is
-  /// gated: it turns an operation that reports success today into one that
-  /// fails, so it owes the user an error sentence the owner has not written.
-  /// `save` does not invent one. Pinned, in both directions, by
-  /// `cloud_config_notice_test.dart`.
+  /// into elements, so the next save still replaces them — [_preserveUnreadable]
+  /// now copies them aside first, which makes that loss recoverable and does not
+  /// make it visible. What remains is gated on copy the owner has not written:
+  /// telling the user (D1 — `fileUnreadable` has no consumer in `app/lib` today,
+  /// so a blind app presents as an empty one and scheduled backups stop with no
+  /// badge), or declining the write while the read is blind (D-refuse, which
+  /// turns today's silent success into a failure the user must be told about,
+  /// with no way out: the Manage screen offers no reset affordance, so refusing
+  /// strands the user against a file they cannot see). `save` invents neither
+  /// sentence. Both directions are pinned by `cloud_config_notice_test.dart`.
   Future<void> save(List<CloudDestination> destinations) async {
     await _file.parent.create(recursive: true);
     const enc = JsonEncoder.withIndent('  ');
     final ids = {for (final d in destinations) d.id};
     final carried = <Object?>[];
     final existing = _readRawForSave();
+    // The one thing this store must never do is overwrite bytes it could not
+    // read with a clean list and leave nothing behind. Elements it can see are
+    // carried by the rules above; a file that failed as a whole has no elements,
+    // so it gets copied aside instead (#108 D2).
+    if (existing.shape == _FileShape.unreadable) _preserveUnreadable();
     if (existing.shape == _FileShape.ok) {
       for (final e in existing.entries) {
         if (e is Map<String, Object?>) {
