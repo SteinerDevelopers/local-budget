@@ -844,9 +844,17 @@ union-preflight:
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
   cache:
-    # Keyed on the pre-merge pubspec.lock, which is all the checkout has when the
-    # cache is resolved. If the merge changes that lock file this job pays a cold
-    # resolve — correct behaviour, not a bug to optimize away.
+    # Measured 2026-12-26 (#109), replacing a comment that described intent as if it
+    # were behaviour: `app/pubspec.lock` is gitignored, so it is not in the checkout
+    # and the runner cannot hash it. The resolved key is
+    # `0_app/pubspec-default-protected` (app-test job 28004) — the literal token
+    # `default` — where a tracked lock yields a checksum in the same field
+    # (`0_packages/core/pubspec-862dc266…-protected`, core-test job 27998). So this
+    # cache is keyed on the ref scope only and never goes cold on a dependency
+    # change. Key left exactly as it was: pub resolves from pubspec.yaml at build
+    # time and the cache is content-addressed, so a stable key costs reuse, not
+    # correctness — and #109's ruling covers the `rules:` entry, not these cache
+    # sites. Fixing the keys is a separate call, recorded on #109.
     key:
       files:
         - app/pubspec.lock
@@ -1385,7 +1393,18 @@ goldens:
     - changes:
         - app/lib/**/*
         - app/test_goldens/**/*
-        - app/pubspec.lock
+        # #109: this entry read `app/pubspec.lock` for its entire life and could
+        # never fire — that path is gitignored (the `app/pubspec.lock` line in
+        # `.gitignore`) and absent from `git ls-tree -r HEAD`, so a dependency change
+        # re-rendered no pixels while the config claimed coverage. The tracked files
+        # such a change edits are the pubspecs: the app's, plus the packages it
+        # compiles — `data`, `budget` and `capture` pin third-party deps themselves
+        # (drift, archive, http, xml, sqlite3), and package pubspecs were touched as
+        # often as app/pubspec.yaml across the last 400 commits (29 each).
+        # Over-triggering on a constraint-only edit costs one goldens run, which is
+        # the safe direction to err.
+        - app/pubspec.yaml
+        - packages/**/pubspec.yaml
         # This file IS part of the render environment (image, apt step, the
         # clock decision recorded above), so a change here must re-verify the
         # pixels — otherwise the push that changes how goldens render would not
