@@ -173,6 +173,44 @@ String? _noticeLabel(Object? raw, {int max = 80}) {
   return '${oneLine.substring(0, cut)}\u2026';
 }
 
+/// [CloudDestination.fromJson] without the exception: here "does not decode" is
+/// an answer, not an error (#105).
+CloudDestination? _tryDecode(Map<String, Object?> j) {
+  try {
+    return CloudDestination.fromJson(j);
+  } on FormatException {
+    return null;
+  }
+}
+
+/// The three answers a destination file can give before any record is decoded.
+///
+/// Private, and deliberately *not* a [CloudConfigRead]: [CloudConfigStore.save]
+/// needs the file's shape plus its undecoded elements, and a read report is the
+/// wrong shape for that — a decoded list is exactly what cannot hold an opaque
+/// record, which is the reason a rewrite dropped those records in the first
+/// place (#105).
+enum _FileShape {
+  /// No file at all: nothing to carry, and not a corruption story.
+  missing,
+
+  /// The file exists and failed **as a whole** — unreadable JSON, or a top-level
+  /// value that is not a list. Its bytes cannot be split into elements, so
+  /// nothing can be carried from them; this is the case #105 leaves open and
+  /// [CloudConfigStore.save] names rather than fixes.
+  unreadable,
+
+  /// Parsed as a JSON list; [RawFile.entries] holds every element undecoded.
+  ok,
+}
+
+class _RawFile {
+  const _RawFile(this.shape, [this.entries = const []]);
+
+  final _FileShape shape;
+  final List<Object?> entries;
+}
+
 /// JSON list in the app support dir (§3.1: "no local manifest" applies to
 /// versions — destinations are app configuration, not backup state).
 class CloudConfigStore {
@@ -188,23 +226,21 @@ class CloudConfigStore {
   /// true. Making it true is cheaper than correcting the comment again.
   List<CloudDestination> load() => List.unmodifiable(read().destinations);
 
-  /// [load] plus what was skipped on the way. Still read-only: touches nothing
-  /// but [_file]. The next *write* is where a skipped record's real jeopardy
-  /// lies — [save] persists the decoded list, so it drops what could not be
-  /// decoded. Characterised by `cloud_config_notice_test.dart` ("the next save
-  /// erases the record") and filed as its own issue; a notice about a skip is
-  /// honest either way, a silent rewrite is not, and fixing that is a change to
-  /// the store's data model rather than to its wording.
-  CloudConfigRead read() {
-    if (!_file.existsSync()) return const CloudConfigRead(destinations: []);
-    final List<Object?> raw;
+  /// Read the file once and answer with its shape plus, when it parsed, every
+  /// element undecoded.
+  ///
+  /// Split out of [read] so that [save] can carry what [read] must skip, with
+  /// both working from the same parse. Two readers of one file format is how a
+  /// fix starts disagreeing with the thing it was meant to fix.
+  _RawFile _readRaw() {
+    if (!_file.existsSync()) return const _RawFile(_FileShape.missing);
     try {
       final decoded = jsonDecode(utf8.decode(_file.readAsBytesSync()));
       if (decoded is! List) {
         debugPrint('cloud config: not a list, loaded as empty');
-        return const CloudConfigRead(destinations: [], fileUnreadable: true);
+        return const _RawFile(_FileShape.unreadable);
       }
-      raw = decoded;
+      return _RawFile(_FileShape.ok, decoded);
     } on FormatException {
       // The file as a whole is unreadable. Keeping the Manage screen alive is
       // right. Making this visible too (#100 option C) stays a no: the count is
@@ -212,8 +248,29 @@ class CloudConfigStore {
       // whole-file wording is the owner's to write. What #103 approved, and
       // what [unreadableCount] feeds, is the per-record case below.
       debugPrint('cloud config: unreadable file, loaded as empty');
-      return const CloudConfigRead(destinations: [], fileUnreadable: true);
+      return const _RawFile(_FileShape.unreadable);
     }
+  }
+
+  /// [load] plus what was skipped on the way. Still read-only: touches nothing
+  /// but [_file].
+  ///
+  /// A skip reported here used to be a death sentence: [save] persisted only the
+  /// decoded records, so the next rewrite deleted whatever this read had just
+  /// said it could not parse. #105 closed that — [save] carries the elements no
+  /// incoming list can speak for — which makes this report a statement about the
+  /// file's future as well as its present. The whole-file case below is the
+  /// exception, and [save] records why it stays open.
+  CloudConfigRead read() {
+    final file = _readRaw();
+    if (file.shape != _FileShape.ok) {
+      // Missing → quiet and not a corruption; unreadable → the flag, no count.
+      return CloudConfigRead(
+        destinations: const [],
+        fileUnreadable: file.shape == _FileShape.unreadable,
+      );
+    }
+    final raw = file.entries;
     // Fault isolation per entry (#100). `fromJson` throws `FormatException`
     // for a missing or wrong-typed required field, and that used to escape the
     // comprehension into the file-level handler above: one bad record deleted
@@ -254,10 +311,126 @@ class CloudConfigStore {
     );
   }
 
+  /// `_readRaw` for [save]: an OS-level read failure becomes "nothing to carry",
+  /// never an exception.
+  ///
+  /// Deliberately not folded into [_readRaw]. [read] must keep surfacing a
+  /// filesystem error, because "the file could not be read" and "the file holds
+  /// nothing carriable" are different claims to hand a screen. Here the
+  /// consequence is the other way round: [save] did not read this file at all
+  /// before #105, so letting a read error escape would quietly turn a
+  /// save-time `FileSystemException` into a new way for the user's Add/Save to
+  /// fail — an accidental, ungated copy of option D. Carrying nothing keeps the
+  /// outcome that file already had: before #105 a save never looked at the file,
+  /// so it wrote over states it could not read either. A path that cannot be
+  /// renamed onto (a directory sitting where the config belongs) fails at
+  /// `rename` here and failed the same way before this change — the fix adds no
+  /// new failure and repairs no old one.
+  _RawFile _readRawForSave() {
+    try {
+      return _readRaw();
+    } on FileSystemException catch (err) {
+      debugPrint(
+        'cloud config: save could not inspect the file ($err); '
+        'writing without a carry',
+      );
+      return const _RawFile(_FileShape.unreadable);
+    }
+  }
+
+  /// Persist [destinations], carrying forward every element of the current file
+  /// that the incoming list cannot speak for (#105).
+  ///
+  /// Why here and not in the writers: `save` is the only place that turns
+  /// records into bytes, and its public input is `List<CloudDestination>` — a
+  /// type that cannot express an undecodable record. So each writer
+  /// (`cloud_hub.dart` upsert and remove, `auto_backup.dart` after every
+  /// scheduler tick, on both result branches) built its list from [load], and
+  /// every rewrite deleted the records [read] had just reported skipping. The
+  /// tick was the quiet one: it needed nobody to touch the phone.
+  ///
+  /// The rule, in full:
+  ///  - an element that **decodes** is governed by the incoming list — kept if
+  ///    its `id` appears (possibly edited), gone if it does not. A deletion
+  ///    stays a deletion: this fix must not resurrect a destination the user
+  ///    removed, which is the one way an inertness rule could become a bug.
+  ///  - an element that does **not** decode is carried verbatim, unless its own
+  ///    `id` matches a record in the incoming list — then the readable record
+  ///    wins, which is what makes re-adding a destination the repair path. The
+  ///    match is the raw `id` string alone, so a *different* destination created
+  ///    under that id wins too, and the undecodable bytes go. Ids are
+  ///    `DateTime.now().microsecondsSinceEpoch` (`cloud_backup_screen.dart:691`),
+  ///    so reaching that through the UI means two creations in one microsecond;
+  ///    the realistic route is a hand-edited or restored file, where the readable
+  ///    record is still the one the app must obey.
+  ///  - a non-object element (`3`, `null`, a stray string) is carried too. No
+  ///    list can explain it, and inert means not destroying what you cannot
+  ///    parse.
+  ///
+  /// One consequence, chosen rather than overlooked: if an unreadable element
+  /// shares an `id` with a destination the user removes, those bytes stay and the
+  /// banner goes on naming them, because a removal can only speak for the record
+  /// the app could read. Clearing it means re-adding under that id. The
+  /// alternative — an id match deleting bytes the app never parsed — is the exact
+  /// move this fix exists to stop.
+  ///
+  /// `save([])` is that rule with an empty list, and it reads as the sentence it
+  /// is: everything the app can see is deleted, everything it cannot parse stays.
+  /// So removing the last destination can leave a file that is not empty and a
+  /// banner still naming a record nobody can see. A-inert accepts that cost: the
+  /// alternative is deleting bytes on the strength of a list that cannot say what
+  /// they were. Pinned by a test, because "delete all" looking like "delete all"
+  /// is exactly where an inertness rule would be quietly relaxed.
+  ///
+  /// Carried elements land after the decoded ones, in file order, and are never
+  /// surfaced: [read] still skips them, still counts them, still hands the
+  /// screen the same #103 sentence. Preserving content is not preserving
+  /// display — the app cannot use a record it cannot parse and says so no more
+  /// than it did before. Privacy is unchanged: bytes go back into the same file
+  /// they came from, and the banner still names at most a `label`.
+  ///
+  /// "Verbatim" means content, not bytes. An element is re-encoded from its
+  /// parsed value, so unknown fields and key insertion order survive while
+  /// whitespace and escapes normalise to this encoder's style. Saving twice does
+  /// not accumulate: a carried element that still fails to decode is carried
+  /// once again, not copied.
+  ///
+  /// The carry read sits outside the write-and-rename below, so none of this
+  /// makes the two writers atomic — the fixed-temp-name limitation recorded there
+  /// still stands, and a lost rename can now also restore an element the other
+  /// writer had just dropped. Look at what that can restore: only elements no list
+  /// can explain, never a destination the user can see and delete a second time.
+  ///
+  /// The hole this leaves, recorded rather than papered over: when the file
+  /// fails **as a whole** ([_FileShape.unreadable]) its bytes cannot be split
+  /// into elements, so the next save still replaces them. Closing that means the
+  /// write declining while the read was blind — option D on #105 — and D is
+  /// gated: it turns an operation that reports success today into one that
+  /// fails, so it owes the user an error sentence the owner has not written.
+  /// `save` does not invent one. Pinned, in both directions, by
+  /// `cloud_config_notice_test.dart`.
   Future<void> save(List<CloudDestination> destinations) async {
     await _file.parent.create(recursive: true);
     const enc = JsonEncoder.withIndent('  ');
-    final text = enc.convert([for (final d in destinations) d.toJson()]);
+    final ids = {for (final d in destinations) d.id};
+    final carried = <Object?>[];
+    final existing = _readRawForSave();
+    if (existing.shape == _FileShape.ok) {
+      for (final e in existing.entries) {
+        if (e is Map<String, Object?>) {
+          // Decodes → the incoming list owns it: kept if listed, deleted if not.
+          if (_tryDecode(e) != null) continue;
+          final id = e['id'];
+          // Re-added under the same id: the readable record is the repair.
+          if (id is String && ids.contains(id)) continue;
+        }
+        carried.add(e);
+      }
+    }
+    final text = enc.convert([
+      for (final d in destinations) d.toJson(),
+      ...carried,
+    ]);
     // Write-and-rename, never write-in-place (#100). `writeAsString` on the
     // target opens in truncate mode, so between open and close the file is
     // 0 bytes and any reader — this same process on the next screen, or a

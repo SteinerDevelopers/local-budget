@@ -474,6 +474,14 @@ class FxRepair {
     // the punctuation is stripped. Two repairs of the same pulled copy inside
     // one minute must not collide, and this string is the only thing the
     // operator has to tell the copies apart a week later.
+    // The stamp names a backup file, and a pinned clock has no entropy to keep
+    // two runs on the same pulled copy apart: this read is an identifier, not a
+    // calendar. Nothing renders it, so it cannot age a golden ref — `grep -rlnE
+    // "fx_repair|FxRepair" app/lib app/test app/test_goldens` is empty (the only
+    // callers are packages/data/tool/fx_repair.dart and packages/data/test), and
+    // the golden harness imports package:core and the theme, never package:data.
+    // Keep the marker within two lines of the read; that is the guard's window.
+    // clock-seam: allow — a filename id, not a calendar (see the lines above).
     final stamp = DateTime.now()
         .toUtc()
         .toIso8601String()
