@@ -770,6 +770,18 @@ void main() {
       .map((t) => t.data ?? '')
       .join('\n');
 
+  /// The banner's own text, and nothing else on the screen — so an assertion
+  /// about a number in the notice means a number the *notice* claimed.
+  String notice(WidgetTester tester) => tester
+      .widgetList<Text>(
+        find.descendant(
+          of: find.byKey(const Key('unreadable-dest-banner')),
+          matching: find.byType(Text),
+        ),
+      )
+      .map((t) => t.data ?? '')
+      .join(' ');
+
   testWidgets('one skipped record says so once, naming it', (tester) async {
     writeJson('[${_obj('a', 'One')},$_badWithLabel]');
     await pumpScreen(tester);
@@ -808,12 +820,55 @@ void main() {
     expect(rendered(tester), isNot(contains('broken.example')));
   });
 
-  testWidgets('a file that failed as a whole says nothing it cannot know', (
+  testWidgets('a file that failed as a whole says the count-free sentence', (
+    tester,
+  ) async {
+    // The silence this test used to pin is #108 C's target: a blind app that
+    // rendered the "set up your first destination" state in front of a file
+    // full of destinations it could not read. What replaces the silence is a
+    // sentence with no number in it, because these bytes cannot say how many
+    // destinations they held.
+    writeJson('{not json at all');
+    await pumpScreen(tester);
+    expect(find.byKey(const Key('unreadable-dest-banner')), findsOneWidget);
+    expect(
+      notice(tester),
+      'Your saved destinations couldn’t be read, so none are listed. '
+      'Nothing was changed on your server.',
+    );
+    expect(notice(tester), isNot(matches(RegExp(r'\d'))));
+  });
+
+  testWidgets('the copy clause appears when a copy of these bytes exists', (
     tester,
   ) async {
     writeJson('{not json at all');
+    // `save` is real file I/O and a `testWidgets` body runs in fake async:
+    // awaited directly it never completes — measured, the first cut of this
+    // test hung until the harness's 10-minute timeout. `runAsync` is the seam.
+    await tester.runAsync(() => store.save(store.load())); // keeps a copy
+    writeJson('{not json at all'); // and the same corruption comes back
     await pumpScreen(tester);
-    expect(find.byKey(const Key('unreadable-dest-banner')), findsNothing);
+    expect(
+      notice(tester),
+      'Your saved destinations couldn’t be read, so none are listed. '
+      'Nothing was changed on your server. '
+      'A copy of the unreadable file was kept next to it.',
+    );
+  });
+
+  testWidgets('a copy of different bytes buys the notice no copy clause', (
+    tester,
+  ) async {
+    // The case the sentence would get wrong if it guessed: a copy is on disk,
+    // and it is not a copy of what is in front of the app now. Saying "a copy
+    // was kept" here would send a person to a file holding something else.
+    writeJson('{not json at all');
+    await tester.runAsync(() => store.save(store.load()));
+    writeJson('[{"id":"a","label"');
+    await pumpScreen(tester);
+    expect(find.byKey(const Key('unreadable-dest-banner')), findsOneWidget);
+    expect(notice(tester), isNot(contains('copy')));
   });
 
   testWidgets('a clean file shows no notice at all', (tester) async {

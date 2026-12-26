@@ -245,7 +245,7 @@ void main() {
     expect(find.textContaining('Back up to storage you own'), findsOneWidget);
   });
 
-  testWidgets('a whole file that will not decode says nothing at all', (
+  testWidgets('a whole file that will not decode says so, count-free', (
     tester,
   ) async {
     final f = await storeFile(tester);
@@ -253,13 +253,52 @@ void main() {
     await writeFixture(f, 'not json at all');
     await pumpScreen(tester);
 
-    // The deliberate absence, on hardware: the app cannot count what it could
-    // not parse, so it stays quiet rather than inventing a number. The screen
-    // is then indistinguishable from a pristine install — that is the state
-    // whose sentence is still unwritten (owner-gated), and this assertion is
-    // what pins it as designed rather than accidental.
-    expect(find.byKey(_bannerKey), findsNothing);
+    // The state #108 was filed for: unreadable as a *file*, so nothing could be
+    // counted and the screen rendered a pristine install at someone who had
+    // configured destinations years ago. The owner wrote the sentence for it
+    // (ruling C, 2026-12-26). What stays on hardware is that the sentence is
+    // what a person sees, that it carries no number the app cannot substantiate,
+    // and that it claims no copy this run never preserved — no `save` happens in
+    // this case, so the clause the store verifies has nothing to stand on.
+    expect(find.byKey(_bannerKey), findsOneWidget);
+    expect(
+      bannerText(tester),
+      'Your saved destinations couldn’t be read, so none are listed. '
+      'Nothing was changed on your server.',
+    );
+    expect(
+      bannerText(tester),
+      isNot(matches(RegExp(r'\d'))),
+      reason: 'an unreadable file cannot be counted; the notice may not count',
+    );
+    expect(
+      bannerText(tester),
+      isNot(contains('copy')),
+      reason: 'no save ran here, so a copy may not be promised',
+    );
+    // Recorded coupling, so a future red run here is diagnosed and not
+    // re-derived: `borrowFile` guards the file it borrows, not the siblings
+    // beside it, and a preserved copy is named by a hash of its content. If
+    // another suite on the same emulator image ever leaves a
+    // `cloud-destinations.json.unreadable-<hash>` holding exactly these bytes,
+    // the clause above legitimately turns on and this case goes red — correctly,
+    // because the banner would then be telling the truth about a copy that
+    // exists. Deleting stale siblings is not the fix on a device run: those
+    // files are a person's, not fixture state.
+    // The invitation stays beneath the notice, exactly as in the two-record case
+    // above: a person can still add a destination to a file the app cannot read.
+    // The silence was the defect, not the empty state.
     expect(find.textContaining('Back up to storage you own'), findsOneWidget);
+    // The device-only half, and the reason this case earns a place on hardware:
+    // this sentence is longer than the per-record one and longer still when the
+    // copy clause rides on it, so Roboto's real metrics decide whether it fits.
+    // A banner that cannot fit says so as a RenderFlex overflow through the
+    // framework instead of clipping the reassurance off mid-word.
+    expect(
+      tester.takeException(),
+      isNull,
+      reason: 'the whole-file sentence did not fit the banner at real metrics',
+    );
   });
 
   testWidgets('a wild label reaches the screen bounded and single-line', (
