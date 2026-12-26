@@ -780,8 +780,8 @@ Future<void> showManageHelp(BuildContext context) => showModalBottomSheet<void>(
       ),
       const SizedBox(height: 8),
       Text(
-        'Everything you enter stays on this device. No account, no '
-        'cloud, no analytics — uninstalling removes every byte.',
+        'Everything you enter stays on this device unless you send it somewhere '
+        'yourself. No account, no analytics — uninstalling removes what the app wrote.',
         style: Theme.of(sheetContext).textTheme.bodyMedium,
       ),
       const SizedBox(height: 4),

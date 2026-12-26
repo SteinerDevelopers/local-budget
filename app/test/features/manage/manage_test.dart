@@ -448,7 +448,13 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Steiner\u2019s Private Budget'), findsOneWidget);
-      expect(find.textContaining('stays on this device'), findsOneWidget);
+      expect(
+        find.text(
+          'Everything you enter stays on this device unless you send it somewhere '
+          'yourself. No account, no analytics — uninstalling removes what the app wrote.',
+        ),
+        findsOneWidget,
+      );
       // A promise and the address to complain to live on one surface, so the
       // claim can be answered (and the address copied rather than retyped).
       expect(
