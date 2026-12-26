@@ -23,10 +23,12 @@
 // already proves a bad record loses only itself (#100); nothing here re-tests
 // that list contents — this file is about what the user is *told*.
 //
-// The last group pins what the next save does to such a record today. It is a
-// characterisation test, not an endorsement: it exists so the follow-up fix
-// (preserving undecodable bytes through a write) has to change a named
-// expectation instead of discovering the behaviour by accident.
+// The last group is what the next save does to such a record. It was written as
+// a characterisation test of an erasure (#103's follow-up, filed as #105) and it
+// was flipped when that fix landed: `save` now carries what no incoming list can
+// speak for. The group keeps both directions — the carry, and the whole-file
+// case the carry cannot reach — so the remaining hole is a named expectation
+// rather than something a later reader rediscovers.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -258,25 +260,278 @@ void main() {
     expect(store.load(), hasLength(1));
     expect(() => store.load().add(store.load().first), throwsUnsupportedError);
   });
-  // ---- characterisation: the next write (#103 follow-up) ----------------
+
+  // ---- #105: what the next write does to a skipped record ----------------
+
+  /// The file parsed back the way the store reads it. A count taken here is a
+  /// count of elements; counting a substring such as `"id":` would also count one
+  /// nested inside a carried record's unknown fields.
+  List<Object?> fileElements() =>
+      (jsonDecode(file.readAsStringSync()) as List).cast<Object?>();
+
+  /// Top-level elements carrying [id], decodable or not — which is the point: the
+  /// repair rule and the deletion rule are both argued about ids, and the store
+  /// cannot always read the record behind one.
+  int elementsWithId(String id) => fileElements()
+      .whereType<Map<String, Object?>>()
+      .where((e) => e['id'] == id)
+      .length;
+
+  test('the next save carries the record the read just reported', () async {
+    writeJson('[${_obj('a', 'One')},$_badWithLabel]');
+    expect(store.read().unreadableCount, 1);
+
+    // Exactly what CloudHub.upsert/remove and the auto-backup tick do: rewrite
+    // the file from the decoded list. Before #105 this deleted the skipped
+    // record, and the tick did it with nobody touching the phone.
+    await store.save(store.load());
+
+    final after = store.read();
+    expect(after.destinations.map((d) => d.id), ['a']);
+    // Still unreadable, still counted: preserving bytes is not decoding them,
+    // and the #103 banner has to keep saying the same true sentence.
+    expect(after.unreadableCount, 1);
+    expect(after.onlyUnreadableLabel, 'Nas box');
+    // The bytes survive in the file they came from — credential-looking URL
+    // included — and in nothing the app renders.
+    expect(file.readAsStringSync(), contains('hunter2'));
+  });
+
+  test('unknown fields inside a skipped record survive the rewrite', () async {
+    // The point of carrying raw elements rather than re-serialising a best guess:
+    // fields this app has never heard of are not fields this app may delete.
+    writeJson(
+      '[{"id":"nas9","label":"Odd box","url":"https://x.example/dav","user":42,"custom":{"kept":true}}]',
+    );
+    expect(store.read().unreadableCount, 1);
+    await store.save(store.load());
+    final text = file.readAsStringSync();
+    expect(text, contains('"custom"'));
+    expect(text, contains('"kept": true'));
+    expect(text, contains('"user": 42'));
+    expect(store.read().unreadableCount, 1);
+  });
+
+  test('re-adding a destination under the skipped id repairs it', () async {
+    // The one rule that gives invisible cruft an exit: the readable record wins.
+    writeJson('[${_obj('a', 'One')},$_badWithLabel]');
+    await store.save([
+      ...store.load(),
+      const CloudDestination(
+        id: 'nas2',
+        label: 'Nas box, typed again',
+        url: 'https://nas2.example/dav',
+        user: 'u-nas2',
+        folder: 'localbudget',
+      ),
+    ]);
+    final after = store.read();
+    expect(after.unreadableCount, 0);
+    expect(after.destinations.map((d) => d.id), ['a', 'nas2']);
+    expect(elementsWithId('nas2'), 1);
+    expect(file.readAsStringSync(), isNot(contains('hunter2')));
+  });
 
   test(
-    'PINNED: the next save erases the record the read just reported',
+    'a removed destination stays removed — carrying never resurrects',
     () async {
-      writeJson('[${_obj('a', 'One')},$_badWithLabel]');
-      final before = store.read();
-      expect(before.unreadableCount, 1);
+      // The failure mode an inertness rule could introduce: a deletion is a list
+      // that no longer mentions an id, and "carry what the list cannot explain"
+      // read loosely would put it back. A decodable element is governed by the
+      // incoming list, always.
+      writeJson('[${_obj('a', 'One')},${_obj('b', 'Two')}]');
+      await store.save(store.load().where((d) => d.id != 'b').toList());
+      expect(elementsWithId('b'), 0);
+      expect(store.read().destinations.map((d) => d.id), ['a']);
+      expect(store.read().unreadableCount, 0);
+    },
+  );
 
-      // Exactly what CloudHub.upsert/remove do: rewrite from the decoded list.
+  test('saving twice does not accumulate carried records', () async {
+    writeJson('[${_obj('a', 'One')},$_badWithLabel]');
+    await store.save(store.load());
+    final once = elementsWithId('nas2');
+    await store.save(store.load());
+    await store.save(store.load());
+    expect(once, 1);
+    expect(elementsWithId('nas2'), 1);
+    expect(store.read().unreadableCount, 1);
+  });
+
+  test('a non-object element is carried too: no list can explain it', () async {
+    writeJson('[${_obj('a', 'One')},3,null,"junk"]');
+    expect(store.read().unreadableCount, 3);
+    await store.save(store.load());
+    final text = file.readAsStringSync();
+    expect(text, contains('3'));
+    expect(text, contains('null'));
+    expect(text, contains('"junk"'));
+    expect(store.read().unreadableCount, 3);
+  });
+
+  test('a clean file comes back as exactly its own records', () async {
+    // Guard against the carry being applied to decodable elements: a healthy
+    // file must not grow a shadow copy of itself.
+    writeJson('[${_obj('a', 'One')},${_obj('b', 'Two')}]');
+    await store.save(store.load());
+    expect(fileElements().length, 2);
+    expect(store.read().unreadableCount, 0);
+  });
+
+  test(
+    'PINNED boundary: a decodable record still loses fields this build has no model for',
+    () async {
+      // Where the carry stops, said out loud. It reaches records this build cannot
+      // parse; a record it *can* parse is re-serialised from the model, so a field
+      // a future build adds is dropped by this one. That is forward-compatibility,
+      // not #105, and widening it means making every save a merge of raw bytes and
+      // model — a bigger blast radius than the erasure being fixed here. Pinned so
+      // the boundary is a named expectation for whoever widens it.
+      writeJson(
+        '[{"id":"a","label":"One","url":"https://a.example/dav","user":"u-a","folder":"localbudget","retention":30}]',
+      );
+      expect(store.read().destinations.map((d) => d.id), ['a']);
+      expect(store.read().unreadableCount, 0);
       await store.save(store.load());
+      expect(file.readAsStringSync(), isNot(contains('retention')));
+    },
+  );
 
-      final after = store.read();
-      expect(after.destinations.map((d) => d.id), ['a']);
-      expect(after.unreadableCount, 0);
-      expect(file.readAsStringSync(), isNot(contains('Nas box')));
-      // Expectation, not wish: erasing an unattended record is why the notice
-      // alone does not close the story, and why the follow-up must land with a
-      // sentence of its own. Flip this test when records are preserved.
+  test(
+    'save([]) deletes every destination the app can see and keeps what it cannot read',
+    () async {
+      // The highest-stakes cell of the matrix: "remove the last destination"
+      // arrives as an empty list. A-inert means the visible records go and the
+      // unparseable bytes stay — a file that is not empty after deleting
+      // everything, and a banner still naming one record. Written down as an
+      // expectation so the trade is a decision on the record rather than a
+      // surprise someone relaxes later.
+      writeJson('[${_obj('a', 'One')},$_badWithLabel]');
+      await store.save(const []);
+      expect(store.read().destinations, isEmpty);
+      expect(store.read().unreadableCount, 1);
+      expect(store.read().onlyUnreadableLabel, 'Nas box');
+      expect(fileElements().length, 1);
+    },
+  );
+
+  test('two decodable records sharing an id both survive a save', () async {
+    // Nothing enforces id uniqueness in this file, and both new rules match on
+    // ids — the state where an id-argument could quietly collapse a record. It
+    // cannot: decodable elements are never carried and never deduplicated, and the
+    // incoming list came from load(), which returned both.
+    writeJson('[${_obj('a', 'One')},${_obj('a', 'One again')}]');
+    expect(store.load().length, 2);
+    await store.save(store.load());
+    expect(elementsWithId('a'), 2);
+    expect(store.load().map((d) => d.label), ['One', 'One again']);
+  });
+
+  test(
+    'a new destination under an unreadable record id wins — the documented loss',
+    () async {
+      // Not a repair: this record was never the unreadable one. The rule matches
+      // the raw id string, and the readable record is the one the app obeys, so
+      // these bytes go. Pinned because it is the only path in this fix that
+      // deletes, and it needs an id collision to happen at all.
+      writeJson('[${_obj('a', 'One')},$_badWithLabel]');
+      await store.save(const [
+        CloudDestination(
+          id: 'nas2',
+          label: 'Different box',
+          url: 'https://other.example/dav',
+          user: 'u-other',
+          folder: 'localbudget',
+        ),
+      ]);
+      expect(store.read().destinations.map((d) => d.id), ['nas2']);
+      expect(store.read().unreadableCount, 0);
+      expect(fileElements().length, 1);
+    },
+  );
+
+  test(
+    'PINNED: a whole-file failure is still replaced by the next save (#105 D, gated)',
+    () async {
+      writeJson('[{"id":"a","label"'); // truncated mid-record
+      expect(store.read().fileUnreadable, isTrue);
+
+      await store.save(
+        store.load(),
+      ); // load() is empty; there is nothing to carry
+
+      expect(store.read().fileUnreadable, isFalse);
+      expect(store.load(), isEmpty);
+      // The bytes are gone, and no element rule could have saved them: the file
+      // failed before it had elements. Declining the write while the read was
+      // blind is option D, and D is gated — it turns today's silent success into
+      // a failure that owes the user a sentence. Flip this test with D, not
+      // before it.
+    },
+  );
+
+  test(
+    'a top-level object is a whole-file failure, and is likewise replaced',
+    () async {
+      // Same hole, different shape: `not a list` and `unreadable JSON` reach
+      // _FileShape.unreadable together, so neither can be carried.
+      writeJson('{"destinations":"not a list"}');
+      expect(store.read().fileUnreadable, isTrue);
+      await store.save(const [
+        CloudDestination(
+          id: 'a',
+          label: 'One',
+          url: 'https://a.example/dav',
+          user: 'u-a',
+          folder: 'localbudget',
+        ),
+      ]);
+      expect(store.read().destinations.map((d) => d.id), ['a']);
+      expect(store.read().fileUnreadable, isFalse);
+    },
+  );
+
+  test(
+    'a file the OS refuses to read is still written, as before #105 (D, gated)',
+    () async {
+      // #105 gave `save` a read. So "the read fails at the OS level" is a state
+      // this fix has to have an opinion about, and the opinion is: a save that used
+      // to work must not start throwing. Deciding that state differently is option
+      // D, gated on an error sentence — so the carry falls back to "nothing to
+      // carry": before #105 a save never read this file, so it wrote over states
+      // it could not read either.
+      writeJson('[${_obj('a', 'One')}]');
+      Process.runSync('chmod', ['000', file.path]);
+      try {
+        try {
+          file.readAsBytesSync();
+          // A runner whose uid ignores permission bits cannot produce this state;
+          // say so rather than assert a shape the file never took.
+          markTestSkipped('chmod 000 did not deny the read (uid 0?)');
+          return;
+        } on FileSystemException {
+          // The state under test.
+        }
+        await store.save(const [
+          CloudDestination(
+            id: 'a',
+            label: 'One',
+            url: 'https://a.example/dav',
+            user: 'u-a',
+            folder: 'localbudget',
+          ),
+        ]);
+        final after = store.read();
+        expect(after.destinations.map((d) => d.id), ['a']);
+        expect(after.fileUnreadable, isFalse);
+        // Nothing was carried: the fallback reported "cannot inspect", and the
+        // file is now exactly the incoming list. Whether the fallback ran is also
+        // in its debugPrint; a file this unreadable cannot be inspected by the
+        // test either, so the element count is the assertion available here.
+        expect(fileElements().length, 1);
+      } finally {
+        Process.runSync('chmod', ['644', file.path]);
+      }
     },
   );
 
@@ -322,9 +577,7 @@ void main() {
     expect(find.byKey(const Key('dest-a')), findsOneWidget);
   });
 
-  testWidgets('two skipped records go plural and name neither', (
-    tester,
-  ) async {
+  testWidgets('two skipped records go plural and name neither', (tester) async {
     writeJson('[${_obj('a', 'One')},$_badWithLabel,$_badNoLabel]');
     await pumpScreen(tester);
     expect(
@@ -365,9 +618,7 @@ void main() {
 
   testWidgets(
     'every record unreadable: the notice rides above the empty state',
-    (
-      tester,
-    ) async {
+    (tester) async {
       // The case that used to read as "you never configured anything".
       writeJson('[$_badWithLabel,$_badNoLabel]');
       await pumpScreen(tester);
