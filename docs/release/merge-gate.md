@@ -186,14 +186,19 @@ refusal are different kinds of evidence, and the runbook should not blur them:
 The probe commit was discarded and `main` was left exactly where it was. This
 document reached `main` the way everything else now must: as a merge request.
 
-## The empty-pipeline probe — report-only (#85)
+## Serial merge and the main-verdict probe — report-only (#85)
 
-`tools/ci/main-pipeline-jobs.py` reads the newest `main` pipelines and grades each one
-on a single fact: **how many jobs it has.** A `main` pipeline can reach a terminal
-`failed` state with zero jobs — a row exists, nothing ran, `pipeline-tripwire` was
-never created. Twelve of those are on the ledger in #85, the last being pipeline 1735
-on merge sha `7a1867238` while its four neighbours in the same 79-second burst each got
-39–41 jobs.
+**Process rule (owner-selected 2026-12-26):** land one MR at a time. Before the next
+merge, require the current `main` tip to have a green verdict from the probe below.
+This is a process rule, not a new platform enforcement setting; the probe never blocks
+a merge.
+
+`tools/ci/main-pipeline-jobs.py` reads the newest `main` pipelines and grades job
+creation, tripwire presence, and required-job states. A `main` pipeline can reach a
+terminal `failed` state with zero jobs — a row exists, nothing ran, `pipeline-tripwire`
+was never created. Twelve of those are on the ledger in #85, the last being pipeline
+1735 on merge sha `7a1867238` while its four neighbours in the same 79-second burst
+each got 39–41 jobs.
 
 ```
 source /workspace/Workspace/tools/env.sh          # python3 and $GITLAB_TOKEN
@@ -201,18 +206,27 @@ tools/ci/main-pipeline-jobs.py --limit 10         # live read, report-only
 tools/ci/main-pipeline-jobs.py --self-test        # offline, no network
 ```
 
-A pipeline counts as **unusable** when it has no jobs at all, or when it has reached a
-terminal state (`success`, `failed`, `canceled`) with jobs but no `pipeline-tripwire`.
-A pipeline still in flight is never flagged for a tripwire that has not started — that
-rule exists because the first version of this probe cried wolf on every running
-pipeline. Exit code **is** the finding, and the grade is decided by *position*:
+A pipeline counts as **unusable** when it is final (`success`, `failed`, `canceled`,
+`skipped`, or `manual`) and has no jobs, or when it is final with jobs but no
+`pipeline-tripwire`. A created, pending, or running pipeline with no materialized jobs is
+still in flight, not a finding. A pipeline is **red** when a required job failed or was
+canceled, even if other jobs are still running. In a final pipeline, **manual** means a
+required job remains manual, created, pending, or otherwise incomplete.
+Optional manual jobs are listed separately and are not counted as passes. A pipeline
+still in flight is never flagged merely because a tripwire or required job has not
+started/finished yet. Exit code **is** the finding, and the grade is decided by
+*position*:
 
 | exit | meaning | what to do |
 |---|---|---|
-| 0 | every inspected pipeline is usable, or is still in flight | nothing |
-| 1 | an unusable pipeline on a **superseded** commit — or `main`'s tip had no pipeline in the inspected window | file on #85; a later commit carries the verdict |
-| 2 | an unusable pipeline **at the tip of `main`** | file on #85 and say plainly that main has no verdict |
+| 0 | no required job has failed, and every inspected final pipeline is green | nothing |
+| 1 | an unusable or not-green pipeline on a **superseded** commit — or `main`'s tip had no pipeline in the inspected window | file on #85; a later commit carries the verdict |
+| 2 | an unusable or not-green pipeline **at the tip of `main`** | file on #85 and say plainly that main has no verified green verdict |
 | 3 | the probe could not read what it needed | fix the probe; a read failure is never a health report |
+
+When several pipelines share the current tip SHA, only the newest one is the tip
+headline; older same-SHA pipelines remain below-tip evidence. This avoids making an
+older manual pipeline permanently look like the verdict on a newer running pipeline.
 
 `--self-test` answers only 0 or 3, for the same reason: a self-test failure is a broken
 instrument, not a verdict on `main`.
@@ -221,8 +235,8 @@ Four things it deliberately does not do:
 
 - **It never re-runs or deletes anything.** A retry of `main` attaches to `main`'s
   current ref, which already has a pipeline, so it cannot repair the empty one and it
-  overwrites the signature worth keeping. #85's rule: a pipeline on a recorded commit
-  is evidence even when the evidence is "no jobs were ever created".
+  overwrites the signature worth keeping. #85's rule: a final pipeline on a recorded
+  commit is evidence even when the evidence is "no jobs were ever created".
 - **It does not paginate at the default.** GitLab list endpoints return 20 rows; this
   project runs 39–41 jobs. `per_page=100` is hard-coded, because a count of exactly 20
   is a stop sign, not a health reading.
@@ -238,9 +252,12 @@ Four things it deliberately does not do:
 - **It does not grade a pipeline it could not read.** An empty payload, a non-JSON body
   or a 404 ends the run at exit 3 instead of reporting the absence of evidence as health.
 
-The eight `--self-test` cases are #85's two live shapes, the healthy pipeline as
-measured, the 20-row pagination trap, and the tripwire-less branch at both positions in
-both flight states — so the classifier stays checkable when the runner is quiet and a
-probe cannot be tested against an outage on demand. Report-only by law: turning exit 2
-into a blocking gate is the owner's call, not an agent's.
+The `--self-test` cases cover #85's live shapes, 1740's queue measurements with a green
+required-job shape, the 20-row pagination trap, empty and pending in-flight pipelines,
+skipped final pipelines, missing tripwires, failed required jobs, required manual and
+created jobs, omitted `allow_failure`, and optional manual jobs in flight and final
+states. A stubbed `inspect()` case also checks duplicate-tip selection without network
+access. The classifier stays checkable when the runner is quiet and a probe cannot be
+tested against an outage on demand. Report-only by law: turning exit 2 into a blocking
+gate is the owner's call, not an agent's.
 
