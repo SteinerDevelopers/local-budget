@@ -25,6 +25,8 @@ REPO=${REPO:-/workspace/Workspace/budget-project/local-budget-app/app}
 KIT=${KIT_DIR:-/workspace/Workspace/soak/kit}
 OUT=${SOAK_DIR:-/workspace/Workspace/soak/2026-11-11}
 PKG=dev.steiner.local_budget
+ADB=${ADB:-adb}
+ADB_TIMEOUT=${ADB_TIMEOUT:-20}
 HOURS=${1:-72}
 GAP=${2:-1800}
 END=$(( $(date +%s) + HOURS * 3600 ))
@@ -35,10 +37,13 @@ jline() { # $1 dev  $2 payload-without-ts/dev
   printf '{"ts":"%s","dev":"%s"%s}\n' "$(date -u +%FT%TZ)" "$1" "$2" \
     >> "$OUT/soak.jsonl"
 }
-dev_live() { adb -s "$1" shell true >/dev/null 2>&1; }
-crashes() { adb -s "$1" logcat -b crash -d 2>/dev/null | grep -c "FATAL EXCEPTION"; }
-pss() { adb -s "$1" shell dumpsys meminfo "$PKG" 2>/dev/null | awk '/^TOTAL/{print $2; exit}' | tr -d '\r'; }
-batt() { adb -s "$1" shell dumpsys battery 2>/dev/null | awk -F': ' '/level/{print $2; exit}' | tr -d '\r'; }
+# A dead serial must not block a soak phase forever. Every non-drive adb
+# call uses this wrapper; ADB_TIMEOUT is seconds and may be overridden.
+adb_timeout() { timeout "$ADB_TIMEOUT" "$ADB" "$@"; }
+dev_live() { adb_timeout -s "$1" shell true >/dev/null 2>&1; }
+crashes() { adb_timeout -s "$1" logcat -b crash -d 2>/dev/null | grep -c "FATAL EXCEPTION"; }
+pss() { adb_timeout -s "$1" shell dumpsys meminfo "$PKG" 2>/dev/null | awk '/^TOTAL/{print $2; exit}' | tr -d '\r'; }
+batt() { adb_timeout -s "$1" shell dumpsys battery 2>/dev/null | awk -F': ' '/level/{print $2; exit}' | tr -d '\r'; }
 num() { [ -z "$1" ] && echo null || echo "$1"; }
 
 resolve() { # serial dev -> live serial on stdout; port rotation since
@@ -49,14 +54,14 @@ resolve() { # serial dev -> live serial on stdout; port rotation since
   # device that is unreachable OR un-pairable counts as down.
   local s=$1 d=$2 ip=${1%%:*} p
   dev_live "$s" && { echo "$s"; return 0; }
-  timeout 20 adb connect "$s" >/dev/null 2>&1 && dev_live "$s" && { echo "$s"; return 0; }
+  adb_timeout connect "$s" >/dev/null 2>&1 && dev_live "$s" && { echo "$s"; return 0; }
   ping -c1 -W2 "$ip" >/dev/null 2>&1 \
     || { jline "$d" ',"event":"device-down"'; return 1; }
   for p in $(seq 32768 61000 | xargs -P 300 -I{} \
       sh -c "timeout 0.4 bash -c \"echo >/dev/tcp/$ip/{}\" 2>/dev/null && echo {}" \
       2>/dev/null | sort -n); do
-    timeout 20 adb connect "$ip:$p" >/dev/null 2>&1
-    if [ "$(adb -s "$ip:$p" get-state 2>/dev/null | tr -d '\r')" = device ]; then
+    adb_timeout connect "$ip:$p" >/dev/null 2>&1
+    if [ "$(adb_timeout -s "$ip:$p" get-state 2>/dev/null | tr -d '\r')" = device ]; then
       [ "$ip:$p" != "$s" ] \
         && jline "$d" ",\"event\":\"serial-rotated\",\"from\":\"$s\",\"to\":\"$ip:$p\""
       echo "$ip:$p"; return 0
@@ -105,7 +110,7 @@ while [ "$(date +%s)" -lt "$END" ]; do
       sleep 2
     done
     if [ "$ready" = 1 ]; then
-      adb -s "$serial" shell am force-stop "$PKG"
+      adb_timeout -s "$serial" shell am force-stop "$PKG"
     fi
     sleep 3
     kill "$dp" 2>/dev/null; wait "$dp" 2>/dev/null
