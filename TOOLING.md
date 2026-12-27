@@ -267,3 +267,27 @@ so a failed build can never harvest leftovers; record md5+timestamp per
 apk into KIT-IDENTITY.txt. Device perfetto is old-gen: trace configs
 must use nested `data_sources { config { ... } }` TRACE_CONFIG format,
 not the colon text format (probe.sh carries the working example).
+
+## Bench adb runbook (#55-B / #111)
+
+These are operator recipes from the soak incident notes, not a new device
+measurement. The timeout wrapper itself is implemented in
+`tools/soak/soak_loop.sh`; the remaining items are operational guidance.
+
+- **Dead serials:** every non-drive `adb` call in `tools/soak/soak_loop.sh`
+  uses `adb_timeout`; set `ADB_TIMEOUT` in seconds to override the default.
+  Keep the existing 600/300-second `flutter drive` timeouts.
+- **Remote adb / VM service:** `flutter drive` VM-service forwards are
+  incompatible with a remote adb server. Keep drives on TCP; USB-over-laptop
+  is for observability/keeper work only.
+- **Fixed port:** the laptop keeper recipe is `adb tcpip 5555`, re-armed
+  within 120 seconds of any wave; soak `DEVS` use `IP:5555`. The script's
+  ephemeral-port sweep is fallback discovery, not the primary recipe.
+- **Windows:** adb is per-server. Set `ADB_SERVER_SOCKET=tcp:127.0.0.1:5038`
+  in every client window to avoid competing servers; use raw `TcpClient`
+  probes rather than `Test-NetConnection -Quiet` stalls.
+- **One UI wireless adbd:** it can die minutes after `flutter drive`
+  teardown. Keep Shell/Wireless debugging unrestricted under Adaptive
+  Battery as the operator mitigation.
+- **N100 wired bench host:** optional proposal only; no N100 measurement is
+  claimed here.
