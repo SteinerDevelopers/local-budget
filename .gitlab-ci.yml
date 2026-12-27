@@ -2472,13 +2472,15 @@ mirror-github:
   # guards the AGPL "including this build" sentence, and a manual job
   # waiting for a human let that promise lag 28 commits across two
   # releases — the duty-roster fix for a duty nobody can be on is
-  # automation. Needs e2e-android EXPLICITLY (measured on pipeline 929:
-  # the needs-less ladder NEVER promoted — the e2e-stage kit drawers are
-  # needs-based manuals with allow_failure:false, so GitLab treats the
-  # stage as unfinished forever and the on_success job sat 'created'
-  # 30+ minutes while e2e-android was already green). The explicit edge
-  # IS the semantic: mirror main the moment the last real test vouches
-  # for it, drawers pending or not.
+  # automation. When e2e-android is selected, its explicit edge is the
+  # semantic: mirror main the moment the last real test vouches for it,
+  # drawers pending or not (measured on pipeline 929: the needs-less ladder
+  # NEVER promoted — the e2e-stage kit drawers are needs-based manuals with
+  # allow_failure:false, so GitLab treats the stage as unfinished forever and
+  # the on_success job sat 'created' 30+ minutes while e2e-android was already
+  # green). e2e-android's changes rule can omit it on docs/tools-only commits;
+  # app-test is unconditional and remains the required fallback gate, so an
+  # optional e2e-android edge never turns the mirror into an untested publish.
   # History kept from pipelines 792/795: plain-stage manuals sit
   # Unplayable; needs-based ones promote fine — this job rides that same
   # lesson. Divergence guard below is unchanged: a non-ancestor remote
@@ -2486,6 +2488,8 @@ mirror-github:
   # of the sync, never of the destruction.
   needs:
     - job: e2e-android
+      optional: true
+    - job: app-test
   rules:
     - if: '$CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true"'
       when: on_success
