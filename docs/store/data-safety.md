@@ -11,8 +11,9 @@ Play Console Data Safety form._
 - **Data collected: none.** No analytics, no crash reporting, no
   telemetry, no account. Transactions, categories, attachments (receipt
   photos/PDFs), budget rules and goals live only in the app's private
-  SQLite file + files dir. Deleting the app removes everything; in-app
-  "Erase all data" wipes immediately (E5).
+  SQLite file + files dir. Deleting the app removes everything — that is
+  the deletion; there is no in-app erase button because there is nothing
+  collected to wipe.
 - **Data shared: none with the developer.** The only network traffic is
   user-initiated and user-directed: optional FX rate lookups
   (`packages/data/lib/src/fx_service.dart`, one GET, sends only the
@@ -47,11 +48,11 @@ Requested at install/runtime by the app or a library it links:
 | Permission | Where from | Purpose string (Help Center + runtime rationale) |
 |---|---|---|
 | `POST_NOTIFICATIONS` | app (main manifest) | "Morning reminders for bills you asked the app to watch." Runtime prompt only when a bill with reminders is created (Android 13+). |
-| `RECEIVE_BOOT_COMPLETED` | `workmanager` | Re-schedules the daily bill-materialization tick after a reboot so reminders survive restarts. No data read at boot. |
+| `RECEIVE_BOOT_COMPLETED` | `workmanager` | Re-schedules WorkManager's scheduled tick after a reboot — in Pro that is the daily encrypted auto-backup; the free build has nothing to re-schedule. No data read at boot. |
 | `WAKE_LOCK` | `workmanager` | Lets the scheduled day-tick finish when the device is idle. |
 | `FOREGROUND_SERVICE` (+`SHORT_SERVICE`) | `workmanager` | Keeps the day-tick alive long enough to complete on low-RAM devices. |
 | `ACCESS_NETWORK_STATE` | plugins (workmanager/billing probes) | State check only; the app opens no connections by itself — every connection in release is user-initiated (FX rate, Pro backup; see the INTERNET row below). |
-| `VIBRATE` | Flutter framework default | Haptic tick on save/correction/error (§4.5 acceptance). |
+| `VIBRATE` | Flutter framework default | The app emits no haptics of its own; declared because the framework links it. |
 | `com.android.vending.BILLING` | billing plugin (compiled into both flavors; purchase UI only live in pro) | One-time unlock purchase + tips via Play Billing. Purchase tokens go to Play, nothing else. |
 | `com.google.android.gms.version`, `com.google.android.aicore` | `google_mlkit_text_recognition` / `google_mlkit_document_scanner` | Bind to on-device Google services: OCR and the document scanner run **on-device** in Google's own Vision/AI runtime; the image never leaves the phone and is not stored by the scanner. |
 | `INTERNET` | `src/pro` only (explicit, purpose comment); `src/free` removes it at merge (`tools:node="remove"`, V-D26); debug/profile overlays for dev tooling | User-initiated FX rate lookup + Pro WebDAV backup to the user's own server. Never a background job. Free artifact cannot ship with it. |

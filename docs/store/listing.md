@@ -48,13 +48,14 @@ manual capture with proof attached, and literal local-only storage.)
 > **A month you can actually read**
 > · Spent, income, and per-category limits against real spending
 > · Budget vs actual, trends, and month-by-month reports — on-device
-> · Multi-currency with a rate for every entry, so a holiday doesn't
->   warp your totals
+> · Multi-currency, with a rate for the entries you want one — rate-less
+>   entries stay out of totals, never inside a wrong number
 > · Bills and savings goals that roll into the month view
 >
 > **Built to be left alone**
-> · Every screen works on a plane. The only network calls are ones you
->   start: optional currency rates and your own encrypted backups.
+> · Every screen works on a plane. The free build carries no INTERNET
+>   permission — it cannot connect, period. (Pro adds optional currency
+>   rates and your own encrypted backups, each only when you turn them on.)
 > · Pro is a one-time unlock, not a subscription: detailed insights,
 >   PDF reports, home-screen widgets, encrypted backup to your own
 >   cloud, and cloud sync of your ledger to a WebDAV server you run.
@@ -68,8 +69,8 @@ manual capture with proof attached, and literal local-only storage.)
 >   budgets a whole household forever. Buying Pro can't move, hide or
 >   gate anything that was already there.
 >
-> One tap on “?” opens offline Help with an article for every screen —
-> it even searches without internet.
+> One tap on “?” opens offline Help with articles for the screens that
+> matter — it even searches without internet.
 >
 > Steiner Budget is made by one person who answers email. Feature
 > requests shape it more than dashboards do, because there are no
