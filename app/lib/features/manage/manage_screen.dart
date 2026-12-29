@@ -694,6 +694,17 @@ class _ManageScreenState extends State<ManageScreen> {
       _snack('Transferring needs the real app.');
       return;
     }
+    // The provider is dangerous-permission gated (Play App Signing means
+    // no signature grant), so ask once before reading. Declining is a
+    // normal outcome, not an error — the backup-file fallback stands.
+    if (!await t.requestPermission()) {
+      if (!mounted) return;
+      _snack(
+        'Permission needed to read from the free app. You can still use an '
+        'exported backup file.',
+      );
+      return;
+    }
     final Backup backup;
     try {
       final bytes = await t.pull();

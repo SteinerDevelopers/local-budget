@@ -9,12 +9,15 @@
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>
 
     <!-- E6 §3 (free flavor): the transfer surface. The permission is
-         *signature*-level, so only an app signed with this same key —
-         Steiner Budget Pro — can ever hold it; users see no dialog.
-         Design: docs/design/e6-monetization.md §3. -->
+         *dangerous*-level, not signature: Pro ships through Play App
+         Signing (Google re-signs it), so a signature grant would never
+         hold on Play-installed builds. Pro requests this permission at
+         runtime and the user grants it once; the provider only ever
+         serves encrypted backup bytes, so no plaintext is exposed by
+         the wider grant. Design: docs/design/e6-monetization.md §3. -->
     <permission
         android:name="dev.steiner.local_budget.permission.TRANSFER"
-        android:protectionLevel="signature"
+        android:protectionLevel="dangerous"
         android:label="transfer Steiner Budget data"
         android:description="@string/transfer_permission_description" />
 
@@ -24,9 +27,10 @@
     </queries>
 
     <application>
-        <!-- Serves filesDir/transfer/staged.lzb read-only to the same-signed
-             Pro app; nothing staged, nothing served. Class ships in the
-             free flavor only (src/free/kotlin). -->
+        <!-- Serves filesDir/transfer/staged.lzb read-only to any app that
+             holds the TRANSFER permission (Pro requests it at runtime);
+             nothing staged, nothing served. Class ships in the free
+             flavor only (src/free/kotlin). -->
         <provider
             android:name=".TransferProvider"
             android:authorities="dev.steiner.local_budget.transfer"

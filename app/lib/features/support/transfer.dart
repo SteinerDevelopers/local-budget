@@ -32,6 +32,12 @@ abstract class FreeTransfer {
   /// the row's visibility — hidden, never disabled (spec §6).
   Future<bool> freeAvailable();
 
+  /// Pro side: hold the TRANSFER permission (dangerous level, requested
+  /// once at runtime). The provider refuses reads without the grant, and
+  /// Pro ships Google-signed under Play App Signing, so a signature
+  /// grant could never hold. `false` when the user declines.
+  Future<bool> requestPermission();
+
   /// Free side: is the Pro package visible (manifest `<queries>`)? Drives
   /// the Get Pro page's "Pro installed?" note.
   Future<bool> proInstalled();
@@ -56,6 +62,15 @@ class ChannelFreeTransfer implements FreeTransfer {
   Future<bool> freeAvailable() async {
     try {
       return await _ch.invokeMethod<bool>('freeAvailable') ?? false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> requestPermission() async {
+    try {
+      return await _ch.invokeMethod<bool>('requestPermission') ?? false;
     } on PlatformException {
       return false;
     }
@@ -121,6 +136,13 @@ class FakeFreeTransfer implements FreeTransfer {
 
   @override
   Future<bool> freeAvailable() async => free;
+
+  /// Tests grant by default; a test can flip [granted] to drive the
+  /// declined path.
+  bool granted = true;
+
+  @override
+  Future<bool> requestPermission() async => granted;
 
   @override
   Future<bool> proInstalled() async => pro;
