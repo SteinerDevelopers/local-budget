@@ -62,12 +62,16 @@ class MainActivity : FlutterActivity() {
     /** E7c §4.2 — widget snapshot pipeline + cold-tap route mailbox. */
     private var widgetBridge: WidgetBridge? = null
 
+    /** E6 §3 transfer bridge; owns the TRANSFER permission prompt. */
+    private var transferBridge: TransferBridge? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         // E6 §3 transfer bridge — flavor-agnostic plumbing; which half of
         // its API the Dart side calls is decided by the flavor at runtime.
-        TransferBridge(applicationContext)
-            .register(flutterEngine.dartExecutor.binaryMessenger)
+        val bridge = TransferBridge(this)
+        transferBridge = bridge
+        bridge.register(flutterEngine.dartExecutor.binaryMessenger)
         // E7c: the widget bridge is registered in every flavor (pure
         // plumbing); only the pro manifest gives it widgets to talk to.
         widgetBridge = WidgetBridge(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
@@ -147,6 +151,20 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        transferBridge?.onPermissionResult(requestCode, grantResults)
+    }
+
+    override fun onDestroy() {
+        transferBridge?.clearPending()
+        super.onDestroy()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {

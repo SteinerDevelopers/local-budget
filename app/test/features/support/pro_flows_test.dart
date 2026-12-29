@@ -364,6 +364,36 @@ void main() {
       }
     }, skip: !isPro);
 
+    testWidgets('declined permission falls back honestly (§6)', (tester) async {
+      final r = await liveDb();
+      try {
+        final fake = FakeFreeTransfer(free: true, snapshot: Uint8List(9));
+        fake.granted = false;
+        await pumpManage(
+          tester,
+          repo: r.repo,
+          db: r.db,
+          restore: (_) async {},
+          transfer: fake,
+        );
+        await scrollTo(tester, find.byKey(const Key('transfer-free')));
+        await tester.tap(find.byKey(const Key('transfer-free')));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text(
+            'Permission needed to read from the free app. You can still use an '
+            'exported backup file.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Replace everything?'), findsNothing);
+        await expireSnack(tester);
+      } finally {
+        await tearDownDb(r);
+      }
+    }, skip: !isPro);
+
     testWidgets('a damaged or missing snapshot falls back honestly (§6)', (
       tester,
     ) async {

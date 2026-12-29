@@ -11,9 +11,10 @@ import java.io.FileNotFoundException
 
 /**
  * The free flavor's read-only window onto its staged transfer snapshot
- * (design e6-monetization §3). Exported, but gated by a **signature**
- * permission: only a same-signed Steiner Budget Pro can open it, and opening
- * it reveals nothing beyond bytes that snapshot already holds.
+ * (design e6-monetization §3). Exported, but gated by a **dangerous**
+ * permission: Pro requests it at runtime (Play App Signing means no
+ * signature grant can hold). Opening it reveals nothing beyond bytes
+ * that snapshot already holds — the staged bytes are encrypted.
  *
  * Deliberately dumb — it never builds a backup (Dart stages the bytes via
  * TransferBridge.stage), never writes, never deletes. Serving a file you
