@@ -162,6 +162,11 @@ class MainActivity : FlutterActivity() {
         transferBridge?.onPermissionResult(requestCode, grantResults)
     }
 
+    override fun onDestroy() {
+        transferBridge?.clearPending()
+        super.onDestroy()
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQ_OPEN_DOCUMENT) return

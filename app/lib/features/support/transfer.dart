@@ -51,6 +51,12 @@ abstract class FreeTransfer {
   /// Pro side: (size in bytes, staged-at ms since epoch) of the snapshot,
   /// for the honest freshness line (spec §3). `null` when nothing is staged.
   Future<({int size, int mtimeMs})?> snapshotMeta();
+
+  /// Free side: (size, mtime) of its own staged file, read locally.
+  /// The provider path is grant-gated and the free app does not hold
+  /// its own dangerous permission, so restaging must not use
+  /// [snapshotMeta] or it would always stop at the null gate.
+  Future<({int size, int mtimeMs})?> localSnapshotMeta();
 }
 
 class ChannelFreeTransfer implements FreeTransfer {
@@ -114,6 +120,18 @@ class ChannelFreeTransfer implements FreeTransfer {
       mtimeMs: (meta['mtimeMs']! as num).toInt(),
     );
   }
+
+  @override
+  Future<({int size, int mtimeMs})?> localSnapshotMeta() async {
+    final meta = await _ch.invokeMethod<Map<Object?, Object?>>(
+      'localSnapshotMeta',
+    );
+    if (meta == null) return null;
+    return (
+      size: (meta['size']! as num).toInt(),
+      mtimeMs: (meta['mtimeMs']! as num).toInt(),
+    );
+  }
 }
 
 /// Widget-test/golden double: in-memory snapshot, switchable availability.
@@ -156,13 +174,20 @@ class FakeFreeTransfer implements FreeTransfer {
   @override
   Future<({int size, int mtimeMs})?> snapshotMeta() async =>
       snapshot == null ? null : (size: snapshot!.length, mtimeMs: metaMs);
+
+  /// Local view: the fake reports the same staged snapshot as the
+  /// provider view; tests that stage via [stage] set [snapshot] too.
+  @override
+  Future<({int size, int mtimeMs})?> localSnapshotMeta() async =>
+      snapshot == null ? null : (size: snapshot!.length, mtimeMs: metaMs);
 }
 
 /// E6 §3 opportunistic pause-staging, the free side. The same envelope the
 /// *Copy my data* button stages, refreshed when the user walks away from the
 /// app — "again opportunistically on app pause when anything changed since
 /// the last stage" (§3). Opt-in by construction: it never stages for anyone
-/// who has not pressed the button at least once ([snapshotMeta] gate), and
+/// who has not pressed the button at least once ([localSnapshotMeta] gate),
+/// and
 /// opportunistic by contract: every failure is swallowed and the previous,
 /// still-true snapshot keeps being served. A concurrent button stage racing
 /// this path is harmless — both bytes are valid snapshots, last write wins.
@@ -188,7 +213,7 @@ class TransferRestager {
     _inFlight = true;
     try {
       if (!await transfer.proInstalled()) return;
-      final meta = await transfer.snapshotMeta();
+      final meta = await transfer.localSnapshotMeta();
       if (meta == null) return; // the button remains the only entrance
       if (!await _changedSince(meta.mtimeMs)) return;
       final bytes = await createBackup(

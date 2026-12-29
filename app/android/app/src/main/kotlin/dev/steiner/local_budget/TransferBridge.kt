@@ -62,6 +62,7 @@ class TransferBridge(private val activity: Activity) {
                     }
                     "pull" -> result.success(pull())
                     "snapshotMeta" -> result.success(snapshotMeta())
+                    "localSnapshotMeta" -> result.success(localSnapshotMeta())
                     else -> result.notImplemented()
                 }
             } catch (e: Exception) {
@@ -91,11 +92,24 @@ class TransferBridge(private val activity: Activity) {
             return
         }
         pendingPermissionResult = result
-        ActivityCompat.requestPermissions(
-            activity,
-            arrayOf(PERMISSION),
-            REQ_TRANSFER_PERMISSION,
-        )
+        try {
+            ActivityCompat.requestPermissions(
+                activity,
+                arrayOf(PERMISSION),
+                REQ_TRANSFER_PERMISSION,
+            )
+        } catch (e: Exception) {
+            // Never leave a stale pending result behind: it would wedge
+            // every later request behind "busy".
+            pendingPermissionResult = null
+            result.error("transfer", e.message, null)
+        }
+    }
+
+    /** Activity teardown: a pending prompt's Result dies with the activity;
+     *  drop it so a recreated activity starts clean. */
+    fun clearPending() {
+        pendingPermissionResult = null
     }
 
     /** MainActivity forwards its permission callback here. */
@@ -126,7 +140,12 @@ class TransferBridge(private val activity: Activity) {
         val staged = File(dir, "staged.lzb")
         if (!tmp.renameTo(staged)) {
             // Rename across filesystems is the only failure worth handling.
-            tmp.copyTo(staged, overwrite = true)
+            // Copy to a second temp first: writing straight over staged.lzb
+            // would serve a half-written snapshot, breaking the atomic
+            // publish this method promises.
+            val fallback = File(dir, "staged.fallback.tmp")
+            tmp.copyTo(fallback, overwrite = true)
+            fallback.renameTo(staged)
             tmp.delete()
         }
     }
@@ -146,6 +165,16 @@ class TransferBridge(private val activity: Activity) {
         } catch (_: Exception) {
             null // no provider, nothing staged, or refused — same answer
         }
+    }
+
+    /** Free side: (size, mtime) of its own staged file, read locally.
+     *  The provider path is grant-gated and the free app does not hold
+     *  its own dangerous permission, so restaging must not go through
+     *  snapshotMeta() or it would always stop at the null gate. */
+    private fun localSnapshotMeta(): Map<String, Long>? {
+        val staged = File(File(context.filesDir, "transfer"), "staged.lzb")
+        if (!staged.exists()) return null
+        return mapOf("size" to staged.length(), "mtimeMs" to staged.lastModified())
     }
 
     /** Pro side: (size, mtime) for the freshness line in Manage. */

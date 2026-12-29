@@ -1,0 +1,23 @@
+Steiner Budget Pro is the paid edition of Steiner Budget — the same offline-first ledger, with the depth unlocked.
+
+Everything in the free app stays free. Pro adds:
+
+**Insights and reports**
+· Detailed spending insights and month-by-month reports, computed on-device
+· PDF reports you can share or file away
+
+**Home-screen widgets**
+· Spend this month, envelope left, and a one-tap Quick Scan — refreshed daily, no network
+
+**Your own cloud**
+· Encrypted backup to a WebDAV server you run — your data, your server, no Steiner cloud
+· Cloud sync of your ledger between your devices, over the same connection
+
+**Live currency rates**
+· Optional live rates for multi-currency entries, fetched only when you ask
+
+Pro is a one-time purchase — no subscription, no ads, no account. Your entries, receipts, and backups stay on your phone unless you send them somewhere yourself.
+
+Already using the free app? Transfer your ledger to Pro in one tap from Manage — your entries and receipt photos move with it.
+
+Steiner Budget Pro is a one-time unlock. No subscription, ever.
