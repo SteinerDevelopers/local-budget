@@ -370,6 +370,40 @@ void main() {
     }
   });
 
+  testWidgets('no date found flags the date instead of silently using today',
+      (tester) async {
+    final ctx = await pumpCapture(
+      tester,
+      services(lines: const ['CORNER STORE', 'AMOUNT 9.50']),
+    );
+    try {
+      await openReview(tester);
+      expect(find.text('No date found — check.'), findsOneWidget);
+      expect(find.text('Check date.'), findsNothing);
+    } finally {
+      await ctx.db.close();
+    }
+  });
+
+  testWidgets('negative total flags Expense vs Income instead of defaulting',
+      (tester) async {
+    final ctx = await pumpCapture(
+      tester,
+      services(
+        lines: const ['VERA BRADLEY', 'Date: 12/27/2024', 'TOTAL AMOUNT: (215.60)'],
+      ),
+    );
+    try {
+      await openReview(tester);
+      expect(
+        find.text('Negative total — check Expense vs Income.'),
+        findsOneWidget,
+      );
+    } finally {
+      await ctx.db.close();
+    }
+  });
+
   testWidgets('no total found opens the pad empty with its helper', (
     tester,
   ) async {

@@ -48,6 +48,7 @@ ReceiptDraft mergeDraft(
   var dateIsAmbiguous = base.dateIsAmbiguous;
   var total = base.total;
   var totalConfidence = base.totalConfidence;
+  var totalWasNegative = base.totalWasNegative;
   var filled = false;
 
   if (!userEdited.contains(DraftField.merchant) &&
@@ -72,6 +73,9 @@ ReceiptDraft mergeDraft(
       needsFill(total, totalConfidence)) {
     total = llm.total;
     totalConfidence = llm.totalConfidence;
+    // The structurer reads magnitude only; a refilled total carries no
+    // sign information, so the negative flag resets with it.
+    totalWasNegative = false;
     filled = true;
   }
 
@@ -84,6 +88,7 @@ ReceiptDraft mergeDraft(
     dateIsAmbiguous: dateIsAmbiguous,
     total: total,
     totalConfidence: totalConfidence,
+    totalWasNegative: totalWasNegative,
     rawLines: base.rawLines,
     usedLlm: true,
   );

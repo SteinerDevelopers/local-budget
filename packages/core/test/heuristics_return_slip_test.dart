@@ -52,6 +52,26 @@ void main() {
     ]);
     expect(r?.amount.minorUnits, 21560);
     expect(r?.confidence, FieldConfidence.low);
+    expect(r?.negative, isTrue, reason: 'a return slip must flag its sign');
+  });
+
+  test('extract propagates the negative flag onto the draft', () {
+    final draft = h().extract([
+      'vera bradley',
+      'Date: 12/27/2024',
+      'TOTAL AMOUNT: (215.60)',
+    ]);
+    expect(draft.total?.minorUnits, 21560);
+    expect(draft.totalWasNegative, isTrue);
+  });
+
+  test('ordinary totals are not flagged negative', () {
+    final draft = h().extract([
+      'Corner Store',
+      'Date: 12/27/2024',
+      'TOTAL 42.50',
+    ]);
+    expect(draft.totalWasNegative, isFalse);
   });
 
   test('itemised return: bottom-up finds "Total (215.60)", not an item price',

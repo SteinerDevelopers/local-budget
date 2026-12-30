@@ -135,6 +135,10 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
   bool _dateEdited = false;
   bool _merchantEdited = false;
 
+  /// The scanned date was in the future and got clamped to today — the
+  /// clamp is visible, never silent.
+  bool _dateClamped = false;
+
   // E4 §4: ≤3 chips under the merchant field while the user types. The
   // sequence guard drops out-of-order answers from the local query.
   List<String> _merchantHints = const [];
@@ -181,7 +185,14 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
       _busy = false;
       if (draft == null) return;
       if (draft.total != null) _pad.fill(draft.total!);
-      if (draft.date != null) _day = _notFuture(draft.date!);
+      if (draft.date != null) {
+        _dateClamped = DateTime(
+          draft.date!.year,
+          draft.date!.month,
+          draft.date!.day,
+        ).isAfter(DateTime(AppClock.now().year, AppClock.now().month, AppClock.now().day));
+        _day = _notFuture(draft.date!);
+      }
       if (draft.merchant != null) _merchant.text = draft.merchant!;
     });
     if (draft?.merchant != null) _fixTailDup(draft!.merchant!);
@@ -257,18 +268,33 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
       !_busy &&
       !_amountEdited &&
       _draft?.total != null &&
-      _draft!.totalConfidence == FieldConfidence.low;
+      (_draft!.totalConfidence == FieldConfidence.low ||
+          // A negative total demotes one level, which can land at medium
+          // and show no warning — but its sign's meaning belongs to a
+          // human, so it always gets the amber.
+          _draft!.totalWasNegative);
+
+  String get _amountHelper => _draft?.totalWasNegative == true
+      ? 'Negative total — check Expense vs Income.'
+      : 'Check amount';
 
   bool get _dateAmber =>
       !_busy &&
       !_dateEdited &&
-      _draft?.date != null &&
-      (_draft!.dateIsAmbiguous ||
+      _draft != null &&
+      (_draft!.date == null || // no date found: today is a default, not a read
+          _dateClamped ||
+          _draft!.dateIsAmbiguous ||
           _draft!.dateConfidence == FieldConfidence.low);
 
-  String? get _dateHelper => _draft != null && _draft!.dateIsAmbiguous
-      ? 'Day and month are unclear — check.'
-      : 'Check date.';
+  String? get _dateHelper {
+    if (_draft == null) return null;
+    if (_draft!.date == null) return 'No date found — check.';
+    if (_dateClamped) return 'Date was in the future — set to today.';
+    return _draft!.dateIsAmbiguous
+        ? 'Day and month are unclear — check.'
+        : 'Check date.';
+  }
 
   bool get _merchantAmber =>
       !_busy &&
@@ -463,7 +489,7 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
           context,
           amber: _amountAmber,
           announce: 'Amount',
-          helper: 'Check amount',
+          helper: _amountHelper,
           child: AmountDisplay(pad: _pad, currency: _pad.currency),
         ),
         const SizedBox(height: Tokens.space2),
