@@ -76,6 +76,13 @@ Future<void> bootLocalBudget() async {
   // One SQLite file in the app's private directory — nothing leaves the
   // device (decision 8: zero collection).
   final dir = await getApplicationDocumentsDirectory();
+  // A restore killed between the attachment swap and the ledger rename
+  // leaves a journal behind; roll the attachments back before any DB open
+  // so the store is never mixed-generation.
+  recoverInterruptedRestore(
+    root: dir,
+    dbPath: '${dir.path}/localbudget.sqlite',
+  );
   final db = _liveDb = AppDatabase.openFile('${dir.path}/localbudget.sqlite');
   final repository = LedgerRepository(db);
   // E5 §6: the one network touch, injected from here; tests hand their own.

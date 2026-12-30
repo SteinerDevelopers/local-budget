@@ -415,6 +415,12 @@ Future<RestoreSafety> _applyRestoreStaged(
   final live = File(dbPath);
   if (live.existsSync()) live.copySync(dbCopy);
 
+  // Journal before any swap: a crash between the attachment swap and the
+  // ledger rename would otherwise leave new attachments beside the old
+  // ledger with nothing to say so. recoverInterruptedRestore() reads it
+  // at boot and rolls the attachments back when the ledger never landed.
+  _writeRestoreJournal(root, dbPath: dbPath, stamp: stamp, dbSwapped: false);
+
   // 3. Write the incoming attachments beside the live tree, then swap.
   const dirName = AttachmentStore.dirName;
   final dir = Directory('${root.path}/$dirName');
@@ -477,13 +483,15 @@ Future<RestoreSafety> _applyRestoreStaged(
   try {
     swap.renameSync(dbPath);
   } on FileSystemException {
-    // The temp is ours to clean; the device state at this point (attachments
-    // swapped, ledger still the old one) is the pre-existing step-4 hazard and
-    // a re-run of the restore finishes it — the safety copy is in
-    // restore-safety/ either way.
+    // Roll the attachments back too: leaving the new tree beside the old
+    // ledger is exactly the mixed-generation state the journal exists to
+    // prevent. The safety copy still holds the pre-restore ledger.
     if (swap.existsSync()) swap.deleteSync();
+    _rollBackAttachments(root, stamp: stamp);
+    _deleteRestoreJournal(root);
     rethrow;
   }
+  _writeRestoreJournal(root, dbPath: dbPath, stamp: stamp, dbSwapped: true);
   var replaced = false;
   if (displaced != null) {
     replaced = true;
@@ -495,6 +503,7 @@ Future<RestoreSafety> _applyRestoreStaged(
     }
   }
   _pruneSafety(safetyDir);
+  _deleteRestoreJournal(root);
   return RestoreSafety(databaseCopy: dbCopy, attachmentsReplaced: replaced);
 }
 
@@ -527,6 +536,113 @@ void _assertUsableLedger(String path) {
     throw BackupFormatException('restore ledger is not a SQLite database: $e');
   } finally {
     db.dispose();
+  }
+}
+
+/// Restore journal: written before any swap, deleted only when the restore
+/// completes. A crash between the attachment swap and the ledger rename
+/// leaves the journal behind; [recoverInterruptedRestore] rolls the
+/// attachments back at boot so the store is never left mixed-generation.
+File _journalFile(Directory root) =>
+    File('${root.path}/restore-journal.json');
+
+void _writeRestoreJournal(
+  Directory root, {
+  required String dbPath,
+  required String stamp,
+  required bool dbSwapped,
+}) {
+  _journalFile(root).writeAsStringSync(
+    '{"dbPath":${_jsonString(dbPath)},"stamp":${_jsonString(stamp)},'
+    '"dbSwapped":${dbSwapped ? 'true' : 'false'}}',
+  );
+}
+
+void _deleteRestoreJournal(Directory root) {
+  final f = _journalFile(root);
+  if (f.existsSync()) f.deleteSync();
+}
+
+String _jsonString(String s) => '"${s.replaceAll('"', r'\"')}"';
+
+/// Rolls the attachment tree back to its pre-restore state: the displaced
+/// tree (renamed away before the swap) goes back into place, any
+/// half-written incoming tree is removed. Used both when the ledger rename
+/// fails and at boot after an interrupted restore.
+void _rollBackAttachments(Directory root, {required String stamp}) {
+  const dirName = AttachmentStore.dirName;
+  final dir = Directory('${root.path}/$dirName');
+  final displaced = Directory('${root.path}/$dirName.old-$stamp');
+  final incoming = Directory('${root.path}/$dirName.new');
+  if (incoming.existsSync()) incoming.deleteSync(recursive: true);
+  if (displaced.existsSync()) {
+    if (dir.existsSync()) {
+      // The new tree is live; park it, restore the old one, drop the new.
+      final parked = Directory('${root.path}/$dirName.rollback-$stamp');
+      if (parked.existsSync()) parked.deleteSync(recursive: true);
+      dir.renameSync(parked.path);
+      displaced.renameSync(dir.path);
+      parked.deleteSync(recursive: true);
+    } else {
+      displaced.renameSync(dir.path);
+    }
+  }
+}
+
+/// Boot-time recovery for a restore interrupted mid-swap. When the journal
+/// shows the ledger rename never landed, the attachments are rolled back
+/// and any temp files cleared; when it did land, both swaps are complete
+/// and only the journal needs removing. Never throws: a wedged recovery
+/// must not wedge the boot.
+void recoverInterruptedRestore({
+  required Directory root,
+  required String dbPath,
+}) {
+  try {
+    final journal = _journalFile(root);
+    if (!journal.existsSync()) return;
+    final parsed = _parseRestoreJournal(journal.readAsStringSync());
+    if (parsed == null) {
+      journal.deleteSync();
+      return;
+    }
+    if (!parsed.dbSwapped) {
+      _rollBackAttachments(root, stamp: parsed.stamp);
+    }
+    for (final side in [
+      '$dbPath.lzb-stage',
+      '$dbPath.lzb-swap',
+      '$dbPath-wal',
+      '$dbPath-shm',
+    ]) {
+      final f = File(side);
+      if (f.existsSync()) f.deleteSync();
+    }
+    journal.deleteSync();
+  } catch (_) {
+    // Boot must not fail on recovery; the safety copy still holds the
+    // pre-restore ledger for a manual restore.
+  }
+}
+
+class _RestoreJournal {
+  const _RestoreJournal({required this.stamp, required this.dbSwapped});
+  final String stamp;
+  final bool dbSwapped;
+}
+
+_RestoreJournal? _parseRestoreJournal(String raw) {
+  try {
+    final start = raw.indexOf('"stamp"');
+    if (start < 0) return null;
+    final stampStart = raw.indexOf('"', start + 8);
+    final stampEnd = raw.indexOf('"', stampStart + 1);
+    if (stampStart < 0 || stampEnd < 0) return null;
+    final stamp = raw.substring(stampStart + 1, stampEnd);
+    final dbSwapped = raw.contains('"dbSwapped":true');
+    return _RestoreJournal(stamp: stamp, dbSwapped: dbSwapped);
+  } catch (_) {
+    return null;
   }
 }
 
