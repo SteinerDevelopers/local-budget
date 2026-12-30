@@ -107,8 +107,14 @@ class TransferBridge(private val activity: Activity) {
     }
 
     /** Activity teardown: a pending prompt's Result dies with the activity;
-     *  drop it so a recreated activity starts clean. */
+     *  resolve it as an error so the Dart side completes instead of hanging
+     *  forever, then start clean. */
     fun clearPending() {
+        pendingPermissionResult?.error(
+            "cancelled",
+            "Transfer permission request was cancelled by teardown",
+            null,
+        )
         pendingPermissionResult = null
     }
 
@@ -145,7 +151,14 @@ class TransferBridge(private val activity: Activity) {
             // publish this method promises.
             val fallback = File(dir, "staged.fallback.tmp")
             tmp.copyTo(fallback, overwrite = true)
-            fallback.renameTo(staged)
+            if (!fallback.renameTo(staged)) {
+                // Never report success on a publish that did not happen:
+                // Pro would read the stale snapshot while the UI said
+                // "Copied". Fail loudly and clean the temps.
+                fallback.delete()
+                tmp.delete()
+                throw IllegalStateException("transfer stage rename failed")
+            }
             tmp.delete()
         }
     }
