@@ -41,6 +41,13 @@ enum ImportRole {
   /// at face value. Appended, never renamed: wire names live in saved
   /// mapping profiles.
   currency('currency'),
+
+  /// The exporter declares a kind column (expense/income/refund) so a
+  /// refund (negative minor, isIncome=false) round-trips: a single signed
+  /// amount cell cannot distinguish a refund from an ordinary expense, so
+  /// without this column re-importing our own export silently turned
+  /// refunds into spend. Appended like currency.
+  kind('kind'),
   ignore('ignore');
 
   const ImportRole(this.wireName);
@@ -138,6 +145,7 @@ ImportRole guessRole(String header) {
   if (has(['amount', 'amt', 'value', 'total', 'betrag'])) {
     return ImportRole.amount;
   }
+  if (h.contains('kind')) return ImportRole.kind;
   if (has(['categor', 'type'])) return ImportRole.category;
   if (has(['note', 'memo', 'comment'])) return ImportRole.note;
   if (has([
@@ -568,6 +576,7 @@ class CsvImport {
     final amountAt = mapping.indexOf(ImportRole.amount);
     final debitAt = mapping.indexOf(ImportRole.debit);
     final creditAt = mapping.indexOf(ImportRole.credit);
+    final kindAt = mapping.indexOf(ImportRole.kind);
     final dateFormat = mapping.dateFormat;
     if (dateAt == null || dateFormat == null) {
       throw ArgumentError('mapping needs a date column and a date format');
@@ -589,6 +598,9 @@ class CsvImport {
     }
 
     final existing = await _dedupKeys(accountId);
+    // Keys seen earlier in THIS file: a second identical row is a duplicate
+    // even though the ledger does not have it yet.
+    final seenThisBatch = <String>{};
     final rows = <CsvPreviewRow>[];
     final errors = <CsvImportError>[];
     // File-level defects the parser survived (an unclosed quote truncates the
@@ -627,33 +639,55 @@ class CsvImport {
         errors.add(CsvImportError(i, 'unreadable amount'));
         continue;
       }
+      // A kind column (our own exports) pins the row's meaning: a single
+      // signed amount cell cannot tell a refund from an ordinary expense,
+      // so without it re-importing an export turned refunds into spend.
+      // Unknown/absent kind keeps the §sign rule.
+      var minor = amount.minor;
+      var isIncome = amount.isIncome;
+      final kind = kindAt != null ? cell(kindAt)?.trim().toLowerCase() : null;
+      if (kind == 'refund') {
+        minor = -minor.abs();
+        isIncome = false;
+      } else if (kind == 'income') {
+        minor = minor.abs();
+        isIncome = true;
+      } else if (kind == 'expense') {
+        minor = minor.abs();
+        isIncome = false;
+      }
       final rawDesc = cell(descAt)?.trim();
       final rawNote = cell(noteAt)?.trim();
       final rawCat = cell(catAt)?.trim();
       // e12 §2: rows whose file carries no category get a deterministic
       // merchant suggestion — expenses only, income rows stay untouched.
-      final hint = (rawCat == null || rawCat.isEmpty) && !amount.isIncome
+      final hint = (rawCat == null || rawCat.isEmpty) && !isIncome
           ? CategoryHints.suggest(rawDesc ?? '')
           : null;
       final row2 = CsvPreviewRow(
         rowIndex: i,
         date: date,
-        minor: amount.minor,
-        isIncome: amount.isIncome,
+        minor: minor,
+        isIncome: isIncome,
         description: (rawDesc == null || rawDesc.isEmpty) ? null : rawDesc,
         categoryName: rawCat?.isNotEmpty == true ? rawCat : hint?.$1,
         categoryConfidence: hint?.$2,
         note: (rawNote == null || rawNote.isEmpty) ? null : rawNote,
         currencyCode: rowCur.code,
       );
+      final key = _dedupKey(
+        row2.date,
+        row2.minor,
+        row2.isIncome,
+        row2.currencyCode ?? currency.code,
+      );
       rows.add(
         row2.copyWith(
           categoryId: findCat(row2.categoryName, income: row2.isIncome),
-          duplicate: existing.contains(
-            _dedupKey(row2.date, row2.minor, row2.isIncome),
-          ),
+          duplicate: existing.contains(key) || seenThisBatch.contains(key),
         ),
       );
+      seenThisBatch.add(key);
     }
     return CsvPreview(rows: rows, errors: errors, currency: currency);
   }
@@ -735,7 +769,25 @@ class CsvImport {
     return db.transaction(() async {
       var written = 0;
       final skipped = <String>[];
+      // Commit-time dedupe: the preview flags duplicates, but a stale
+      // preview or a force-included row must not double the ledger. Re-read
+      // the ledger now and refuse anything already present or inserted
+      // earlier in this same commit.
+      final seen = await _dedupKeys(accountId);
       for (final r in rows) {
+        final key = _dedupKey(
+          r.date,
+          r.minor,
+          r.isIncome,
+          r.currencyCode ?? currency.code,
+        );
+        if (seen.contains(key)) {
+          skipped.add(
+            'line ${r.rowIndex + 1}: '
+            '${r.externalId != null ? 'bank id ${r.externalId} already imported' : 'already in the ledger'}',
+          );
+          continue;
+        }
         try {
           await _insertOne(
             r,
@@ -743,6 +795,7 @@ class CsvImport {
             currency: currency,
             source: source,
           );
+          seen.add(key);
           written++;
         } on Object catch (e) {
           // #81: name what actually stopped the row. Only a real uniqueness
@@ -841,29 +894,36 @@ class CsvImport {
       return null;
     }
 
+    final seenThisBatch = <String>{};
+    final previewRows = <CsvPreviewRow>[];
+    for (var i = 0; i < rows.length; i++) {
+      final hint = rows[i].isIncome
+          ? null
+          : CategoryHints.suggest(rows[i].description ?? '');
+      final key = _dedupKey(
+        rows[i].date,
+        rows[i].minor,
+        rows[i].isIncome,
+        currency.code,
+      );
+      previewRows.add(
+        CsvPreviewRow(
+          rowIndex: i,
+          date: rows[i].date,
+          minor: rows[i].minor,
+          isIncome: rows[i].isIncome,
+          description: rows[i].description,
+          categoryId: findCat(hint?.$1),
+          categoryName: hint?.$1,
+          categoryConfidence: hint?.$2,
+          items: rows[i].items,
+          duplicate: existing.contains(key) || seenThisBatch.contains(key),
+        ),
+      );
+      seenThisBatch.add(key);
+    }
     return CsvPreview(
-      rows: [
-        for (var i = 0; i < rows.length; i++)
-          () {
-            final hint = rows[i].isIncome
-                ? null
-                : CategoryHints.suggest(rows[i].description ?? '');
-            return CsvPreviewRow(
-              rowIndex: i,
-              date: rows[i].date,
-              minor: rows[i].minor,
-              isIncome: rows[i].isIncome,
-              description: rows[i].description,
-              categoryId: findCat(hint?.$1),
-              categoryName: hint?.$1,
-              categoryConfidence: hint?.$2,
-              items: rows[i].items,
-              duplicate: existing.contains(
-                _dedupKey(rows[i].date, rows[i].minor, rows[i].isIncome),
-              ),
-            );
-          }(),
-      ],
+      rows: previewRows,
       errors: const [],
       currency: currency,
     );
@@ -872,9 +932,16 @@ class CsvImport {
   // ---- dedupe ---------------------------------------------------------------
 
   /// Conservative dedupe key from the spec: (accountId is fixed per
-  /// preview, dateDays, amountMinor, isIncome) — nothing fuzzier.
-  static String _dedupKey(DateTime date, int minor, bool isIncome) =>
-      '${epochDayOf(date)}|$minor|${isIncome ? 1 : 0}';
+  /// preview, dateDays, amountMinor, isIncome, currencyCode) — nothing
+  /// fuzzier. Currency is part of the key: a EUR row and a USD row with the
+  /// same date and minor are not the same money, and the shared core dedupe
+  /// key has always included it.
+  static String _dedupKey(
+    DateTime date,
+    int minor,
+    bool isIncome,
+    String currencyCode,
+  ) => '${epochDayOf(date)}|$minor|${isIncome ? 1 : 0}|$currencyCode';
 
   Future<Set<String>> _dedupKeys(int accountId) async {
     final rows = await (db.select(
@@ -882,7 +949,12 @@ class CsvImport {
     )..where((t) => t.accountId.equals(accountId))).get();
     return {
       for (final t in rows)
-        _dedupKey(dateFromEpochDay(t.dateDays), t.amountMinor, t.isIncome),
+        _dedupKey(
+          dateFromEpochDay(t.dateDays),
+          t.amountMinor,
+          t.isIncome,
+          t.currencyCode,
+        ),
     };
   }
 }

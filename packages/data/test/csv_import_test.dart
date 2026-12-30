@@ -231,7 +231,7 @@ void main() {
       expect(merchants, contains('Café, "Late"'));
     });
 
-    test('duplicates can be force-included, never silently dropped', () async {
+    test('duplicates are refused at commit, never silently doubled', () async {
       await seedTx(date: DateTime(2026, 10, 30), amount: '12.34');
       final file = CsvFileData(
         'date,description,amount\n2026-10-30,Dup,-12.34\n',
@@ -243,12 +243,15 @@ void main() {
       );
       expect(preview.rows.single.duplicate, isTrue);
       expect(preview.newCount, 0);
-      final n = await imp.commit(
+      final commit = await imp.commitRows(
         accountId: accountId,
         currency: usd,
-        rows: preview.rows, // user checked the duplicate anyway
+        rows: preview.rows, // force-included anyway
       );
-      expect(n, 1);
+      // Commit-time dedupe refuses it with a named reason instead of
+      // writing a second copy of the same money.
+      expect(commit.written, 0);
+      expect(commit.skipped, ['line 1: already in the ledger']);
     });
 
     test('debit/credit split columns with polarity', () async {

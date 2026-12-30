@@ -167,6 +167,7 @@ void main() {
         '2000.00', // income positive; fixed decimals for 2-minor currencies
         'USD',
         'Cash',
+        'income', // kind pins the row's meaning on re-import
       ]);
       expect(rows[2][0], '2026-11-02');
       expect(rows[2][1], 'Corner Store'); // merchant wins over note
