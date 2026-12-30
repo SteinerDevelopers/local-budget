@@ -145,7 +145,9 @@ ImportRole guessRole(String header) {
   if (has(['amount', 'amt', 'value', 'total', 'betrag'])) {
     return ImportRole.amount;
   }
-  if (h.contains('kind')) return ImportRole.kind;
+  // Exact match only: a substring test would steal 'Kind category' or
+  // 'Kind note' from the columns that own them.
+  if (h == 'kind') return ImportRole.kind;
   if (has(['categor', 'type'])) return ImportRole.category;
   if (has(['note', 'memo', 'comment'])) return ImportRole.note;
   if (has([
@@ -642,13 +644,20 @@ class CsvImport {
       // A kind column (our own exports) pins the row's meaning: a single
       // signed amount cell cannot tell a refund from an ordinary expense,
       // so without it re-importing an export turned refunds into spend.
+      // Only for single-amount mappings: debit/credit split columns
+      // already carry direction via polarity, and kind must not override it.
       // Unknown/absent kind keeps the §sign rule.
       var minor = amount.minor;
       var isIncome = amount.isIncome;
-      final kind = kindAt != null ? cell(kindAt)?.trim().toLowerCase() : null;
+      final kind = (kindAt != null && amountAt != null)
+          ? cell(kindAt)?.trim().toLowerCase()
+          : null;
       if (kind == 'refund') {
         minor = -minor.abs();
         isIncome = false;
+      } else if (kind == 'negative-income') {
+        minor = -minor.abs();
+        isIncome = true;
       } else if (kind == 'income') {
         minor = minor.abs();
         isIncome = true;
@@ -781,7 +790,10 @@ class CsvImport {
           r.isIncome,
           r.currencyCode ?? currency.code,
         );
-        if (seen.contains(key)) {
+        // Rows carrying a bank id (FITID) are keyed by that id, not the
+        // tuple: a new FITID is a new row even when the tuple matches, and
+        // the partial unique index backstops it.
+        if (r.externalId == null && seen.contains(key)) {
           skipped.add(
             'line ${r.rowIndex + 1}: '
             '${r.externalId != null ? 'bank id ${r.externalId} already imported' : 'already in the ledger'}',
@@ -944,9 +956,11 @@ class CsvImport {
   ) => '${epochDayOf(date)}|$minor|${isIncome ? 1 : 0}|$currencyCode';
 
   Future<Set<String>> _dedupKeys(int accountId) async {
+    // Goal transfers are excluded from the ledger/export everywhere else;
+    // they must not block a real import with an identical tuple.
     final rows = await (db.select(
       db.transactions,
-    )..where((t) => t.accountId.equals(accountId))).get();
+    )..where((t) => t.accountId.equals(accountId) & t.goalId.isNull())).get();
     return {
       for (final t in rows)
         _dedupKey(

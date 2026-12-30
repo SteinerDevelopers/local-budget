@@ -156,6 +156,67 @@ void main() {
       await back.close();
     });
 
+    test('negative-income round-trips with its direction', () async {
+      await db.customStatement(
+        'INSERT INTO transactions (account_id, date_days, amount_minor, '
+        "currency_code, source, is_income) VALUES "
+        "($accountId, 20760, -200, 'USD', 'manual', 1)",
+      );
+      final exported = await CsvExport(db).build(accountId: accountId);
+      expect(exported, contains('negative-income'));
+      final back = AppDatabase.inMemory();
+      final backRepo = LedgerRepository(back);
+      final target = await backRepo.createAccount(
+        name: 'Checking',
+        currencyCode: 'USD',
+      );
+      final file = CsvFileData(exported);
+      final preview = await CsvImport(back).buildPreview(
+        file: file,
+        mapping: CsvImport(back).autoMap(file),
+        accountId: target,
+      );
+      expect(preview.rows.single.minor, -200);
+      expect(preview.rows.single.isIncome, isTrue);
+      await CsvImport(back).commitRows(
+        accountId: target,
+        currency: usd,
+        rows: preview.rows,
+      );
+      final stored = await backRepo.transactionsForMonth(
+        '2026-11',
+        accountId: target,
+      );
+      expect(stored.single.amountMinor, -200);
+      expect(stored.single.isIncome, isTrue);
+      await back.close();
+    });
+
+    test('a row with a new bank id commits despite a matching tuple', () async {
+      // Seed a ledger row with the same tuple, then commit a row carrying
+      // a fresh FITID: the bank id is the stronger key.
+      await db.customStatement(
+        'INSERT INTO transactions (account_id, date_days, amount_minor, '
+        "currency_code, source, is_income, external_id) VALUES "
+        "($accountId, 20760, 1234, 'USD', 'manual', 0, 'OLD-1')",
+      );
+      final row = CsvPreviewRow(
+        rowIndex: 0,
+        date: DateTime.utc(2026, 11, 1),
+        minor: 1234,
+        isIncome: false,
+        currencyCode: 'USD',
+        externalId: 'NEW-1',
+      );
+      final commit = await imp.commitRows(
+        accountId: accountId,
+        currency: usd,
+        rows: [row],
+      );
+      expect(commit.written, 1);
+      expect(commit.skipped, isEmpty);
+    });
+
     test('kind column pins income/expense without a signed amount', () async {
       final file = CsvFileData(
         'date,description,amount,kind\n'

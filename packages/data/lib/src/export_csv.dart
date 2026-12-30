@@ -105,7 +105,7 @@ class CsvExport {
         t.currencyCode,
         row.readTableOrNull(db.accounts)?.name ?? '',
         t.amountMinor < 0
-            ? 'refund'
+            ? (t.isIncome ? 'negative-income' : 'refund')
             : (t.isIncome ? 'income' : 'expense'),
       ]);
     }
