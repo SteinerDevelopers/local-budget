@@ -384,7 +384,9 @@ class ReceiptHeuristics {
   /// negative resolves to its magnitude demoted one level (amber "check
   /// amount"; the user confirms Expense vs Income); column-header anchors
   /// never look down into the item table.
-  ({Money amount, FieldConfidence confidence})? guessTotal(List<String> lines) {
+  ({Money amount, FieldConfidence confidence, bool negative})? guessTotal(
+    List<String> lines,
+  ) {
     final type = classify(lines);
     final anchors = _anchorsFor(type);
     final blacklist = _blacklistFor(type);
@@ -439,6 +441,7 @@ class ReceiptHeuristics {
           confidence: merged || parsed.negative
               ? _demote(anchor.confidence)
               : anchor.confidence,
+          negative: parsed.negative,
         );
       }
     }
@@ -710,6 +713,7 @@ class ReceiptHeuristics {
           merchant == null ? FieldConfidence.low : merchant.confidence,
       total: total?.amount,
       totalConfidence: total?.confidence ?? FieldConfidence.low,
+      totalWasNegative: total?.negative ?? false,
       date: date?.date,
       dateConfidence: date?.confidence ?? FieldConfidence.low,
       dateIsAmbiguous: date?.ambiguous ?? false,

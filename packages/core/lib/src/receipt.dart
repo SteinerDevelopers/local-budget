@@ -55,6 +55,7 @@ class ReceiptDraft {
     this.dateIsAmbiguous = false,
     this.total,
     this.totalConfidence = FieldConfidence.low,
+    this.totalWasNegative = false,
     this.rawLines = const [],
     this.usedLlm = false,
   });
@@ -70,6 +71,12 @@ class ReceiptDraft {
 
   final Money? total;
   final FieldConfidence totalConfidence;
+
+  /// The scanned total printed accounting-negative (`(215.60)`, `-215.60`):
+  /// a refund/return slip, not a charge. The magnitude is real, but the
+  /// sign's meaning belongs to a human, so the review sheet flags it
+  /// amber instead of letting the default Expense kind swallow it.
+  final bool totalWasNegative;
 
   /// Original OCR lines, kept for the review sheet and future v2 line items
   /// (decision 2: the pipeline never throws this away even though v1 only

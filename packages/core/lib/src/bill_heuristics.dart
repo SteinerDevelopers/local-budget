@@ -190,7 +190,8 @@ class BillDraft {
     r'^\(?\s*[-+]?\s*\$?\s*\d[\d,]*(?:\.\d{1,2})?\s*\$?\s*\)?$',
   );
 
-  static ({Money amount, FieldConfidence confidence})? _minimumPayment(
+  static ({Money amount, FieldConfidence confidence, bool negative})?
+      _minimumPayment(
     List<String> lines,
     Currency currency,
   ) {
@@ -218,6 +219,7 @@ class BillDraft {
       return (
         amount: Money(minor, currency),
         confidence: FieldConfidence.high,
+        negative: false, // a minimum payment due is never a negative total
       );
     }
     return null;
