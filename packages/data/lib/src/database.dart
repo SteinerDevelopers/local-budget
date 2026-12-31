@@ -122,9 +122,43 @@ class AppDatabase extends _$AppDatabase {
     // plus the raw partial index fresh installs would otherwise miss.
     // Both callbacks run inside a transaction; the mechanism and the drift
     // citations are on onUpgrade, and they apply to onCreate unchanged.
+    // Per-table guards, not createAll: a crash between this transaction's
+    // commit and the version pin re-enters onCreate against the tables it
+    // just made, and createAll would throw "table already exists" forever.
     onCreate: (m) => transaction(
       () async {
-        await m.createAll();
+        // createAll is not re-runnable: its generated index statements
+        // carry no IF NOT EXISTS either. Skip anything sqlite_master
+        // already has, so a crash in the version-pin window re-enters
+        // cleanly instead of throwing on the second pass. Match both
+        // type and name (SQLite identifiers are case-insensitive): a
+        // name-only check would silently skip a required index if some
+        // other object type happened to carry the same name.
+        final existing =
+            (await customSelect(
+                  'SELECT type, name FROM sqlite_master '
+                  "WHERE type IN ('table', 'index', 'view', 'trigger')",
+                ).get())
+                .map(
+                  (r) =>
+                      '${r.data['type']}:${(r.data['name'] as String).toLowerCase()}',
+                )
+                .toSet();
+        String? entityType(DatabaseSchemaEntity e) => switch (e) {
+          TableInfo() => 'table',
+          Index() => 'index',
+          ViewInfo() => 'view',
+          Trigger() => 'trigger',
+          _ => null,
+        };
+        for (final entity in allSchemaEntities) {
+          final type = entityType(entity);
+          if (type != null &&
+              existing.contains('$type:${entity.entityName.toLowerCase()}')) {
+            continue;
+          }
+          await m.create(entity);
+        }
         await customStatement(_createExternalIndex);
         await customStatement(_createMerchantNameIndex);
         await customStatement(_createTotalBudgetIndex);
@@ -169,8 +203,10 @@ class AppDatabase extends _$AppDatabase {
         // other missing, and the wrap makes that pair indivisible too.
         if (from < 2) {
           // #18 (spec §2.4): Manage screen stores an icon key per category.
-          // sortOrder already shipped in v1.
-          await m.addColumn(categories, categories.icon);
+          // sortOrder already shipped in v1. Guarded like the later steps:
+          // the crash-between-commit-and-pin window re-runs this against a
+          // store that already has the column.
+          await _addColumnIfAbsent(m, categories, categories.icon);
         }
         if (from < 3) {
           // Hardening #23: watchMonth ranges on dateDays alone, which the
@@ -186,8 +222,8 @@ class AppDatabase extends _$AppDatabase {
           // budget columns, then swap the month-unique index for the
           // period-unique one. Existing rows default to 'monthly' — identical
           // semantics to v3.
-          await m.createTable(goals);
-          await m.createTable(recurringRules);
+          await _createTableIfAbsent(m, goals);
+          await _createTableIfAbsent(m, recurringRules);
           await _addColumnIfAbsent(m, budgets, budgets.periodType);
           await _addColumnIfAbsent(m, budgets, budgets.rolloverCapMinor);
           await _addColumnIfAbsent(m, transactions, transactions.goalId);
@@ -375,6 +411,21 @@ class AppDatabase extends _$AppDatabase {
     ).get();
     if (present.every((row) => row.data['name'] != column.name)) {
       await m.addColumn(table, column);
+    }
+  }
+
+  /// Drift has no `CREATE TABLE IF NOT EXISTS`, and the from<4 step re-runs
+  /// over databases that already carry the table (the crash-between-commit-
+  /// and-version-pin window described at the top of this callback). Check
+  /// sqlite_master first; skipping an existing table keeps the step
+  /// re-runnable, matching the guarded column adds.
+  Future<void> _createTableIfAbsent(Migrator m, TableInfo table) async {
+    final present = await customSelect(
+      "SELECT name FROM sqlite_master WHERE type = 'table' "
+      "AND name = '${table.actualTableName}'",
+    ).get();
+    if (present.isEmpty) {
+      await m.createTable(table);
     }
   }
 }
