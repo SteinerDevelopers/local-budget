@@ -370,8 +370,9 @@ void main() {
     }
   });
 
-  testWidgets('no date found flags the date instead of silently using today',
-      (tester) async {
+  testWidgets('no date found flags the date instead of silently using today', (
+    tester,
+  ) async {
     final ctx = await pumpCapture(
       tester,
       services(lines: const ['CORNER STORE', 'AMOUNT 9.50']),
@@ -385,12 +386,17 @@ void main() {
     }
   });
 
-  testWidgets('negative total flags Expense vs Income instead of defaulting',
-      (tester) async {
+  testWidgets('negative total flags Expense vs Income instead of defaulting', (
+    tester,
+  ) async {
     final ctx = await pumpCapture(
       tester,
       services(
-        lines: const ['VERA BRADLEY', 'Date: 12/27/2024', 'TOTAL AMOUNT: (215.60)'],
+        lines: const [
+          'VERA BRADLEY',
+          'Date: 12/27/2024',
+          'TOTAL AMOUNT: (215.60)',
+        ],
       ),
     );
     try {

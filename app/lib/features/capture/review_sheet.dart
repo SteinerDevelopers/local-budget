@@ -186,11 +186,18 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
       if (draft == null) return;
       if (draft.total != null) _pad.fill(draft.total!);
       if (draft.date != null) {
-        _dateClamped = DateTime(
-          draft.date!.year,
-          draft.date!.month,
-          draft.date!.day,
-        ).isAfter(DateTime(AppClock.now().year, AppClock.now().month, AppClock.now().day));
+        _dateClamped =
+            DateTime(
+              draft.date!.year,
+              draft.date!.month,
+              draft.date!.day,
+            ).isAfter(
+              DateTime(
+                AppClock.now().year,
+                AppClock.now().month,
+                AppClock.now().day,
+              ),
+            );
         _day = _notFuture(draft.date!);
       }
       if (draft.merchant != null) _merchant.text = draft.merchant!;
