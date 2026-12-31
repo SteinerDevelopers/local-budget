@@ -97,7 +97,8 @@ final class _BatchDoc {
   /// The shared E5 dedupe tuple, recomputed per row for cross-document
   /// flags inside one batch (the ledger only knows what is committed).
   static String tuple(CsvPreviewRow r) =>
-      '${r.date.millisecondsSinceEpoch}|${r.minor}|${r.isIncome}';
+      '${r.date.millisecondsSinceEpoch}|${r.minor}|${r.isIncome}'
+      '|${r.currencyCode ?? ''}';
 }
 
 class _ImportWizardScreenState extends State<ImportWizardScreen> {
@@ -532,19 +533,14 @@ class _ImportWizardScreenState extends State<ImportWizardScreen> {
       // OFX refuses to skip: its own comment says a skipped OFX row would
       // silently corrupt balances, so it has nothing to report here. The CSV
       // branch does skip, and those reasons were being thrown away.
-      final res = _format == ImportFormat.ofx
-          ? ImportCommit(
-              written: await OfxImport(widget.db).commit(
-                accountId: accountId,
-                currency: preview.currency,
-                rows: rows,
-              ),
-            )
-          : await CsvImport(widget.db).commitRows(
-              accountId: accountId,
-              currency: preview.currency,
-              rows: rows,
-            );
+      // OFX rows carry FITID in externalId and the document's CURDEF in
+      // currencyCode, so commitRows handles both formats the same way —
+      // and, unlike the int-returning OfxImport.commit, reports refusals.
+      final res = await CsvImport(widget.db).commitRows(
+        accountId: accountId,
+        currency: preview.currency,
+        rows: rows,
+      );
       final n = res.written;
       // e12 §3: the owner's commit IS the confirmation that this parse was
       // right — only now does the derived layout get remembered, and only
@@ -1101,6 +1097,7 @@ class _ImportWizardScreenState extends State<ImportWizardScreen> {
     ImportRole.category => 'Category',
     ImportRole.note => 'Note',
     ImportRole.currency => 'Currency',
+    ImportRole.kind => 'Kind',
     ImportRole.ignore => 'Ignore',
   };
 }

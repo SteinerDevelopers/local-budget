@@ -185,6 +185,9 @@ abstract final class ReportWorkbook {
           CsvExport.signedDecimal(t.amountMinor, t.isIncome, t.currencyCode),
           t.currencyCode,
           t.account,
+          t.amountMinor < 0
+              ? (t.isIncome ? 'negative-income' : 'refund')
+              : (t.isIncome ? 'income' : 'expense'),
         ],
     ];
 

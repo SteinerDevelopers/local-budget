@@ -41,6 +41,11 @@ class CsvExport {
     'amount',
     'currency',
     'account',
+    // Last so no existing column index moves. Pins expense/income/refund:
+    // a single signed amount cell cannot tell a refund (negative minor,
+    // isIncome=false) from an ordinary expense, so without this column
+    // re-importing our own export silently turned refunds into spend.
+    'kind',
   ];
 
   /// Index of [header]'s money column. It carries numbers, not text, so
@@ -99,6 +104,9 @@ class CsvExport {
         signedDecimal(t.amountMinor, t.isIncome, t.currencyCode),
         t.currencyCode,
         row.readTableOrNull(db.accounts)?.name ?? '',
+        t.amountMinor < 0
+            ? (t.isIncome ? 'negative-income' : 'refund')
+            : (t.isIncome ? 'income' : 'expense'),
       ]);
     }
     return encodeCsv(out, numericColumns: const {amountColumn});

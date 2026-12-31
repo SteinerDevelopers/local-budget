@@ -234,7 +234,9 @@ class OfxImport {
     for (final t in existing) {
       final ext = t.externalId;
       if (ext != null) seenExternal.add(ext);
-      seenTuple.add('${t.dateDays}|${t.amountMinor}|${t.isIncome}');
+      seenTuple.add(
+        '${t.dateDays}|${t.amountMinor}|${t.isIncome}|${t.currencyCode}',
+      );
     }
 
     final fileSeen = <String>{};
@@ -254,7 +256,8 @@ class OfxImport {
     final rows = <CsvPreviewRow>[];
     for (var i = 0; i < statement.transactions.length; i++) {
       final t = statement.transactions[i];
-      final tuple = '${epochDayOf(t.date)}|${t.minor}|${t.isIncome}';
+      final tuple =
+          '${epochDayOf(t.date)}|${t.minor}|${t.isIncome}|${statement.currency.code}';
       final duplicate =
           (t.fitId != null &&
               (seenExternal.contains(t.fitId) || fileSeen.contains(t.fitId))) ||
