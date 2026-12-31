@@ -36,7 +36,6 @@ void main() {
   );
 
   final usd = Currency.resolve('USD');
-  final eur = Currency.resolve('EUR');
 
   group('import dedupe', () {
     late AppDatabase db;
@@ -78,7 +77,7 @@ void main() {
         // Seed a EUR expense, then import a USD row with the same shape.
         await db.customStatement(
           'INSERT INTO transactions (account_id, date_days, amount_minor, '
-          "currency_code, source, is_income) VALUES "
+          'currency_code, source, is_income) VALUES '
           "($accountId, 20760, 1234, 'EUR', 'manual', 0)",
         );
         final file = CsvFileData(
@@ -125,7 +124,7 @@ void main() {
       // A refund: negative minor, expense side.
       await db.customStatement(
         'INSERT INTO transactions (account_id, date_days, amount_minor, '
-        "currency_code, source, is_income) VALUES "
+        'currency_code, source, is_income) VALUES '
         "($accountId, 20760, -200, 'USD', 'manual', 0)",
       );
       final exported = await CsvExport(db).build(accountId: accountId);
@@ -161,7 +160,7 @@ void main() {
     test('negative-income round-trips with its direction', () async {
       await db.customStatement(
         'INSERT INTO transactions (account_id, date_days, amount_minor, '
-        "currency_code, source, is_income) VALUES "
+        'currency_code, source, is_income) VALUES '
         "($accountId, 20760, -200, 'USD', 'manual', 1)",
       );
       final exported = await CsvExport(db).build(accountId: accountId);
@@ -199,12 +198,12 @@ void main() {
       // a fresh FITID: the bank id is the stronger key.
       await db.customStatement(
         'INSERT INTO transactions (account_id, date_days, amount_minor, '
-        "currency_code, source, is_income, external_id) VALUES "
+        'currency_code, source, is_income, external_id) VALUES '
         "($accountId, 20760, 1234, 'USD', 'manual', 0, 'OLD-1')",
       );
       final row = CsvPreviewRow(
         rowIndex: 0,
-        date: DateTime.utc(2026, 11, 1),
+        date: DateTime.utc(2026, 11),
         minor: 1234,
         isIncome: false,
         currencyCode: 'USD',
