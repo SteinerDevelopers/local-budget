@@ -79,19 +79,24 @@ class FxService {
       await _repo.setting(settingLiveFxRates) == 'on';
 
   Future<void> setLiveRatesEnabled(bool enabled) async {
-    await _repo.setSetting(settingLiveFxRates, enabled ? 'on' : 'off');
-    if (!enabled) {
-      // Opting out also deletes what was already cached (review 2026-12-12):
-      // the Settings promise is that live rates exist only while the user
-      // opts in, and turning the toggle off used to leave every previously
-      // fetched `fx.*` row in the database indefinitely — data the user had
-      // just told us not to keep. (`_purgeStaleRates` only trims *older*
-      // days after a successful fetch, so nothing else swept these.)
-      await _db.customUpdate(
-        "DELETE FROM settings WHERE key LIKE 'fx.%'",
-        updateKind: UpdateKind.delete,
-      );
-    }
+    // Toggle and cache purge in one transaction: if the purge failed after
+    // the toggle landed, a surviving cache would keep stamping rows while
+    // the user had opted out.
+    await _db.transaction(() async {
+      await _repo.setSetting(settingLiveFxRates, enabled ? 'on' : 'off');
+      if (!enabled) {
+        // Opting out also deletes what was already cached (review 2026-12-12):
+        // the Settings promise is that live rates exist only while the user
+        // opts in, and turning the toggle off used to leave every previously
+        // fetched `fx.*` row in the database indefinitely — data the user had
+        // just told us not to keep. (`_purgeStaleRates` only trims *older*
+        // days after a successful fetch, so nothing else swept these.)
+        await _db.customUpdate(
+          "DELETE FROM settings WHERE key LIKE 'fx.%'",
+          updateKind: UpdateKind.delete,
+        );
+      }
+    });
   }
 
   /// Rate converting [base] → [quote] (1 unit of [base] = rate [quote]s),
@@ -105,8 +110,11 @@ class FxService {
     final now = day ?? AppClock.now();
     final key = cacheKey(base, quote, now);
 
+    // Opt-in first: a surviving cache (e.g. a purge that failed) must not
+    // stamp rows while the user has opted out.
+    if (!await liveRatesEnabled()) return null;
     final cached = double.tryParse(await _repo.setting(key) ?? '');
-    if (cached != null && cached > 0) {
+    if (cached != null && cached.isFinite && cached > 0) {
       // The cache is not just an answer to this call: it is the number today's
       // unpriced rows are waiting for. Returning here without sweeping left a
       // row saved while the rate was unavailable showing "no rate" for the rest
@@ -121,7 +129,6 @@ class FxService {
       await _stampPending(base, quote, now, rate: cached);
       return cached;
     }
-    if (!await liveRatesEnabled()) return null;
 
     final rate = await _fetch(base, quote);
     if (rate == null) return null;
@@ -192,10 +199,21 @@ class FxService {
       if (res.statusCode != 200) return null;
       final body = jsonDecode(utf8.decode(res.bodyBytes));
       if (body is! Map) return null;
+      // The response must be for the base we asked for, and carry a date:
+      // a wrong-base or stale body must never be cached as today's rate.
+      if (body['base'] != base) return null;
+      if (body['date'] is! String || (body['date'] as String).isEmpty) {
+        return null;
+      }
       final rates = body['rates'];
       if (rates is! Map) return null;
-      final rate = (rates[quote] as num?)?.toDouble();
-      return (rate != null && rate > 0 && !rate.isNaN) ? rate : null;
+      // No cast: a string rate used to throw TypeError (an Error, not an
+      // Exception) and escape the catch below. Non-finite values (Infinity
+      // from a malformed body) must never reach the reciprocal either.
+      final raw = rates[quote];
+      if (raw is! num) return null;
+      final rate = raw.toDouble();
+      return (rate.isFinite && rate > 0) ? rate : null;
     } on TimeoutException {
       return null;
     } on Exception {

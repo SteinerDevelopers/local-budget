@@ -172,6 +172,14 @@ void main() {
       expect(checkWebdavUrl('https:///dav').allowed, isFalse);
       expect(checkWebdavUrl('not a url at all').allowed, isFalse);
     });
+    test('a hostname starting with 127. is not loopback', () {
+      // The old prefix test accepted 127.evil.example as loopback and sent
+      // Basic-auth cleartext over plaintext HTTP to a public host.
+      expect(checkWebdavUrl('http://127.evil.example/dav').allowed, isFalse);
+      expect(checkWebdavUrl('http://127.1/dav').allowed, isFalse);
+      expect(checkWebdavUrl('http://192.168.999.1/dav').allowed, isFalse);
+      expect(checkWebdavUrl('http://127.0.0.2/dav').allowed, isTrue);
+    });
   });
 
   test('every verb carries Basic auth; 401 surfaces', () async {
