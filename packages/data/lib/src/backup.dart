@@ -543,8 +543,7 @@ void _assertUsableLedger(String path) {
 /// completes. A crash between the attachment swap and the ledger rename
 /// leaves the journal behind; [recoverInterruptedRestore] rolls the
 /// attachments back at boot so the store is never left mixed-generation.
-File _journalFile(Directory root) =>
-    File('${root.path}/restore-journal.json');
+File _journalFile(Directory root) => File('${root.path}/restore-journal.json');
 
 void _writeRestoreJournal(
   Directory root, {

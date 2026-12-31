@@ -72,25 +72,27 @@ void main() {
       expect(preview.newCount, 1);
     });
 
-    test('same date/minor/direction in another currency is not a duplicate',
-        () async {
-      // Seed a EUR expense, then import a USD row with the same shape.
-      await db.customStatement(
-        'INSERT INTO transactions (account_id, date_days, amount_minor, '
-        "currency_code, source, is_income) VALUES "
-        "($accountId, 20760, 1234, 'EUR', 'manual', 0)",
-      );
-      final file = CsvFileData(
-        'date,description,amount,currency\n'
-        '2026-11-01,Corner Store,-12.34,USD\n',
-      );
-      final preview = await imp.buildPreview(
-        file: file,
-        mapping: imp.autoMap(file),
-        accountId: accountId,
-      );
-      expect(preview.rows.single.duplicate, isFalse);
-    });
+    test(
+      'same date/minor/direction in another currency is not a duplicate',
+      () async {
+        // Seed a EUR expense, then import a USD row with the same shape.
+        await db.customStatement(
+          'INSERT INTO transactions (account_id, date_days, amount_minor, '
+          "currency_code, source, is_income) VALUES "
+          "($accountId, 20760, 1234, 'EUR', 'manual', 0)",
+        );
+        final file = CsvFileData(
+          'date,description,amount,currency\n'
+          '2026-11-01,Corner Store,-12.34,USD\n',
+        );
+        final preview = await imp.buildPreview(
+          file: file,
+          mapping: imp.autoMap(file),
+          accountId: accountId,
+        );
+        expect(preview.rows.single.duplicate, isFalse);
+      },
+    );
 
     test('commit refuses duplicates even from a stale preview', () async {
       final file = CsvFileData(
