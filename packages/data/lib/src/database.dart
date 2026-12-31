@@ -134,10 +134,16 @@ class AppDatabase extends _$AppDatabase {
         // type and name (SQLite identifiers are case-insensitive): a
         // name-only check would silently skip a required index if some
         // other object type happened to carry the same name.
-        final existing = (await customSelect(
-          'SELECT type, name FROM sqlite_master '
-          "WHERE type IN ('table', 'index', 'view', 'trigger')",
-        ).get()).map((r) => '${r.data['type']}:${(r.data['name'] as String).toLowerCase()}').toSet();
+        final existing =
+            (await customSelect(
+                  'SELECT type, name FROM sqlite_master '
+                  "WHERE type IN ('table', 'index', 'view', 'trigger')",
+                ).get())
+                .map(
+                  (r) =>
+                      '${r.data['type']}:${(r.data['name'] as String).toLowerCase()}',
+                )
+                .toSet();
         String? entityType(DatabaseSchemaEntity e) => switch (e) {
           TableInfo() => 'table',
           Index() => 'index',

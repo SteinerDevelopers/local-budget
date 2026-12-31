@@ -126,8 +126,10 @@ void main() {
 
     // Data and shape survived the double migration.
     final repo = LedgerRepository(second);
-    expect((await repo.transactionsForMonth('2026-11')).single.amountMinor,
-        1234);
+    expect(
+      (await repo.transactionsForMonth('2026-11')).single.amountMinor,
+      1234,
+    );
     final cols = await second
         .customSelect("PRAGMA table_info('categories')")
         .get();
@@ -141,24 +143,26 @@ void main() {
     expect(names, containsAll(['goals', 'recurring_rules']));
   });
 
-  test('onCreate re-entry after a crash in the version-pin window succeeds',
-      () async {
-    // Fresh install: first open creates everything and pins the version.
-    final first = AppDatabase.openFile(path);
-    await first.close();
+  test(
+    'onCreate re-entry after a crash in the version-pin window succeeds',
+    () async {
+      // Fresh install: first open creates everything and pins the version.
+      final first = AppDatabase.openFile(path);
+      await first.close();
 
-    // Crash before the pin: version reverts to 0, tables already exist.
-    final rewind = raw_sqlite3.sqlite3.open(path);
-    rewind.execute('PRAGMA user_version = 0');
-    rewind.dispose();
+      // Crash before the pin: version reverts to 0, tables already exist.
+      final rewind = raw_sqlite3.sqlite3.open(path);
+      rewind.execute('PRAGMA user_version = 0');
+      rewind.dispose();
 
-    // Second open re-enters onCreate against existing tables.
-    final second = AppDatabase.openFile(path);
-    addTearDown(second.close);
-    expect(
-      (await second.customSelect('PRAGMA user_version').getSingle())
-          .data['user_version'],
-      AppDatabase.kSchemaVersion,
-    );
-  });
+      // Second open re-enters onCreate against existing tables.
+      final second = AppDatabase.openFile(path);
+      addTearDown(second.close);
+      expect(
+        (await second.customSelect('PRAGMA user_version').getSingle())
+            .data['user_version'],
+        AppDatabase.kSchemaVersion,
+      );
+    },
+  );
 }
