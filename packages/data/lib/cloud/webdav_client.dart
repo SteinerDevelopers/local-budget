@@ -42,18 +42,30 @@ class WebdavUrlCheck {
   bool get needsBanner => status == WebdavUrlStatus.insecureLan;
 }
 
+/// Four numeric octets in range — anything else is a hostname, not an IP.
+List<int>? _ipv4Octets(String host) {
+  final raw = host.split('.').map(int.tryParse).toList();
+  if (raw.length != 4 || raw.any((p) => p == null)) return null;
+  final octets = raw.cast<int>().toList();
+  if (octets.any((p) => p < 0 || p > 255)) return null;
+  return octets;
+}
+
 bool _isRfc1918(String host) {
-  final parts = host.split('.').map(int.tryParse).toList();
-  if (parts.length != 4 || parts.any((p) => p == null)) return false;
-  final a = parts[0]!;
-  final b = parts[1]!;
+  final octets = _ipv4Octets(host);
+  if (octets == null) return false;
+  final a = octets[0];
+  final b = octets[1];
   return a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168);
 }
 
 bool _isLoopback(String host) {
   if (host == 'localhost' || host.endsWith('.localhost')) return true;
   if (host == '::1') return true;
-  return host.startsWith('127.');
+  // Numeric 127.0.0.0/8 only: a prefix test would accept `127.evil.example`
+  // as loopback and send Basic-auth cleartext over plaintext HTTP.
+  final octets = _ipv4Octets(host);
+  return octets != null && octets[0] == 127;
 }
 
 WebdavUrlCheck checkWebdavUrl(String raw) {

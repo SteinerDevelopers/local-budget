@@ -101,6 +101,55 @@ void main() {
       expect(await repo.setting(FxService.cacheKey('USD', 'EUR', now)), '0.93');
     });
 
+    test('malformed responses are rejected, never thrown or cached', () async {
+      // String rate: used to throw TypeError (an Error, not an Exception)
+      // out of the fetch.
+      final (stringRate, _) = fx(
+        (_) async => http.Response(
+          '{"base":"USD","date":"$today","rates":{"EUR":"0.93"}}',
+          200,
+        ),
+      );
+      addTearDown(stringRate.close);
+      await stringRate.setLiveRatesEnabled(true);
+      expect(await stringRate.lookup('USD', 'EUR'), isNull);
+
+      // Wrong base: a body for EUR/USD must not be cached as USD/EUR.
+      final (wrongBase, _) = fx(
+        (_) async => http.Response(
+          '{"base":"EUR","date":"$today","rates":{"EUR":0.93}}',
+          200,
+        ),
+      );
+      addTearDown(wrongBase.close);
+      await wrongBase.setLiveRatesEnabled(true);
+      expect(await wrongBase.lookup('USD', 'EUR'), isNull);
+
+      // Missing date and non-finite rates are rejected too.
+      final (noDate, _) = fx(
+        (_) async => http.Response(
+          '{"base":"USD","rates":{"EUR":0.93}}',
+          200,
+        ),
+      );
+      addTearDown(noDate.close);
+      await noDate.setLiveRatesEnabled(true);
+      expect(await noDate.lookup('USD', 'EUR'), isNull);
+    });
+
+    test('a cached rate does not answer while opted out', () async {
+      final (first, _) = fx((_) async => ok('EUR', 0.93));
+      addTearDown(first.close);
+      await first.setLiveRatesEnabled(true);
+      await first.lookup('USD', 'EUR');
+
+      // Opt out, then plant a surviving cache row (as a failed purge would
+      // leave behind): the lookup must still refuse.
+      await first.setLiveRatesEnabled(false);
+      await repo.setSetting(FxService.cacheKey('USD', 'EUR', now), '0.93');
+      expect(await first.lookup('USD', 'EUR'), isNull);
+    });
+
     test('fresh same-day cache answers without any network', () async {
       final (first, _) = fx((_) async => ok('EUR', 0.93));
       addTearDown(first.close);
@@ -447,7 +496,12 @@ void main() {
 
         // The provider quotes THIS device's base: 1 JPY = 0.00625 EUR, i.e.
         // 1 EUR = 160 JPY. The row multiplier is the reciprocal, 160.
-        final (service, _) = fx((_) async => ok('EUR', 0.00625));
+        final (service, _) = fx(
+          (_) async => http.Response(
+            '{"base":"JPY","date":"$today","rates":{"EUR":0.00625}}',
+            200,
+          ),
+        );
         addTearDown(service.close);
         await service.setLiveRatesEnabled(true);
         expect(await service.lookup('JPY', 'EUR'), 0.00625);
